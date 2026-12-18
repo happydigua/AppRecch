@@ -1,0 +1,2552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/happydigua/AppRecch/main/docs/apprecch.schema.json",
+  "title": "AppRecch config",
+  "description": "Your apps and store accounts. Import with `apprecch config import apprecch.json` or Stores & credentials → Import config file. Everything is saved only on this computer; accounts go to the local secrets file.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "clients": {
+      "type": "array",
+      "description": "For developers who publish for several companies: one entry per client, each with its own apps and store accounts. Top-level apps and accounts go to the client chosen in AppRecch.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Client (company) name; created on import if new"
+          },
+          "note": {
+            "type": "string"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "App name"
+                },
+                "android_package": {
+                  "type": "string",
+                  "description": "Android package name: Huawei Android, Honor, Xiaomi, OPPO, vivo, Google Play and other Android stores"
+                },
+                "harmony_bundle": {
+                  "type": "string",
+                  "description": "HarmonyOS bundle name: Huawei HarmonyOS"
+                },
+                "ios_bundle_id": {
+                  "type": "string",
+                  "description": "Bundle id: App Store and Mac App Store"
+                },
+                "stores": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "huawei_harmony",
+                      "huawei_android",
+                      "honor",
+                      "xiaomi",
+                      "oppo",
+                      "vivo",
+                      "tencent",
+                      "app_store",
+                      "google_play",
+                      "appgallery_global",
+                      "mac_app_store",
+                      "samsung",
+                      "microsoft",
+                      "amazon",
+                      "rustore",
+                      "getapps",
+                      "onestore"
+                    ]
+                  },
+                  "uniqueItems": true,
+                  "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
+                },
+                "store_ids": {
+                  "type": "object",
+                  "description": "The app's own id at stores that can't find it by package name alone. Leave empty for stores you don't use.",
+                  "properties": {
+                    "tencent": {
+                      "type": "string",
+                      "description": "Tencent MyApp (应用宝) app ID, from the app's home page in the MyApp console"
+                    },
+                    "amazon": {
+                      "type": "string",
+                      "description": "Amazon App ID (amzn1.devportal.mobileapp…), from My Apps → Additional information"
+                    },
+                    "microsoft": {
+                      "type": "string",
+                      "description": "Microsoft Store ID, e.g. 9NBLGGH4R315, from Partner Center → App identity. Microsoft Store finds the app by this id"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "icon": {
+                  "type": "string",
+                  "description": "Optional path to an icon image"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "accounts": {
+            "type": "object",
+            "description": "Store accounts, one object per account. Only include the ones you use.",
+            "properties": {
+              "huawei": {
+                "type": "object",
+                "title": "Huawei AppGallery Connect",
+                "description": "华为 AppGallery Connect — AppGallery Connect → Users and permissions → API key → Connect API: create a team-level API client with the App administrator role / AppGallery Connect → 用户与访问 → API 密钥 → Connect API，创建团队级 API 客户端（角色选 App 管理员）",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / 客户端 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Key (client secret) / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "additionalProperties": false
+              },
+              "honor": {
+                "type": "object",
+                "title": "Honor Developer",
+                "description": "荣耀开发者服务平台 — Honor Developer → Management center → API management → create credentials for the AppMarket publishing service / 荣耀开发者服务平台 → 管理中心 → API 管理 → 创建凭证（应用市场发布服务）",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / 客户端 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Client secret / 客户端密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "additionalProperties": false
+              },
+              "xiaomi": {
+                "type": "object",
+                "title": "Xiaomi Open Platform",
+                "description": "小米开放平台 — Xiaomi Open Platform → Console → automatic publishing API: copy the private key and download the public key certificate (.cer) / 小米开放平台 → 管理中心 → 应用自动发布接口：拿到私钥，下载公钥证书文件（.cer）",
+                "properties": {
+                  "email": {
+                    "description": "Developer account email / 开发者账号邮箱.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "private_key": {
+                    "description": "Private key / 私钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cert_file": {
+                    "description": "Public key certificate (paste PEM or file path) / 公钥证书（粘贴文本或文件路径）. Path to a local file.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "private_key",
+                  "cert_file"
+                ],
+                "additionalProperties": false
+              },
+              "oppo": {
+                "type": "object",
+                "title": "OPPO Open Platform",
+                "description": "OPPO 开放平台 — OPPO Open Platform → Console → Account → API keys (client_id / client_secret) / OPPO 开放平台 → 管理中心 → 账号管理 → API 密钥（client_id / client_secret）",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / client_id.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Client secret / client_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "additionalProperties": false
+              },
+              "vivo": {
+                "type": "object",
+                "title": "vivo Open Platform",
+                "description": "vivo 开放平台 — vivo Open Platform → Console → Account → API management: request access, then copy access_key / access_secret / vivo 开放平台 → 管理中心 → 账号管理 → API 管理，申请开通后拿到 access_key / access_secret",
+                "properties": {
+                  "access_key": {
+                    "description": "Access key / access_key.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "access_secret": {
+                    "description": "Access secret / access_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "access_key",
+                  "access_secret"
+                ],
+                "additionalProperties": false
+              },
+              "tencent": {
+                "type": "object",
+                "title": "Tencent MyApp (应用宝)",
+                "description": "应用宝开放平台 — Tencent MyApp console → Account → API publishing: request access to get access_secret; user_id is under account info. Each app also needs its MyApp app ID on the Apps page. Not yet confirmed with a real account / 应用宝开放平台 → 管理中心 → 账户管理 → API发布接口，申请开通后拿到 access_secret；user_id 在账户信息里。每个应用还要在“应用”页填上应用宝的 app ID。接口细节还没有用真实账号核实过",
+                "properties": {
+                  "user_id": {
+                    "description": "User ID / user_id.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "access_secret": {
+                    "description": "Access secret / access_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "user_id",
+                  "access_secret"
+                ],
+                "additionalProperties": false
+              },
+              "apple": {
+                "type": "object",
+                "title": "App Store Connect",
+                "description": "App Store Connect — App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys: generate a key (App Manager role), note the Issuer ID and Key ID, download the .p8 (only once). Shared by App Store and Mac App Store / App Store Connect → 用户和访问 → 集成 → App Store Connect API → 团队密钥：生成密钥（角色选 App 管理），记下 Issuer ID 和密钥 ID，下载 .p8 文件（只能下载一次）。App Store 和 Mac App Store 共用",
+                "properties": {
+                  "issuer_id": {
+                    "description": "Issuer ID / Issuer ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "key_id": {
+                    "description": "Key ID / 密钥 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "key_file": {
+                    "description": ".p8 key (paste PEM or file path) / .p8 密钥（粘贴文本或文件路径）. Path to a local file.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "issuer_id",
+                  "key_id",
+                  "key_file"
+                ],
+                "additionalProperties": false
+              },
+              "google_play": {
+                "type": "object",
+                "title": "Google Play Console",
+                "description": "Google Play 管理中心 — Google Cloud console: enable the Google Play Android Developer API, create a service account and download its JSON key; then in Play Console → Users and permissions, invite the service account's email with access to your apps / Google Cloud 控制台：启用 Google Play Android Developer API，创建服务账号并下载 JSON 密钥；再到 Play 管理中心 → 用户和权限，邀请这个服务账号的邮箱并给它查看应用的权限",
+                "properties": {
+                  "key_file": {
+                    "description": "Service account JSON key (paste JSON or file path) / 服务账号 JSON 密钥（粘贴文本或文件路径）. Path to a local file.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "key_file"
+                ],
+                "additionalProperties": false
+              },
+              "huawei_global": {
+                "type": "object",
+                "title": "Huawei AppGallery Connect (global)",
+                "description": "华为 AppGallery Connect（海外） — Overseas developer account: AppGallery Connect → Users and permissions → API key → Connect API, create a team-level client. Site is your data location: dre (Germany), dra (Singapore) or drru (Russia) / 海外开发者账号：AppGallery Connect → 用户与访问 → API 密钥 → Connect API 创建团队级 API 客户端。站点填数据存储地：dre（德国）、dra（新加坡）或 drru（俄罗斯）",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / 客户端 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Key (client secret) / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "site": {
+                    "description": "Site (dre / dra / drru) / 站点（dre / dra / drru）.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret",
+                  "site"
+                ],
+                "additionalProperties": false
+              },
+              "samsung": {
+                "type": "object",
+                "title": "Samsung Galaxy Store Seller Portal",
+                "description": "Samsung Galaxy Store Seller Portal — Seller Portal → Assistance → API Service: create a service account, note its ID and download the private key / Seller Portal → Assistance → API Service：创建服务账号，记下 Service Account ID，下载私钥文件",
+                "properties": {
+                  "service_account_id": {
+                    "description": "Service account ID / Service Account ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "key_file": {
+                    "description": "Private key (paste PEM or file path) / 私钥（粘贴文本或文件路径）. Path to a local file.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "service_account_id",
+                  "key_file"
+                ],
+                "additionalProperties": false
+              },
+              "microsoft": {
+                "type": "object",
+                "title": "Microsoft Partner Center",
+                "description": "Microsoft Partner Center — Partner Center → Account settings → Users → Azure AD applications: add an app (Manager role), note the tenant ID and client ID, create a key. Each app needs its Store ID on the Apps page. MSIX apps only / Partner Center → 账户设置 → 用户 → Azure AD 应用程序：关联或新建一个 Azure AD 应用（角色选 Manager），记下租户 ID、客户端 ID，再新建一个密钥。每个应用要在“应用”页填上 Store ID。只支持 MSIX 应用",
+                "properties": {
+                  "tenant_id": {
+                    "description": "Tenant ID / 租户 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_id": {
+                    "description": "Client ID / 客户端 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Client secret / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "tenant_id",
+                  "client_id",
+                  "client_secret"
+                ],
+                "additionalProperties": false
+              },
+              "amazon": {
+                "type": "object",
+                "title": "Amazon Developer Console",
+                "description": "Amazon Developer Console — Amazon Developer Console → Apps & Services → API Access → App Submission API: create a security profile and copy its client ID and secret. Add each app's Amazon App ID on the Apps page / Amazon Developer Console → Apps & Services → API Access → App Submission API：新建安全配置文件，拿到 Client ID 和 Client Secret。每个应用最好在“应用”页填上 Amazon App ID",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / Client ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Client secret / Client Secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "additionalProperties": false
+              },
+              "rustore": {
+                "type": "object",
+                "title": "RuStore Console",
+                "description": "RuStore Console — RuStore Console → Company → RuStore API: generate a key, note its key ID and copy the private key / RuStore Console → 公司 → API RuStore：生成密钥，记下密钥 ID，复制私钥",
+                "properties": {
+                  "key_id": {
+                    "description": "Key ID / 密钥 ID.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "private_key": {
+                    "description": "Private key / 私钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "key_id",
+                  "private_key"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "App name"
+          },
+          "android_package": {
+            "type": "string",
+            "description": "Android package name: Huawei Android, Honor, Xiaomi, OPPO, vivo, Google Play and other Android stores"
+          },
+          "harmony_bundle": {
+            "type": "string",
+            "description": "HarmonyOS bundle name: Huawei HarmonyOS"
+          },
+          "ios_bundle_id": {
+            "type": "string",
+            "description": "Bundle id: App Store and Mac App Store"
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "huawei_harmony",
+                "huawei_android",
+                "honor",
+                "xiaomi",
+                "oppo",
+                "vivo",
+                "tencent",
+                "app_store",
+                "google_play",
+                "appgallery_global",
+                "mac_app_store",
+                "samsung",
+                "microsoft",
+                "amazon",
+                "rustore",
+                "getapps",
+                "onestore"
+              ]
+            },
+            "uniqueItems": true,
+            "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
+          },
+          "store_ids": {
+            "type": "object",
+            "description": "The app's own id at stores that can't find it by package name alone. Leave empty for stores you don't use.",
+            "properties": {
+              "tencent": {
+                "type": "string",
+                "description": "Tencent MyApp (应用宝) app ID, from the app's home page in the MyApp console"
+              },
+              "amazon": {
+                "type": "string",
+                "description": "Amazon App ID (amzn1.devportal.mobileapp…), from My Apps → Additional information"
+              },
+              "microsoft": {
+                "type": "string",
+                "description": "Microsoft Store ID, e.g. 9NBLGGH4R315, from Partner Center → App identity. Microsoft Store finds the app by this id"
+              }
+            },
+            "additionalProperties": false
+          },
+          "icon": {
+            "type": "string",
+            "description": "Optional path to an icon image"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "accounts": {
+      "type": "object",
+      "description": "Store accounts, one object per account. Only include the ones you use.",
+      "properties": {
+        "huawei": {
+          "type": "object",
+          "title": "Huawei AppGallery Connect",
+          "description": "华为 AppGallery Connect — AppGallery Connect → Users and permissions → API key → Connect API: create a team-level API client with the App administrator role / AppGallery Connect → 用户与访问 → API 密钥 → Connect API，创建团队级 API 客户端（角色选 App 管理员）",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / 客户端 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Key (client secret) / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret"
+          ],
+          "additionalProperties": false
+        },
+        "honor": {
+          "type": "object",
+          "title": "Honor Developer",
+          "description": "荣耀开发者服务平台 — Honor Developer → Management center → API management → create credentials for the AppMarket publishing service / 荣耀开发者服务平台 → 管理中心 → API 管理 → 创建凭证（应用市场发布服务）",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / 客户端 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Client secret / 客户端密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret"
+          ],
+          "additionalProperties": false
+        },
+        "xiaomi": {
+          "type": "object",
+          "title": "Xiaomi Open Platform",
+          "description": "小米开放平台 — Xiaomi Open Platform → Console → automatic publishing API: copy the private key and download the public key certificate (.cer) / 小米开放平台 → 管理中心 → 应用自动发布接口：拿到私钥，下载公钥证书文件（.cer）",
+          "properties": {
+            "email": {
+              "description": "Developer account email / 开发者账号邮箱.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "private_key": {
+              "description": "Private key / 私钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "cert_file": {
+              "description": "Public key certificate (paste PEM or file path) / 公钥证书（粘贴文本或文件路径）. Path to a local file.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "email",
+            "private_key",
+            "cert_file"
+          ],
+          "additionalProperties": false
+        },
+        "oppo": {
+          "type": "object",
+          "title": "OPPO Open Platform",
+          "description": "OPPO 开放平台 — OPPO Open Platform → Console → Account → API keys (client_id / client_secret) / OPPO 开放平台 → 管理中心 → 账号管理 → API 密钥（client_id / client_secret）",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / client_id.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Client secret / client_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret"
+          ],
+          "additionalProperties": false
+        },
+        "vivo": {
+          "type": "object",
+          "title": "vivo Open Platform",
+          "description": "vivo 开放平台 — vivo Open Platform → Console → Account → API management: request access, then copy access_key / access_secret / vivo 开放平台 → 管理中心 → 账号管理 → API 管理，申请开通后拿到 access_key / access_secret",
+          "properties": {
+            "access_key": {
+              "description": "Access key / access_key.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "access_secret": {
+              "description": "Access secret / access_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "access_key",
+            "access_secret"
+          ],
+          "additionalProperties": false
+        },
+        "tencent": {
+          "type": "object",
+          "title": "Tencent MyApp (应用宝)",
+          "description": "应用宝开放平台 — Tencent MyApp console → Account → API publishing: request access to get access_secret; user_id is under account info. Each app also needs its MyApp app ID on the Apps page. Not yet confirmed with a real account / 应用宝开放平台 → 管理中心 → 账户管理 → API发布接口，申请开通后拿到 access_secret；user_id 在账户信息里。每个应用还要在“应用”页填上应用宝的 app ID。接口细节还没有用真实账号核实过",
+          "properties": {
+            "user_id": {
+              "description": "User ID / user_id.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "access_secret": {
+              "description": "Access secret / access_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "user_id",
+            "access_secret"
+          ],
+          "additionalProperties": false
+        },
+        "apple": {
+          "type": "object",
+          "title": "App Store Connect",
+          "description": "App Store Connect — App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys: generate a key (App Manager role), note the Issuer ID and Key ID, download the .p8 (only once). Shared by App Store and Mac App Store / App Store Connect → 用户和访问 → 集成 → App Store Connect API → 团队密钥：生成密钥（角色选 App 管理），记下 Issuer ID 和密钥 ID，下载 .p8 文件（只能下载一次）。App Store 和 Mac App Store 共用",
+          "properties": {
+            "issuer_id": {
+              "description": "Issuer ID / Issuer ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "key_id": {
+              "description": "Key ID / 密钥 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "key_file": {
+              "description": ".p8 key (paste PEM or file path) / .p8 密钥（粘贴文本或文件路径）. Path to a local file.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "issuer_id",
+            "key_id",
+            "key_file"
+          ],
+          "additionalProperties": false
+        },
+        "google_play": {
+          "type": "object",
+          "title": "Google Play Console",
+          "description": "Google Play 管理中心 — Google Cloud console: enable the Google Play Android Developer API, create a service account and download its JSON key; then in Play Console → Users and permissions, invite the service account's email with access to your apps / Google Cloud 控制台：启用 Google Play Android Developer API，创建服务账号并下载 JSON 密钥；再到 Play 管理中心 → 用户和权限，邀请这个服务账号的邮箱并给它查看应用的权限",
+          "properties": {
+            "key_file": {
+              "description": "Service account JSON key (paste JSON or file path) / 服务账号 JSON 密钥（粘贴文本或文件路径）. Path to a local file.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "key_file"
+          ],
+          "additionalProperties": false
+        },
+        "huawei_global": {
+          "type": "object",
+          "title": "Huawei AppGallery Connect (global)",
+          "description": "华为 AppGallery Connect（海外） — Overseas developer account: AppGallery Connect → Users and permissions → API key → Connect API, create a team-level client. Site is your data location: dre (Germany), dra (Singapore) or drru (Russia) / 海外开发者账号：AppGallery Connect → 用户与访问 → API 密钥 → Connect API 创建团队级 API 客户端。站点填数据存储地：dre（德国）、dra（新加坡）或 drru（俄罗斯）",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / 客户端 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Key (client secret) / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "site": {
+              "description": "Site (dre / dra / drru) / 站点（dre / dra / drru）.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret",
+            "site"
+          ],
+          "additionalProperties": false
+        },
+        "samsung": {
+          "type": "object",
+          "title": "Samsung Galaxy Store Seller Portal",
+          "description": "Samsung Galaxy Store Seller Portal — Seller Portal → Assistance → API Service: create a service account, note its ID and download the private key / Seller Portal → Assistance → API Service：创建服务账号，记下 Service Account ID，下载私钥文件",
+          "properties": {
+            "service_account_id": {
+              "description": "Service account ID / Service Account ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "key_file": {
+              "description": "Private key (paste PEM or file path) / 私钥（粘贴文本或文件路径）. Path to a local file.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "service_account_id",
+            "key_file"
+          ],
+          "additionalProperties": false
+        },
+        "microsoft": {
+          "type": "object",
+          "title": "Microsoft Partner Center",
+          "description": "Microsoft Partner Center — Partner Center → Account settings → Users → Azure AD applications: add an app (Manager role), note the tenant ID and client ID, create a key. Each app needs its Store ID on the Apps page. MSIX apps only / Partner Center → 账户设置 → 用户 → Azure AD 应用程序：关联或新建一个 Azure AD 应用（角色选 Manager），记下租户 ID、客户端 ID，再新建一个密钥。每个应用要在“应用”页填上 Store ID。只支持 MSIX 应用",
+          "properties": {
+            "tenant_id": {
+              "description": "Tenant ID / 租户 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_id": {
+              "description": "Client ID / 客户端 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Client secret / 密钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "tenant_id",
+            "client_id",
+            "client_secret"
+          ],
+          "additionalProperties": false
+        },
+        "amazon": {
+          "type": "object",
+          "title": "Amazon Developer Console",
+          "description": "Amazon Developer Console — Amazon Developer Console → Apps & Services → API Access → App Submission API: create a security profile and copy its client ID and secret. Add each app's Amazon App ID on the Apps page / Amazon Developer Console → Apps & Services → API Access → App Submission API：新建安全配置文件，拿到 Client ID 和 Client Secret。每个应用最好在“应用”页填上 Amazon App ID",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / Client ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Client secret / Client Secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret"
+          ],
+          "additionalProperties": false
+        },
+        "rustore": {
+          "type": "object",
+          "title": "RuStore Console",
+          "description": "RuStore Console — RuStore Console → Company → RuStore API: generate a key, note its key ID and copy the private key / RuStore Console → 公司 → API RuStore：生成密钥，记下密钥 ID，复制私钥",
+          "properties": {
+            "key_id": {
+              "description": "Key ID / 密钥 ID.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "private_key": {
+              "description": "Private key / 私钥. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "key_id",
+            "private_key"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

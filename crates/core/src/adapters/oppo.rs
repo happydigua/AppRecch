@@ -1,0 +1,457 @@
+//! OPPO Open Platform publishing API.
+//! Docs: https://open.oppomobile.com/new/developmentDoc/info?id=10998
+
+use std::sync::Mutex;
+
+use serde_json::Value;
+
+use super::sign::{hmac_sorted, unix_secs};
+use super::*;
+use crate::http::{Part, Request};
+
+const API: &str = "https://oop-openapi-cn.heytapmobi.com";
+
+pub struct Oppo {
+    v: Values,
+    token: Mutex<Option<String>>,
+}
+
+/// OPPO reports business results in `errno`; 0 is success.
+fn ok(r: &Response, what: &str) -> Result<Value> {
+    let j = json_of(r, what)?;
+    if r.status == 200 && j["errno"].as_i64() == Some(0) {
+        return Ok(j["data"].clone());
+    }
+    let msg = j["data"]["message"]
+        .as_str()
+        .or(j["message"].as_str())
+        .unwrap_or("");
+    let code = str_of(&j["errno"]).unwrap_or_else(|| r.status.to_string());
+    Err(StoreError::api(code, format!("{what}: {msg}")))
+}
+
+/// OPPO documents no value table for `audit_status`, so classify by the
+/// Chinese `audit_status_name`.
+pub fn status_from_name(name: &str) -> Status {
+    use Status::*;
+    if name.contains('撤') {
+        Withdrawn
+    } else if ["不通过", "驳回", "打回", "拒绝"]
+        .iter()
+        .any(|w| name.contains(w))
+    {
+        Rejected
+    } else if name.contains("下架") || name.contains("下线") {
+        Withdrawn
+    } else if ["通过", "上线", "上架"].iter().any(|w| name.contains(w)) {
+        Live
+    } else if name.contains("审核") {
+        InReview
+    } else {
+        Unknown
+    }
+}
+
+/// `refuse_reason` is a PHP-serialized array like `a:1:{i:0;s:6:"理由";}`;
+/// pull out its strings. Plain strings come back unchanged.
+pub fn unserialize_strings(s: &str) -> String {
+    if !s.starts_with("a:") {
+        return s.to_string();
+    }
+    let mut out = vec![];
+    let mut rest = s;
+    while let Some(i) = rest.find("s:") {
+        rest = &rest[i + 2..];
+        let Some(colon) = rest.find(':') else { break };
+        let Ok(len) = rest[..colon].parse::<usize>() else {
+            continue;
+        };
+        let body = &rest[colon + 1..];
+        if !body.starts_with('"') || body.len() < len + 1 {
+            continue;
+        }
+        if let Some(text) = body.get(1..1 + len) {
+            out.push(text.to_string());
+            rest = &body[1 + len..];
+        }
+    }
+    out.join("；")
+}
+
+impl Oppo {
+    pub fn new(v: Values) -> Self {
+        Oppo {
+            v,
+            token: Mutex::new(None),
+        }
+    }
+
+    fn token(&self, t: &dyn Transport) -> Result<String> {
+        if let Some(tok) = self.token.lock().unwrap().clone() {
+            return Ok(tok);
+        }
+        let req = Request::get(format!("{API}/developer/v1/token"))
+            .query("client_id", &self.v["client_id"])
+            .query("client_secret", &self.v["client_secret"]);
+        let data = ok(&send(t, &req)?, "token").map_err(auth_failed)?;
+        let Some(tok) = data["access_token"].as_str().filter(|s| !s.is_empty()) else {
+            return Err(StoreError::new(
+                ErrorKind::AuthFailed,
+                "token: no access_token",
+            ));
+        };
+        *self.token.lock().unwrap() = Some(tok.to_string());
+        Ok(tok.to_string())
+    }
+
+    fn signed(
+        &self,
+        t: &dyn Transport,
+        mut p: Vec<(String, String)>,
+    ) -> Result<Vec<(String, String)>> {
+        p.push(("access_token".into(), self.token(t)?));
+        p.push(("timestamp".into(), unix_secs().to_string()));
+        let sign = hmac_sorted(&p, "api_sign", &self.v["client_secret"]);
+        p.push(("api_sign".into(), sign));
+        Ok(p)
+    }
+}
+
+/// App info fields `app/upd` needs again with every version, read from
+/// `app/info`. OPPO's own page needs a login to read; this list follows
+/// open-source clients that cite it (doc 10999).
+const RESEND: [&str; 15] = [
+    "app_name", "second_category_id", "third_category_id", "summary", "detail_desc", "privacy_source_url",
+    "icon_url", "pic_url", "test_desc", "copyright_url", "business_username", "business_email",
+    "business_mobile", "age_level", "adaptive_equipment",
+];
+
+#[cfg(not(test))]
+const POLL: (u64, u32) = (15, 40);
+#[cfg(test)]
+const POLL: (u64, u32) = (0, 3);
+
+impl Adapter for Oppo {
+    fn verify(&self, t: &dyn Transport) -> Result<Verified> {
+        self.token(t)?;
+        Ok(Verified::Online)
+    }
+
+    fn release_calls(&self, info: &PackageInfo, input: &ReleaseInput) -> Result<Vec<PlannedCall>> {
+        if input.notes.trim().is_empty() {
+            return Err(StoreError::new(ErrorKind::Local, "OPPO needs release notes (update_desc)"));
+        }
+        let mut upd = PlannedCall::new("submit", "POST", format!("{API}/resource/v1/app/upd"))
+            .param("pkg_name", &info.package)
+            .param("version_code", info.version_code.unwrap_or_default())
+            .param("update_desc", &input.notes)
+            .param("other fields", "sent again as the store has them (name, category, description, icon, screenshots, contacts…)");
+        if let Some(ic) = &input.icon {
+            upd = upd.param("icon_url", format!("upload {}", ic.display()));
+        }
+        if !input.screenshots.is_empty() {
+            upd = upd.param("pic_url", format!("upload {} screenshot(s)", input.screenshots.len().min(5)));
+        }
+        upd = match input.release_at {
+            Some(at) => upd.param("online_type", "2 (scheduled)").param("sche_online_time", crate::release::china_time(at)),
+            None => upd.param("online_type", "1 (once approved)"),
+        };
+        Ok(vec![
+            PlannedCall::new("upload_url", "GET", format!("{API}/resource/v1/upload/get-upload-url")),
+            PlannedCall::new("upload", "POST", "upload URL from the previous step").param("type", "apk").file(info),
+            upd,
+            PlannedCall::new("wait", "POST", format!("{API}/resource/v1/app/task-state")).param("until", "OPPO has processed the version (a few minutes)"),
+        ])
+    }
+
+    fn release(
+        &self,
+        t: &dyn Transport,
+        info: &PackageInfo,
+        input: &ReleaseInput,
+        done: &mut Vec<String>,
+    ) -> std::result::Result<Option<String>, (String, StoreError)> {
+        let p = self.signed(t, vec![("pkg_name".into(), info.package.clone())]).map_err(at("check"))?;
+        let cur = ok(&send(t, &Request::get(format!("{API}/resource/v1/app/info")).query_all(p)).map_err(at("check"))?, "app/info").map_err(at("check"))?;
+
+        let p = self.signed(t, vec![]).map_err(at("upload_url"))?;
+        let u = ok(&send(t, &Request::get(format!("{API}/resource/v1/upload/get-upload-url")).query_all(p)).map_err(at("upload_url"))?, "get-upload-url").map_err(at("upload_url"))?;
+        let (Some(url), Some(sign)) = (str_of(&u["upload_url"]), str_of(&u["sign"])) else {
+            return Err(("upload_url".into(), StoreError::api("no_url", "get-upload-url: no upload_url")));
+        };
+        done.push("upload_url".into());
+
+        let req = Request::post(url).multipart(vec![
+            Part::text("type", "apk"),
+            Part::text("sign", sign),
+            Part::file("file", std::path::Path::new(&info.path), "application/vnd.android.package-archive"),
+        ]);
+        let f = ok(&send(t, &req).map_err(at("upload"))?, "upload").map_err(at("upload"))?;
+        let (Some(file_url), Some(md5)) = (str_of(&f["url"]), str_of(&f["md5"])) else {
+            return Err(("upload".into(), StoreError::api("no_file", "upload: no url or md5")));
+        };
+        done.push("upload".into());
+
+        let version = info.version_code.unwrap_or_default().to_string();
+        let mut fields: Vec<(String, String)> = vec![
+            ("pkg_name".into(), info.package.clone()),
+            ("version_code".into(), version.clone()),
+            ("apk_url".into(), serde_json::json!([{"url": file_url, "md5": md5, "cpu_code": 0}]).to_string()),
+            ("update_desc".into(), input.notes.clone()),
+        ];
+        match input.release_at {
+            Some(ts) => {
+                fields.push(("online_type".into(), "2".into()));
+                fields.push(("sche_online_time".into(), crate::release::china_time(ts).replace('T', " ").trim_end_matches("+0800").to_string()));
+            }
+            None => fields.push(("online_type".into(), "1".into())),
+        }
+        // Upload updated local icon / screenshots via OPPO photo upload API when requested.
+        let mut new_icon_url: Option<String> = None;
+        let mut new_pic_urls: Vec<String> = vec![];
+        if input.icon.is_some() || !input.screenshots.is_empty() {
+            let upload_photo = |path: &std::path::Path| -> std::result::Result<String, (String, StoreError)> {
+                let p = self.signed(t, vec![]).map_err(at("sync_media"))?;
+                let u = ok(
+                    &send(t, &Request::get(format!("{API}/resource/v1/upload/get-upload-url")).query_all(p))
+                        .map_err(at("sync_media"))?,
+                    "get-upload-url",
+                )
+                .map_err(at("sync_media"))?;
+                let (Some(purl), Some(psign)) = (str_of(&u["upload_url"]), str_of(&u["sign"])) else {
+                    return Err(("sync_media".into(), StoreError::api("no_url", "get-upload-url: no upload_url")));
+                };
+                let mime = match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+                    Some("jpg" | "jpeg") => "image/jpeg",
+                    Some("webp") => "image/webp",
+                    _ => "image/png",
+                };
+                let req = Request::post(purl).multipart(vec![
+                    Part::text("type", "photo"),
+                    Part::text("sign", psign),
+                    Part::file("file", path, mime),
+                ]);
+                let f = ok(&send(t, &req).map_err(at("sync_media"))?, "upload photo").map_err(at("sync_media"))?;
+                str_of(&f["url"]).ok_or_else(|| ("sync_media".into(), StoreError::api("no_file", "upload photo: no url")))
+            };
+            if let Some(ic) = &input.icon {
+                new_icon_url = Some(upload_photo(ic)?);
+            }
+            for sc in input.screenshots.iter().take(5) {
+                new_pic_urls.push(upload_photo(sc)?);
+            }
+            if new_icon_url.is_some() || !new_pic_urls.is_empty() {
+                done.push("sync_media".into());
+            }
+        }
+        for k in RESEND {
+            let mut v = if k == "icon_url" && new_icon_url.is_some() {
+                new_icon_url.clone().unwrap_or_default()
+            } else if k == "pic_url" && !new_pic_urls.is_empty() {
+                new_pic_urls.join(",")
+            } else {
+                str_of(&cur[k]).map(|s| s.trim().to_string()).unwrap_or_default()
+            };
+            if k == "copyright_url" && v.is_empty() {
+                v = str_of(&cur["electronic_cert_url"]).unwrap_or_default();
+            }
+            if !v.is_empty() {
+                fields.push((k.to_string(), v));
+            }
+        }
+        let p = self.signed(t, fields).map_err(at("submit"))?;
+        let d = ok(&send(t, &Request::post(format!("{API}/resource/v1/app/upd")).form(p)).map_err(at("submit"))?, "app/upd").map_err(at("submit"))?;
+        if d["success"].as_bool() == Some(false) {
+            let msg = str_of(&d["message"]).unwrap_or_default();
+            return Err(("submit".into(), StoreError::api("upd_failed", format!("app/upd: {msg}"))));
+        }
+        done.push("submit".into());
+
+        // OPPO processes the version in the background (read-only checks).
+        for i in 0..POLL.1 {
+            if i > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(POLL.0));
+            }
+            let p = self.signed(t, vec![("pkg_name".into(), info.package.clone()), ("version_code".into(), version.clone())]).map_err(at("wait"))?;
+            let s = ok(&send(t, &Request::post(format!("{API}/resource/v1/app/task-state")).form(p)).map_err(at("wait"))?, "task-state").map_err(at("wait"))?;
+            match str_of(&s["task_state"]).as_deref() {
+                Some("2") => {
+                    done.push("wait".into());
+                    return Ok(None);
+                }
+                Some("3") => {
+                    let why = str_of(&s["err_msg"]).unwrap_or_default();
+                    return Err(("wait".into(), StoreError::api("task_failed", format!("OPPO couldn't process the version: {why}"))));
+                }
+                _ => {}
+            }
+        }
+        // Submitted, still processing: don't send it again.
+        Err(("wait".into(), StoreError::api("still_processing", "OPPO is still processing the version; check its status in a few minutes, don't submit it again")))
+    }
+
+    fn get_listing(&self, t: &dyn Transport, package: &str) -> Result<crate::metadata::Listing> {
+        let p = self.signed(t, vec![("pkg_name".into(), package.into())])?;
+        let req = Request::get(format!("{API}/resource/v1/app/info")).query_all(p);
+        let d = ok(&send(t, &req)?, "app/info")?;
+        if d.is_null() || d.as_object().is_some_and(|o| o.is_empty()) {
+            return Err(StoreError::new(ErrorKind::AppNotFound, package));
+        }
+        let mut out = crate::metadata::Listing::new();
+        out.insert(
+            "zh-CN".into(),
+            crate::metadata::Text {
+                name: str_of(&d["app_name"]),
+                short_description: str_of(&d["summary"]),
+                description: str_of(&d["detail_desc"]),
+                release_notes: str_of(&d["update_desc"]),
+            },
+        );
+        Ok(out)
+    }
+
+    fn query(
+        &self,
+        t: &dyn Transport,
+        package: &str,
+        _store_app_id: Option<&str>,
+    ) -> Result<RemoteState> {
+        let p = self.signed(t, vec![("pkg_name".into(), package.into())])?;
+        let req = Request::get(format!("{API}/resource/v1/app/info")).query_all(p);
+        // An unknown package comes back as an errno with a message, which
+        // stays an API error: OPPO has no distinct "not found" code.
+        let d = ok(&send(t, &req)?, "app/info")?;
+        if d.is_null() || d.as_object().is_some_and(|o| o.is_empty()) {
+            return Err(StoreError::new(ErrorKind::AppNotFound, package));
+        }
+        let raw = d["audit_status_name"].as_str().unwrap_or("").to_string();
+        let status = (!raw.is_empty()).then(|| status_from_name(&raw));
+        let reason = if status == Some(Status::Rejected) {
+            let parts: Vec<String> = [&d["refuse_reason"], &d["refuse_advice"]]
+                .iter()
+                .filter_map(|v| v.as_str())
+                .map(unserialize_strings)
+                .filter(|s| !s.is_empty())
+                .collect();
+            (!parts.is_empty()).then(|| parts.join("；"))
+        } else {
+            None
+        };
+        let screenshots: Vec<String> = str_of(&d["pic_url"])
+            .map(|s| {
+                s.split(',')
+                    .map(str::trim)
+                    .filter(|u| u.starts_with("http"))
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let detail = StoreDetail {
+            icon_url: str_of(&d["icon_url"]),
+            screenshots,
+            short_description: str_of(&d["summary"]),
+            description: str_of(&d["detail_desc"]),
+            release_notes: str_of(&d["update_desc"]),
+            privacy_url: str_of(&d["privacy_source_url"]),
+            icp_number: str_of(&d["icp_no"])
+                .or_else(|| str_of(&d["icp_number"]))
+                .or_else(|| str_of(&d["record_no"])),
+            developer_name: str_of(&d["business_username"]),
+            support_email: str_of(&d["business_email"]),
+            support_phone: str_of(&d["business_mobile"]),
+            age_rating: str_of(&d["age_level"]),
+            ..Default::default()
+        };
+        Ok(RemoteState {
+            app_id: str_of(&d["app_id"]),
+            app_name: str_of(&d["app_name"]),
+            version_name: str_of(&d["version_name"]),
+            version_code: int_of(&d["version_code"]),
+            status,
+            raw_status: raw,
+            reason,
+            detail: (!detail.is_empty()).then_some(detail),
+            ..Default::default()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::MockTransport;
+
+    #[test]
+    fn names_map_to_status() {
+        assert_eq!(status_from_name("审核不通过"), Status::Rejected);
+        assert_eq!(status_from_name("已上线"), Status::Live);
+        assert_eq!(status_from_name("审核中"), Status::InReview);
+        assert_eq!(status_from_name("已撤销"), Status::Withdrawn);
+        assert_eq!(status_from_name("已下架"), Status::Withdrawn);
+    }
+
+    #[test]
+    fn php_strings() {
+        assert_eq!(unserialize_strings("plain"), "plain");
+        assert_eq!(
+            unserialize_strings(r#"a:2:{i:0;s:6:"理由";i:1;s:3:"abc";}"#),
+            "理由；abc"
+        );
+    }
+
+    #[test]
+    fn rejected_and_signed() {
+        let vault = testutil::vault(
+            "oppo",
+            &[("client_id", "cid"), ("client_secret", "csecret-1")],
+        );
+        let t = MockTransport::new(|req| {
+            MockTransport::ok(if req.url.ends_with("/token") {
+                r#"{"errno":0,"data":{"access_token":"tok","expire_in":172800}}"#
+            } else {
+                assert_eq!(req.param("access_token"), Some("tok"));
+                let sign = req.param("api_sign").unwrap();
+                let rest: Vec<_> = req.query.clone();
+                assert_eq!(hmac_sorted(&rest, "api_sign", "csecret-1"), sign);
+                r#"{"errno":0,"data":{"app_id":"3000001","app_name":"示例","version_code":"180","version_name":"1.8.0","audit_status_name":"审核不通过","refuse_reason":"a:1:{i:0;s:6:\"截图\";}"}}"#
+            })
+        });
+        let s = query(&vault, &t, "oppo", "com.example.app").unwrap();
+        assert_eq!(s.status, Some(Status::Rejected));
+        assert_eq!(s.reason.as_deref(), Some("截图"));
+        assert_eq!(s.version_code, Some(180));
+    }
+
+    #[test]
+    fn upload_publish_and_wait() {
+        let v = testutil::vault("oppo", &[("client_id", "cid"), ("client_secret", "os-secret")]);
+        let info = testutil::package("o.apk", "com.example.app", 190);
+        let input = testutil::input("oppo", "修复问题");
+        let t = MockTransport::new(|req| {
+            MockTransport::ok(if req.url.ends_with("/developer/v1/token") {
+                r#"{"errno":0,"data":{"access_token":"tok"}}"#
+            } else if req.url.ends_with("/app/info") {
+                r#"{"errno":0,"data":{"app_name":"示例","business_email":"  a@example.com ","copyright_url":"","electronic_cert_url":"https://x/c.pdf"}}"#
+            } else if req.url.ends_with("/get-upload-url") {
+                r#"{"errno":0,"data":{"upload_url":"https://up.example/u","sign":"s1"}}"#
+            } else if req.url == "https://up.example/u" {
+                assert_eq!(req.param("sign"), Some("s1"));
+                r#"{"errno":0,"data":{"url":"http://dl/x.apk","md5":"m5"}}"#
+            } else if req.url.ends_with("/app/upd") {
+                assert_eq!(req.param("business_email"), Some("a@example.com"));
+                assert_eq!(req.param("copyright_url"), Some("https://x/c.pdf"));
+                assert!(req.param("apk_url").unwrap().contains("\"md5\":\"m5\""));
+                assert!(req.param("api_sign").is_some());
+                r#"{"errno":0,"data":{"success":true}}"#
+            } else if req.url.ends_with("/task-state") {
+                r#"{"errno":0,"data":{"task_state":"2"}}"#
+            } else {
+                panic!("{}", req.url)
+            })
+        });
+        let mut done = vec![];
+        release(&v, &t, "oppo", &info, &input, &mut done).unwrap();
+        assert_eq!(done, ["upload_url", "upload", "submit", "wait"]);
+        assert!(t.requests.lock().unwrap().iter().all(|r| r.url.ends_with("/token") || r.param("client_secret").is_none()));
+    }
+}

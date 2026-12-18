@@ -1,0 +1,323 @@
+//! Store registry: which stores exist and what their official APIs can do.
+//!
+//! Capabilities are stated honestly. `Unverified` means we have not found an
+//! official source yet; the UI must show it as such, never guess.
+
+use serde::Serialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Region {
+    Mainland,
+    Global,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Support {
+    Yes,
+    No,
+    Unverified,
+    NotApplicable,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Capabilities {
+    pub upload_submit: Support,
+    pub withdraw: Support,
+    pub exact_status: Support,
+    pub rejection_reason: Support,
+    pub scheduled_release: Support,
+    pub staged_rollout: Support,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Store {
+    pub id: &'static str,
+    pub name_zh: &'static str,
+    pub name_en: &'static str,
+    pub region: Region,
+    /// What kind of credential the store's publishing API needs.
+    pub credential_kind: &'static str,
+    pub capabilities: Capabilities,
+    /// Notes shown next to the store, in both languages.
+    pub note_zh: &'static str,
+    pub note_en: &'static str,
+    /// Supported in this release, or only planned.
+    pub available: bool,
+}
+
+use Support::*;
+
+const fn caps(
+    upload_submit: Support,
+    withdraw: Support,
+    exact_status: Support,
+    rejection_reason: Support,
+    scheduled_release: Support,
+    staged_rollout: Support,
+) -> Capabilities {
+    Capabilities {
+        upload_submit,
+        withdraw,
+        exact_status,
+        rejection_reason,
+        scheduled_release,
+        staged_rollout,
+    }
+}
+
+/// All stores AppRecch knows about, supported first.
+pub fn all() -> Vec<Store> {
+    vec![
+        Store {
+            id: "huawei_harmony",
+            name_zh: "华为 鸿蒙",
+            name_en: "Huawei HarmonyOS",
+            region: Region::Mainland,
+            credential_kind: "AGC API client",
+            capabilities: caps(Yes, Yes, Yes, Yes, Yes, Yes),
+            note_zh: "14 种状态码",
+            note_en: "14 status codes",
+            available: true,
+        },
+        Store {
+            id: "huawei_android",
+            name_zh: "华为 安卓",
+            name_en: "Huawei Android",
+            region: Region::Mainland,
+            credential_kind: "AGC API client",
+            capabilities: caps(Yes, Unverified, Yes, Yes, Yes, Yes),
+            note_zh: "",
+            note_en: "",
+            available: true,
+        },
+        Store {
+            id: "honor",
+            name_zh: "荣耀",
+            name_en: "Honor",
+            region: Region::Mainland,
+            credential_kind: "client_id + secret",
+            capabilities: caps(Yes, No, Yes, Yes, Yes, Yes),
+            note_zh: "放量可暂停和取消",
+            note_en: "Rollout can be paused and cancelled",
+            available: true,
+        },
+        Store {
+            id: "xiaomi",
+            name_zh: "小米",
+            name_en: "Xiaomi",
+            region: Region::Mainland,
+            credential_kind: "email + private key + platform public key",
+            capabilities: caps(Yes, No, No, No, Yes, No),
+            note_zh: "接口只能查在架版本，查不到审核结果",
+            note_en: "API only shows the live version, not review results",
+            available: true,
+        },
+        Store {
+            id: "oppo",
+            name_zh: "OPPO",
+            name_en: "OPPO",
+            region: Region::Mainland,
+            credential_kind: "client_id + secret",
+            capabilities: caps(Yes, No, Yes, Yes, Yes, No),
+            note_zh: "每次发版要重传整套资料",
+            note_en: "Every release re-uploads the full listing",
+            available: true,
+        },
+        Store {
+            id: "vivo",
+            name_zh: "vivo",
+            name_en: "vivo",
+            region: Region::Mainland,
+            credential_kind: "access_key + secret",
+            capabilities: caps(Yes, No, Yes, Unverified, Yes, Yes),
+            note_zh: "传包即提审；后台每天最多撤回 3 次",
+            note_en: "Upload submits for review; console allows 3 withdrawals a day",
+            available: true,
+        },
+        Store {
+            id: "tencent",
+            name_zh: "应用宝",
+            name_en: "Tencent MyApp",
+            region: Region::Mainland,
+            credential_kind: "user_id + access_secret",
+            capabilities: caps(Yes, No, Yes, Yes, Yes, No),
+            note_zh: "要填应用宝 app ID；接口未经真实账号核实",
+            note_en: "Needs the MyApp app ID; not yet confirmed with a real account",
+            available: true,
+        },
+        Store {
+            id: "app_store",
+            name_zh: "App Store",
+            name_en: "App Store",
+            region: Region::Global,
+            credential_kind: "API key (.p8)",
+            capabilities: caps(Yes, Yes, Yes, No, Yes, Yes),
+            note_zh: "苹果固定 7 天分阶段放量；接口拿不到拒审原因",
+            note_en: "Apple's fixed 7-day phased release; the API has no rejection reasons",
+            available: true,
+        },
+        Store {
+            id: "google_play",
+            name_zh: "Google Play",
+            name_en: "Google Play",
+            region: Region::Global,
+            credential_kind: "service account JSON",
+            capabilities: caps(Yes, NotApplicable, Yes, No, Unverified, Yes),
+            note_zh: "可用新发布覆盖；放量可暂停；接口拿不到拒审原因",
+            note_en:
+                "Replace with a new release; rollout can be halted; no rejection reasons via API",
+            available: true,
+        },
+        global(
+            "appgallery_global",
+            "华为 AppGallery 海外",
+            "Huawei AppGallery (global)",
+            "AGC API client + site",
+            caps(Yes, Unverified, Yes, Yes, Yes, Yes),
+            "海外账号，按数据站点连接",
+            "Overseas account, per data site",
+        ),
+        global(
+            "mac_app_store",
+            "Mac App Store",
+            "Mac App Store",
+            "API key (.p8)",
+            caps(Yes, Yes, Yes, No, Yes, Yes),
+            "和 App Store 共用凭据和 Bundle ID",
+            "Shares App Store credentials and bundle ID",
+        ),
+        global(
+            "samsung",
+            "Samsung Galaxy Store",
+            "Samsung Galaxy Store",
+            "service account + private key",
+            caps(Yes, Unverified, Yes, Unverified, Unverified, Unverified),
+            "全球（含中国区）同一个 Seller Portal",
+            "One Seller Portal for all regions",
+        ),
+        global(
+            "microsoft",
+            "Microsoft Store",
+            "Microsoft Store",
+            "Azure AD app",
+            caps(Yes, Unverified, Yes, Yes, Unverified, Yes),
+            "要填 Store ID；只支持 MSIX 应用",
+            "Needs the Store ID; MSIX apps only",
+        ),
+        global(
+            "amazon",
+            "Amazon Appstore",
+            "Amazon Appstore",
+            "security profile client ID + secret",
+            caps(
+                Yes, Unverified, Unverified, Unverified, Unverified, Unverified,
+            ),
+            "要填 Amazon App ID；状态按 Amazon 原文显示",
+            "Needs the Amazon App ID; status shown as Amazon reports it",
+        ),
+        global(
+            "rustore",
+            "RuStore",
+            "RuStore",
+            "key ID + private key",
+            caps(Yes, Unverified, Yes, Unverified, Yes, Yes),
+            "",
+            "",
+        ),
+        unsupported(
+            "getapps",
+            "小米 GetApps 海外",
+            "Xiaomi GetApps (global)",
+            "没有公开的发布接口，只能在后台手动发布",
+            "No public publishing API; publish in the console",
+        ),
+        unsupported(
+            "onestore",
+            "ONE store",
+            "ONE store",
+            "没有公开的发布接口，只能在后台手动发布",
+            "No public publishing API; publish in the console",
+        ),
+    ]
+}
+
+fn global(
+    id: &'static str,
+    name_zh: &'static str,
+    name_en: &'static str,
+    credential_kind: &'static str,
+    capabilities: Capabilities,
+    note_zh: &'static str,
+    note_en: &'static str,
+) -> Store {
+    Store {
+        id,
+        name_zh,
+        name_en,
+        region: Region::Global,
+        credential_kind,
+        capabilities,
+        note_zh,
+        note_en,
+        available: true,
+    }
+}
+
+/// A store with no public publishing API: listed so developers know.
+fn unsupported(
+    id: &'static str,
+    name_zh: &'static str,
+    name_en: &'static str,
+    note_zh: &'static str,
+    note_en: &'static str,
+) -> Store {
+    Store {
+        id,
+        name_zh,
+        name_en,
+        region: Region::Global,
+        credential_kind: "none",
+        capabilities: caps(No, No, No, No, No, No),
+        note_zh,
+        note_en,
+        available: false,
+    }
+}
+
+pub fn find(id: &str) -> Option<Store> {
+    all().into_iter().find(|s| s.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_unique() {
+        let stores = all();
+        let mut ids: Vec<_> = stores.iter().map(|s| s.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), stores.len());
+    }
+
+    #[test]
+    fn every_available_store_has_credentials() {
+        for s in all() {
+            assert_eq!(
+                s.available,
+                crate::creds::set_for_store(s.id).is_some(),
+                "{}",
+                s.id
+            );
+        }
+    }
+
+    #[test]
+    fn find_known_store() {
+        assert_eq!(find("oppo").unwrap().name_en, "OPPO");
+        assert!(find("nope").is_none());
+    }
+}

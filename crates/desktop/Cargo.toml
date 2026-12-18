@@ -1,0 +1,31 @@
+[package]
+name = "apprecch-desktop"
+description = "AppRecch desktop app (Tauri 2)"
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "apprecch-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+apprecch-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
+
+[features]
+# Serve the bundled ui/ folder so `cargo run -p apprecch-desktop` works
+# without the Tauri CLI or a dev server.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

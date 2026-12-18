@@ -1,0 +1,569 @@
+//! Samsung Galaxy Store Developer API (Content Publish API).
+//! Docs: https://developer.samsung.com/galaxy-store/galaxy-store-developer-api.html
+//!
+//! Auth: a service account ID and its private key sign a JWT (RS256,
+//! scope `publishing`) that is exchanged for an access token. The app list
+//! has no package names, so each app's details are read until one matches.
+
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+
+use super::jwt::{read_key_file, rs256};
+use super::sign::unix_secs;
+use super::*;
+use crate::http::Request;
+
+const API: &str = "https://devapi.samsungapps.com";
+
+pub struct Samsung {
+    v: Values,
+    token: Mutex<Option<String>>,
+}
+
+/// `contentStatus` to the unified status. Samsung adds values over time;
+/// unknown ones stay `Unknown` with the raw text shown.
+pub fn map_status(s: &str) -> Status {
+    use Status::*;
+    match s {
+        "FOR_SALE" => Live,
+        "READY_FOR_SALE" | "READY_FOR_CHANGE" => Pending,
+        "REGISTERING" | "UPDATING" | "RE_REGISTERING" | "READY_FOR_REVIEW" | "CANCELED" => Draft,
+        "SUSPENDED" | "TERMINATED" => Withdrawn,
+        _ if s.ends_with("_REJECTED") => Rejected,
+        _ if s.ends_with("_SUSPENDED") => Withdrawn,
+        _ if s.ends_with("_CANCELED") => Draft,
+        _ if s.starts_with("BETA_") || s == "READY_FOR_BETA_TESTING" => Unknown,
+        _ if s.starts_with("UNDER_")
+            || s.starts_with("READY_FOR_")
+            || s.starts_with("READY_TO_")
+            || s.ends_with("_DELAYED") =>
+        {
+            InReview
+        }
+        _ => Unknown,
+    }
+}
+
+/// Samsung errors look like `{"code":"AUTH_REQUIRE","message":"..."}` or
+/// `{"ok":false,"errorCode":...,"errorMsg":...}`.
+fn ok(r: &Response, what: &str) -> Result<Value> {
+    let j = json_of(r, what)?;
+    if (200..300).contains(&r.status) && j["ok"].as_bool() != Some(false) {
+        return Ok(j);
+    }
+    let code = str_of(&j["code"])
+        .or_else(|| str_of(&j["errorCode"]))
+        .or_else(|| str_of(&j["resultCode"]))
+        .unwrap_or_else(|| r.status.to_string());
+    let msg = str_of(&j["message"])
+        .or_else(|| str_of(&j["errorMsg"]))
+        .or_else(|| str_of(&j["resultMessage"]))
+        .unwrap_or_default();
+    let e = StoreError::api(code, format!("{what}: {msg}"));
+    Err(if r.status == 401 || r.status == 403 {
+        auth_failed(e)
+    } else {
+        e
+    })
+}
+
+impl Samsung {
+    pub fn new(v: Values) -> Self {
+        Samsung {
+            v,
+            token: Mutex::new(None),
+        }
+    }
+
+    fn headers(&self, t: &dyn Transport) -> Result<Vec<(String, String)>> {
+        let sa = self.v["service_account_id"].clone();
+        let cached = self.token.lock().unwrap().clone();
+        let token = match cached {
+            Some(tok) => tok,
+            None => {
+                let pem = read_key_file(&self.v["key_file"], "private key file")?;
+                let now = unix_secs();
+                let jwt = rs256(
+                    json!({}),
+                    &json!({"iss": sa, "scopes": ["publishing"], "iat": now, "exp": now + 1200}),
+                    &pem,
+                )?;
+                let req = Request::post(format!("{API}/auth/accessToken"))
+                    .header("Authorization", &format!("Bearer {jwt}"))
+                    .header("Content-Type", "application/json");
+                let j = ok(&send(t, &req)?, "accessToken").map_err(auth_failed)?;
+                let tok = str_of(&j["createdItem"]["accessToken"]).ok_or_else(|| {
+                    StoreError::new(ErrorKind::AuthFailed, "accessToken: no token in response")
+                })?;
+                *self.token.lock().unwrap() = Some(tok.clone());
+                tok
+            }
+        };
+        Ok(vec![
+            ("Authorization".into(), format!("Bearer {token}")),
+            ("service-account-id".into(), sa),
+        ])
+    }
+
+    fn find_content(&self, t: &dyn Transport, h: &[(String, String)], package: &str) -> Result<(String, Value)> {
+        let req = Request::get(format!("{API}/seller/contentList")).headers(h);
+        let list = ok(&send(t, &req)?, "contentList")?;
+        let ids: Vec<String> = list
+            .as_array()
+            .map(|a| a.iter().filter_map(|c| str_of(&c["contentId"])).collect())
+            .unwrap_or_default();
+        for id in ids {
+            let req = Request::get(format!("{API}/seller/contentInfo"))
+                .headers(h)
+                .query("contentId", &id);
+            let j = ok(&send(t, &req)?, "contentInfo")?;
+            let info = if j.is_array() { j[0].clone() } else { j };
+            let matched = info["binaryList"]
+                .as_array()
+                .map(|b| b.iter().any(|x| x["packageName"].as_str() == Some(package)))
+                .unwrap_or(false);
+            if matched {
+                return Ok((id, info));
+            }
+        }
+        Err(StoreError::new(ErrorKind::AppNotFound, package))
+    }
+
+    fn upload_file(
+        &self,
+        t: &dyn Transport,
+        h: &[(String, String)],
+        path: &std::path::Path,
+        mime: &str,
+    ) -> Result<String> {
+        let sreq = Request::post(format!("{API}/seller/createUploadSessionId"))
+            .headers(h)
+            .header("Content-Type", "application/json")
+            .json(json!({}));
+        let sj = ok(&send(t, &sreq)?, "createUploadSessionId")?;
+        let session_id = str_of(&sj["sessionId"])
+            .ok_or_else(|| StoreError::api("no_session", "createUploadSessionId: missing sessionId"))?;
+        let upload_url = str_of(&sj["url"])
+            .unwrap_or_else(|| "https://seller.samsungapps.com/galaxyapi/fileUpload".to_string());
+        let ureq = Request::post(upload_url)
+            .headers(h)
+            .multipart(vec![
+                crate::http::Part::text("sessionId", &session_id),
+                crate::http::Part::file("file", path, mime),
+            ]);
+        let uj = ok(&send(t, &ureq)?, "fileUpload")?;
+        str_of(&uj["fileKey"])
+            .or_else(|| str_of(&uj["filekey"]))
+            .ok_or_else(|| StoreError::api("no_file_key", "fileUpload: missing fileKey"))
+    }
+}
+
+impl Adapter for Samsung {
+    fn verify(&self, t: &dyn Transport) -> Result<Verified> {
+        self.headers(t)?;
+        Ok(Verified::Online)
+    }
+
+    fn list_apps(&self, t: &dyn Transport) -> Result<Vec<super::ListedApp>> {
+        let h = self.headers(t)?;
+        let req = Request::get(format!("{API}/seller/contentList")).headers(&h);
+        let list = ok(&send(t, &req)?, "contentList")?;
+        let mut out = vec![];
+        // contentList has no package names; contentInfo does. Cap the calls.
+        for c in list.as_array().into_iter().flatten().take(100) {
+            let Some(id) = str_of(&c["contentId"]) else {
+                continue;
+            };
+            let req = Request::get(format!("{API}/seller/contentInfo"))
+                .headers(&h)
+                .query("contentId", &id);
+            let j = ok(&send(t, &req)?, "contentInfo")?;
+            let info = if j.is_array() { &j[0] } else { &j };
+            let package = info["binaryList"]
+                .as_array()
+                .and_then(|b| b.iter().find_map(|x| str_of(&x["packageName"])))
+                .unwrap_or_default();
+            out.push(super::ListedApp {
+                store: String::new(),
+                package,
+                name: str_of(&info["appTitle"]).or_else(|| str_of(&c["contentName"])),
+                app_id: Some(id),
+            });
+        }
+        Ok(out)
+    }
+
+    fn query(
+        &self,
+        t: &dyn Transport,
+        package: &str,
+        _store_app_id: Option<&str>,
+    ) -> Result<RemoteState> {
+        let h = self.headers(t)?;
+        let req = Request::get(format!("{API}/seller/contentList")).headers(&h);
+        let list = ok(&send(t, &req)?, "contentList")?;
+        let ids: Vec<String> = list
+            .as_array()
+            .map(|a| a.iter().filter_map(|c| str_of(&c["contentId"])).collect())
+            .unwrap_or_default();
+        for id in ids {
+            let req = Request::get(format!("{API}/seller/contentInfo"))
+                .headers(&h)
+                .query("contentId", &id);
+            let j = ok(&send(t, &req)?, "contentInfo")?;
+            let info = if j.is_array() { &j[0] } else { &j };
+            let binaries: Vec<&Value> = info["binaryList"]
+                .as_array()
+                .map(|b| {
+                    b.iter()
+                        .filter(|x| x["packageName"].as_str() == Some(package))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let Some(bin) = binaries
+                .iter()
+                .max_by_key(|b| int_of(&b["versionCode"]).unwrap_or(0))
+            else {
+                continue;
+            };
+            let raw = str_of(&info["contentStatus"]).unwrap_or_default();
+            let status = map_status(&raw);
+            let reason = if status == Status::Rejected {
+                str_of(&info["reviewComment"])
+            } else {
+                None
+            };
+            let icon_url = str_of(&info["appIconUrl"]).or_else(|| str_of(&info["iconUrl"]));
+            let screenshots: Vec<String> = info["screenshotList"]
+                .as_array()
+                .or_else(|| info["screenshots"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|x| str_of(x).or_else(|| str_of(&x["screenshotUrl"])).or_else(|| str_of(&x["url"])))
+                .collect();
+            let detail = StoreDetail {
+                icon_url,
+                screenshots,
+                description: str_of(&info["appDescription"]).or_else(|| str_of(&info["description"])),
+                release_notes: str_of(&info["newFeature"]),
+                support_email: str_of(&info["supportEmail"]),
+                website: str_of(&info["supportSiteUrl"]),
+                ..Default::default()
+            };
+            let has_detail = detail.icon_url.is_some()
+                || !detail.screenshots.is_empty()
+                || detail.description.is_some()
+                || detail.release_notes.is_some();
+            return Ok(RemoteState {
+                app_id: Some(id),
+                app_name: str_of(&info["appTitle"]),
+                version_name: str_of(&bin["versionName"]),
+                version_code: int_of(&bin["versionCode"]),
+                status: (!raw.is_empty()).then_some(status),
+                raw_status: raw,
+                reason,
+                detail: has_detail.then_some(detail),
+                ..Default::default()
+            });
+        }
+        Err(StoreError::new(ErrorKind::AppNotFound, package))
+    }
+
+    fn get_listing(&self, t: &dyn Transport, package: &str) -> Result<crate::metadata::Listing> {
+        let h = self.headers(t)?;
+        let (_id, info) = self.find_content(t, &h, package)?;
+        let mut out = crate::metadata::Listing::new();
+        let def_lang = str_of(&info["defaultLanguageCode"]).unwrap_or_else(|| "ENG".to_string());
+        let lang_key = match def_lang.as_str() {
+            "ZHO" | "CHS" => "zh-CN",
+            "KOR" => "ko-KR",
+            "POR" => "pt-BR",
+            _ => "en-US",
+        };
+        let txt = crate::metadata::Text {
+            name: str_of(&info["appTitle"]),
+            short_description: None,
+            description: str_of(&info["appDescription"]).or_else(|| str_of(&info["description"])),
+            release_notes: str_of(&info["newFeature"]),
+        };
+        if !txt.is_empty() {
+            out.insert(lang_key.to_string(), txt);
+        }
+        if let Some(langs) = info["addLanguage"].as_array() {
+            for l in langs {
+                let code = str_of(&l["languageCode"]).unwrap_or_default();
+                if code.is_empty() {
+                    continue;
+                }
+                let k = match code.as_str() {
+                    "ZHO" | "CHS" => "zh-CN".to_string(),
+                    "ENG" => "en-US".to_string(),
+                    "KOR" => "ko-KR".to_string(),
+                    "POR" => "pt-BR".to_string(),
+                    other => other.to_string(),
+                };
+                let t2 = crate::metadata::Text {
+                    name: str_of(&l["appTitle"]),
+                    short_description: None,
+                    description: str_of(&l["description"]).or_else(|| str_of(&l["appDescription"])),
+                    release_notes: str_of(&l["newFeature"]),
+                };
+                if !t2.is_empty() {
+                    out.insert(k, t2);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn listing_calls(&self, listing: &crate::metadata::Listing) -> Result<Vec<PlannedCall>> {
+        let langs: Vec<String> = listing.keys().cloned().collect();
+        Ok(vec![
+            PlannedCall::new("notes", "POST", format!("{API}/seller/contentUpdate"))
+                .param("languages", langs.join(", ")),
+        ])
+    }
+
+    fn put_listing(&self, t: &dyn Transport, package: &str, listing: &crate::metadata::Listing) -> Result<()> {
+        let h = self.headers(t)?;
+        let (id, info) = self.find_content(t, &h, package)?;
+        let def_code = str_of(&info["defaultLanguageCode"]).unwrap_or_else(|| "ENG".to_string());
+        let mut payload = json!({
+            "contentId": id,
+            "defaultLanguageCode": def_code,
+        });
+        if let Some((_k, first)) = listing.iter().next() {
+            if let Some(v) = &first.name {
+                payload["appTitle"] = json!(v);
+            }
+            if let Some(v) = &first.description {
+                payload["appDescription"] = json!(v);
+            }
+            if let Some(v) = &first.release_notes {
+                payload["newFeature"] = json!(v);
+            }
+        }
+        let req = Request::post(format!("{API}/seller/contentUpdate"))
+            .headers(&h)
+            .header("Content-Type", "application/json")
+            .json(payload);
+        ok(&send(t, &req)?, "contentUpdate")?;
+        Ok(())
+    }
+
+    fn media_calls(
+        &self,
+        _lang: &str,
+        icon: Option<&crate::metadata::MediaFile>,
+        screenshots: &[crate::metadata::MediaFile],
+    ) -> Result<Vec<PlannedCall>> {
+        let mut out = vec![];
+        if let Some(ic) = icon {
+            out.push(
+                PlannedCall::new("sync_media", "POST", format!("{API}/seller/createUploadSessionId"))
+                    .param("icon", format!("{} ({}×{})", ic.name, ic.width, ic.height)),
+            );
+        }
+        if !screenshots.is_empty() {
+            out.push(
+                PlannedCall::new("sync_media", "POST", format!("{API}/seller/contentUpdate"))
+                    .param("screenshots", format!("{} file(s)", screenshots.len())),
+            );
+        }
+        Ok(out)
+    }
+
+    fn put_media(
+        &self,
+        t: &dyn Transport,
+        package: &str,
+        _lang: &str,
+        icon: Option<&crate::metadata::MediaFile>,
+        screenshots: &[crate::metadata::MediaFile],
+    ) -> Result<()> {
+        let h = self.headers(t)?;
+        let (id, _info) = self.find_content(t, &h, package)?;
+        let mut payload = json!({ "contentId": id });
+        if let Some(ic) = icon {
+            let mime = if ic.format == "jpeg" { "image/jpeg" } else { "image/png" };
+            let key = self.upload_file(t, &h, std::path::Path::new(&ic.path), mime)?;
+            payload["appIconFileKey"] = json!(key);
+        }
+        if !screenshots.is_empty() {
+            let mut list = vec![];
+            for sc in screenshots.iter().take(8) {
+                let mime = if sc.format == "jpeg" { "image/jpeg" } else { "image/png" };
+                let key = self.upload_file(t, &h, std::path::Path::new(&sc.path), mime)?;
+                list.push(json!({ "fileKey": key }));
+            }
+            payload["screenshots"] = json!(list);
+        }
+        let req = Request::post(format!("{API}/seller/contentUpdate"))
+            .headers(&h)
+            .header("Content-Type", "application/json")
+            .json(payload);
+        ok(&send(t, &req)?, "contentUpdate (media)")?;
+        Ok(())
+    }
+
+    fn release_calls(&self, info: &PackageInfo, input: &ReleaseInput) -> Result<Vec<PlannedCall>> {
+        let mut calls = vec![
+            PlannedCall::new("upload_url", "POST", format!("{API}/seller/createUploadSessionId")),
+            PlannedCall::new("upload", "POST", "https://seller.samsungapps.com/galaxyapi/fileUpload")
+                .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
+            PlannedCall::new("bind", "POST", format!("{API}/seller/contentUpdate"))
+                .param("newFeature", &input.notes),
+            PlannedCall::new("submit", "POST", format!("{API}/seller/contentSubmit")),
+        ];
+        if input.sync_media && (input.icon.is_some() || !input.screenshots.is_empty()) {
+            calls.insert(2, PlannedCall::new("sync_media", "POST", format!("{API}/seller/contentUpdate")).param("media", "icon/screenshots"));
+        }
+        Ok(calls)
+    }
+
+    fn release(
+        &self,
+        t: &dyn Transport,
+        info: &PackageInfo,
+        input: &ReleaseInput,
+        done: &mut Vec<String>,
+    ) -> std::result::Result<Option<String>, (String, StoreError)> {
+        let h = self.headers(t).map_err(|e| ("auth".into(), e))?;
+        done.push("auth".into());
+        let (id, _cur) = self.find_content(t, &h, &info.package).map_err(|e| ("app_id".into(), e))?;
+        done.push("app_id".into());
+        let apk_key = self
+            .upload_file(t, &h, &input.package_path, "application/vnd.android.package-archive")
+            .map_err(|e| ("upload".into(), e))?;
+        done.push("upload".into());
+
+        let payload = json!({
+            "contentId": id,
+            "newFeature": input.notes,
+            "binaryList": [{
+                "gms": "N",
+                "filekey": apk_key,
+            }],
+        });
+        let req = Request::post(format!("{API}/seller/contentUpdate"))
+            .headers(&h)
+            .header("Content-Type", "application/json")
+            .json(payload);
+        ok(&send(t, &req).map_err(|e| ("bind".into(), e))?, "contentUpdate")
+            .map_err(|e| ("bind".into(), e))?;
+        done.push("bind".into());
+
+        let sreq = Request::post(format!("{API}/seller/contentSubmit"))
+            .headers(&h)
+            .header("Content-Type", "application/json")
+            .json(json!({ "contentId": id }));
+        ok(&send(t, &sreq).map_err(|e| ("submit".into(), e))?, "contentSubmit")
+            .map_err(|e| ("submit".into(), e))?;
+        done.push("submit".into());
+        Ok(Some(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::MockTransport;
+
+    fn creds() -> crate::creds::MemoryVault {
+        let d = std::env::temp_dir().join(format!("apprecch-samsung-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("samsung.pem");
+        std::fs::write(&path, super::super::jwt::tests::test_rsa_pem()).unwrap();
+        testutil::vault(
+            "samsung",
+            &[
+                ("service_account_id", "sa-0001"),
+                ("key_file", path.to_str().unwrap()),
+            ],
+        )
+    }
+
+    #[test]
+    fn finds_app_by_package_in_details() {
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/auth/accessToken") {
+                return MockTransport::ok(r#"{"ok":true,"createdItem":{"accessToken":"tok"}}"#);
+            }
+            assert!(req
+                .headers
+                .iter()
+                .any(|(k, v)| k == "service-account-id" && v == "sa-0001"));
+            if req.url.ends_with("/contentList") {
+                return MockTransport::ok(
+                    r#"[{"contentName":"Other","contentId":"000001000001","contentStatus":"FOR_SALE"},{"contentName":"轻记账","contentId":"000001000002","contentStatus":"CONTENT_REVIEW_REJECTED"}]"#,
+                );
+            }
+            MockTransport::ok(match req.param("contentId") {
+                Some("000001000001") => {
+                    r#"[{"contentId":"000001000001","appTitle":"Other","contentStatus":"FOR_SALE","binaryList":[{"packageName":"com.other","versionCode":"3","versionName":"1.0"}]}]"#
+                }
+                _ => {
+                    r#"[{"contentId":"000001000002","appTitle":"轻记账","contentStatus":"CONTENT_REVIEW_REJECTED","reviewComment":"Crash on launch","binaryList":[{"packageName":"com.example.app","versionCode":"172","versionName":"1.7.2"},{"packageName":"com.example.app","versionCode":180,"versionName":"1.8.0"}]}]"#
+                }
+            })
+        });
+        let s = query(&creds(), &t, "samsung", "com.example.app").unwrap();
+        assert_eq!(s.app_id.as_deref(), Some("000001000002"));
+        assert_eq!(s.status, Some(Status::Rejected));
+        assert_eq!(s.version_code, Some(180));
+        assert_eq!(s.reason.as_deref(), Some("Crash on launch"));
+        // One token for all calls.
+        let n = t
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.ends_with("/accessToken"))
+            .count();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn token_rejected() {
+        let t = MockTransport::new(|_| Response {
+            status: 401,
+            text: r#"{"code":"AUTH_REQUIRE","message":"Invalid JWT"}"#.into(),
+            headers: vec![],
+        });
+        let e = verify(&creds(), &t, "samsung").unwrap_err();
+        assert_eq!(e.kind, ErrorKind::AuthFailed);
+        assert_eq!(e.code.as_deref(), Some("AUTH_REQUIRE"));
+    }
+
+    #[test]
+    fn statuses() {
+        assert_eq!(map_status("UNDER_DEVICE_TEST"), Status::InReview);
+        assert_eq!(map_status("READY_TO_PRE_REVIEWS"), Status::InReview);
+        assert_eq!(map_status("PRE_REVIEWS_REJECTED"), Status::Rejected);
+        assert_eq!(map_status("READY_FOR_SALE"), Status::Pending);
+        assert_eq!(map_status("FOR_SALE"), Status::Live);
+        assert_eq!(map_status("SUSPENDED"), Status::Withdrawn);
+    }
+
+    #[test]
+    fn lists_apps_with_packages() {
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/auth/accessToken") {
+                return MockTransport::ok(r#"{"ok":true,"createdItem":{"accessToken":"tok"}}"#);
+            }
+            if req.url.ends_with("/contentList") {
+                return MockTransport::ok(
+                    r#"[{"contentName":"轻记账","contentId":"000001000002","contentStatus":"FOR_SALE"}]"#,
+                );
+            }
+            MockTransport::ok(
+                r#"[{"contentId":"000001000002","appTitle":"轻记账","binaryList":[{"packageName":"com.example.ledger","versionCode":"12"}]}]"#,
+            )
+        });
+        let list = super::super::list_apps(&creds(), &t, "samsung").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].package, "com.example.ledger");
+        assert_eq!(list[0].name.as_deref(), Some("轻记账"));
+    }
+}

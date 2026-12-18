@@ -1,0 +1,99 @@
+# apprecch.json: set everything up from one file
+
+Instead of filling in each store by hand, describe your apps and store accounts in one file and import it. An AI assistant can write this file for you.
+
+```bash
+apprecch config template -o apprecch.json   # template with every store and field
+apprecch config check apprecch.json         # validate; saves nothing, never prints secrets
+apprecch config import apprecch.json        # apps → local app list, accounts → local secrets file
+```
+
+In the desktop app: **Stores & credentials → Import config file**.
+
+## Format
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/happydigua/AppRecch/main/docs/apprecch.schema.json",
+  "apps": [
+    {
+      "name": "PennyBook",
+      "android_package": "com.example.penny",
+      "harmony_bundle": "com.example.penny",
+      "ios_bundle_id": "com.example.penny",
+      "stores": ["huawei_harmony", "huawei_android", "oppo", "vivo", "tencent", "app_store", "google_play"],
+      "store_ids": { "tencent": "1101234567" }
+    }
+  ],
+  "accounts": {
+    "oppo": {
+      "client_id": "1234567",
+      "client_secret": { "env": "OPPO_CLIENT_SECRET" }
+    },
+    "xiaomi": {
+      "email": "dev@example.com",
+      "private_key": { "file": "~/keys/xiaomi-private-key.txt" },
+      "cert_file": "~/keys/xiaomi.cer"
+    },
+    "apple": {
+      "issuer_id": "69a6de7e-0000-47e3-e053-5b8c7c11a4d1",
+      "key_id": "2X9R4HXF34",
+      "key_file": "~/keys/AuthKey_2X9R4HXF34.p8"
+    },
+    "google_play": {
+      "key_file": "~/keys/play-service-account.json"
+    }
+  }
+}
+```
+
+The `$schema` line lets editors (VS Code, Cursor, JetBrains…) and AI tools validate the file and autocomplete store ids and fields; every field is described in [apprecch.schema.json](apprecch.schema.json). Run `apprecch config template` for the current list of store ids, accounts and fields. A TOML file with the same shape is accepted too.
+
+### Secret values
+
+Each secret field accepts:
+
+| Written as | Meaning |
+| --- | --- |
+| `{ "env": "VAR" }` | read from an environment variable when importing |
+| `{ "file": "~/path" }` | read from a file (trimmed) when importing |
+| `"plain value"` | works, but the file now contains a secret: delete it after importing |
+
+Use `env` or `file` references when an AI tool helps you write the file: it can organise everything without ever seeing a key. Relative paths resolve from the config file's folder on the command line, and from your home folder in the desktop app.
+
+### Several clients
+
+If you publish for several companies, each one is a *client* in AppRecch with
+its own apps, store accounts, signing files and backup destinations. Top-level
+`apps` and `accounts` go to the client chosen in AppRecch (or `--client`).
+To set up several clients from one file, list them under `clients`; a client
+that doesn't exist yet is created on import:
+
+```json
+{
+  "clients": [
+    {"name": "Acme Ltd", "apps": [ … ], "accounts": {"oppo": { … }}},
+    {"name": "Beta Studio", "apps": [ … ], "accounts": { … }}
+  ]
+}
+```
+
+On the command line, `apprecch clients` lists clients, `apprecch clients add
+"Acme Ltd"` adds one, `apprecch clients use acme` switches, and every command
+takes `--client <name or id>`. Environment variables can be scoped to a client:
+`APPRECCH_<CLIENT>_<SET>_<FIELD>` wins over `APPRECCH_<SET>_<FIELD>`.
+
+A client can hold more than one account at the same store (add it on the
+Store accounts page with ＋); each app picks which account it uses.
+
+### What importing does
+
+- Accounts are saved to AppRecch's local secrets file (`secrets.json` in the data folder, readable only by your user), one entry per account. Existing accounts with the same name are replaced.
+- Apps are added to the local app list. An app with the same name or Android package is updated instead of duplicated.
+- `store_ids` holds the app's own id at stores that can't find it by package name alone: `tencent` (应用宝 app ID), `amazon` (Amazon App ID) and `microsoft` (Store ID). Ids already saved in the app are kept when the file leaves them out.
+- If anything has an error, nothing is saved.
+- Nothing is uploaded anywhere, and AppRecch does not keep the file.
+
+## For AI coding tools
+
+The MCP server has two read-only tools for this: `get_config_template` returns the template, and `check_config` validates a file on disk and reports problems by location (`accounts.oppo.client_secret`) without returning values. Write secrets as `env` / `file` references, never ask the user to paste keys into the chat, and let the user run the import.

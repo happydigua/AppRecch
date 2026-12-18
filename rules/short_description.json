@@ -1,0 +1,14 @@
+{
+  "version": "2026.12.14",
+  "field": "short_description",
+  "rules": [
+    { "store": "huawei_harmony", "max": 80, "rule_zh": "≤ 80 字", "rule_en": "≤ 80 chars" },
+    { "store": "huawei_android", "max": 80, "rule_zh": "≤ 80 字", "rule_en": "≤ 80 chars" },
+    { "store": "honor", "max": 80, "rule_zh": "≤ 80 字", "rule_en": "≤ 80 chars" },
+    { "store": "xiaomi", "max": 17, "rule_zh": "≤ 17 字", "rule_en": "≤ 17 chars" },
+    { "store": "vivo", "min": 5, "max": 16, "rule_zh": "5–16 字", "rule_en": "5–16 chars" },
+    { "store": "oppo", "max": 13, "no_punctuation": true, "rule_zh": "≤ 13 字，无标点", "rule_en": "≤ 13 chars, no punctuation" },
+    { "store": "app_store", "max": 30, "rule_zh": "副标题 ≤ 30 字符", "rule_en": "Subtitle ≤ 30 chars" },
+    { "store": "google_play", "max": 80, "rule_zh": "简短说明 ≤ 80 字符", "rule_en": "Short description ≤ 80 chars" }
+  ]
+}
