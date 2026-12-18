@@ -1,0 +1,4782 @@
+// AppRecch desktop UI. Plain JS, no build step: every page is rendered from
+// data the Rust core returns through Tauri commands.
+"use strict";
+
+const state = {
+  lang: "en-US",
+  strings: {},
+  fallback: {},
+  languages: [],
+  stores: [],
+  info: null,
+  selected: null, // { app, set } of store ids chosen on the New release page
+  pkgs: { app: null, list: [] }, // packages added on the New release page
+  pkgDirScan: { app: null, dir: "", items: [], busy: false, error: null }, // watched package dir scan
+  appleSign: { loaded: false, busy: false, error: null, tab: "certs", data: null },
+  harmonyCsr: null,
+  dests: [], // backup destinations (no keys)
+  destEdit: null, // destination being added or edited
+  destRun: null, // id of the destination the backup form is open for
+  destDel: null, // id waiting for a second click to delete
+  upd: { busy: false, installing: false, info: null, error: null, pct: 0 },
+  // real data
+  credSets: [],
+  credStatus: [],
+  credCheck: {},
+  editing: null,
+  panel: null,
+  lib: { apps: [], current: null },
+  appEdit: null, // app being edited on the Apps page (object), or null
+  statusByApp: {}, // app id -> { rows, at }, also loaded from status-cache.json
+  querying: false, // id of the app being queried
+  addFlow: null, // { step: "choose" | "pull", ... } while adding an app
+  listable: [], // stores whose API lists an account's apps
+  clients: { clients: [], current: "default" },
+  accounts: [], // the current client's extra store accounts
+  sigs: [], // signing vault rows
+  sigPending: null, // a signing file being added
+  sigPw: {}, // revealed keystore passwords by id (session-only)
+  sigPwEdit: null, // signing id currently editing password inline
+  mediaDiffs: null, // { app, map: { [store]: MediaDiff } }
+  clientEdit: null, // client being added/renamed on the Clients page
+  dashFilter: "all",
+  storeFilter: "all",
+  listingsTab: "media",
+  editPublic: {},
+  xiaomiLastOkAt: 0,
+};
+
+// ---------- helpers ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const zh = () => state.lang.startsWith("zh");
+
+function t(key, vars = {}) {
+  let s = state.strings[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+}
+function formatRawStatus(raw) {
+  if (!raw) return "";
+  const mapPart = (part) => {
+    const trimmed = part.trim();
+    if (!trimmed) return "";
+    const stripped = trimmed.replace(/^RELEASE_LIFECYCLE_STATE_/, "");
+    if (state.strings["track." + stripped]) return state.strings["track." + stripped];
+    if (state.strings["raw." + stripped]) return state.strings["raw." + stripped];
+    if (stripped.endsWith("_REJECTED") && state.strings["raw._REJECTED"]) return state.strings["raw._REJECTED"];
+    if (stripped.endsWith("_SUSPENDED") && state.strings["raw._SUSPENDED"]) return state.strings["raw._SUSPENDED"];
+    if (stripped.endsWith("_CANCELED") && state.strings["raw._CANCELED"]) return state.strings["raw._CANCELED"];
+    if (stripped.endsWith("_DELAYED") && state.strings["raw._DELAYED"]) return state.strings["raw._DELAYED"];
+    if (stripped.startsWith("UNDER_") && state.strings["raw.UNDER_REVIEW"]) return state.strings["raw.UNDER_REVIEW"];
+    if (stripped.startsWith("BETA_") && state.strings["raw._BETA"]) return state.strings["raw._BETA"];
+    return trimmed;
+  };
+  return String(raw).split(" · ").map(mapPart).filter(Boolean).join(" · ");
+}
+
+// A yes/no question in the system's own dialog.
+async function askYes(text) {
+  const d = window.__TAURI__?.dialog;
+  return d?.ask ? d.ask(text, { title: "AppRecch", kind: "warning" }) : window.confirm(text);
+}
+
+async function invoke(cmd, args) {
+  const tauri = window.__TAURI__;
+  if (!tauri || !tauri.core) throw new Error(t("need.tauri"));
+  return tauri.core.invoke(cmd, args);
+}
+
+function toast(msg) {
+  let el = $(".toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+const storeName = (s) => (zh() ? s.name_zh || s.store_zh : s.name_en || s.store_en);
+const findStore = (id) => state.stores.find((s) => s.id === id);
+const pill = (status) => `<span class="pill s-${status}">${esc(t("status." + status))}</span>`;
+
+function promiseCard(dismissible) {
+  return `<section class="promise" role="note"${dismissible ? ' id="promise"' : ""}>
+    <div class="promise-head"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <strong>${esc(t("promise.title"))}</strong>
+      ${dismissible ? `<button class="btn sm" id="promise-ok" style="margin-left:auto">${esc(t("promise.dismiss"))}</button>` : ""}</div>
+    <ul class="list">
+      <li>${esc(t("promise.1"))}</li>
+      <li>${esc(t("promise.2"))}</li>
+      <li>${esc(t("promise.3"))}</li>
+      <li><strong>${esc(t("promise.4"))}</strong></li>
+    </ul></section>`;
+}
+
+function errText(e) {
+  if (!e) return "";
+  if (typeof e === "string") return e;
+  const kind = t("err." + e.kind);
+  // "not configured" carries the internal account id as detail: not for people.
+  const detail = e.kind === "not_configured" ? "" : e.detail;
+  return `${kind}${e.code ? ` [${e.code}]` : ""}${detail ? ` · ${detail}` : ""}`;
+}
+
+const setName = (s) => (zh() ? s.name_zh : s.name_en);
+// Which stores each credential set serves (mirrors creds::set_for_store).
+const SET_STORES = {
+  huawei: ["huawei_harmony", "huawei_android"],
+  honor: ["honor"],
+  xiaomi: ["xiaomi"],
+  oppo: ["oppo"],
+  vivo: ["vivo"],
+  tencent: ["tencent"],
+  apple: ["app_store", "mac_app_store"],
+  google_play: ["google_play"],
+  huawei_global: ["appgallery_global"],
+  samsung: ["samsung"],
+  microsoft: ["microsoft"],
+  amazon: ["amazon"],
+  rustore: ["rustore"],
+};
+const SET_STORES_FLAT = Object.values(SET_STORES).flat();
+const setForStore = (store) => Object.keys(SET_STORES).find((k) => SET_STORES[k].includes(store));
+const NO_API_URLS = {
+  xiaomi_global: "https://global.developer.mi.com/",
+  one_store: "https://dev.onestore.co.kr/",
+};
+function credLinksHtml(set) {
+  if (!set) return "";
+  const links = [];
+  if (set.console_url) {
+    links.push(`<a href="#" class="btn sm ext-link" data-open-url="${esc(set.console_url)}">${esc(t("cr.openConsole"))} ↗</a>`);
+  }
+  if (set.api_url && set.api_url !== set.console_url) {
+    links.push(`<a href="#" class="btn sm ext-link" data-open-url="${esc(set.api_url)}">${esc(t("cr.openApiPage"))} ↗</a>`);
+  }
+  return links.length ? `<div class="ext-links">${links.join("")}</div>` : "";
+}
+
+// Folded sections (AI helpers and such) remember whether they were open.
+const foldOpen = (id) => (localStorage.getItem("fold." + id) === "1" ? "open" : "");
+document.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (d.dataset?.fold) localStorage.setItem("fold." + d.dataset.fold, d.open ? "1" : "0");
+  },
+  true,
+);
+
+// The account a store uses for this app: the app's bound account, else the default.
+const accountFor = (app, set) => (app?.accounts || {})[set] || null;
+
+// Fill in one store's account right where the user is: a dialog over the
+// current page, prefilled with what's known (imported IDs), the first empty
+// field focused. Saving checks with the store, closes the dialog and
+// refreshes only the rows that use this account.
+async function openCred(store, appId) {
+  if (!state.credSets?.length) await loadCreds();
+  const setId = setForStore(store) || store;
+  const set = state.credSets.find((x) => x.id === setId);
+  if (!set) return toast(t("err.unsupported"));
+  const app = state.lib.apps.find((a) => a.id === appId) || currentApp();
+  const account = accountFor(app, setId);
+  const acc = account ? state.accounts.find((a) => a.set === setId && a.id === account) : null;
+  const pubVals = await invoke("credential_public_values", { set: setId, account: account || null }).catch(() => ({}));
+  const isConfigured = account
+    ? !!acc?.configured
+    : !!state.credStatus.find((c) => c.id === setId)?.configured;
+  const draft = account ? {} : state.drafts?.[setId] || {};
+  const init = { ...draft, ...pubVals };
+  const inputs = set.fields
+    .map((f) => {
+      const req = f.required && !(isConfigured && (f.kind === "secret" || f.kind === "file"));
+      const keepPh = isConfigured && (f.kind === "secret" || f.kind === "file") ? t("cr.keepBlank") : "";
+      return f.kind === "file"
+        ? `<label class="field"><span>${esc(zh() ? f.label_zh : f.label_en)}</span>
+            <textarea name="${esc(f.key)}" class="mono" rows="4" autocomplete="off" spellcheck="false" ${req ? "required" : ""}
+              placeholder="${esc(keepPh || t("cr.fileHint"))}">${init[f.key] ? esc(init[f.key]) : ""}</textarea></label>`
+        : `<label class="field"><span>${esc(zh() ? f.label_zh : f.label_en)}</span>
+            <input type="${f.kind === "secret" ? "password" : "text"}" name="${esc(f.key)}" autocomplete="off" spellcheck="false" ${req ? "required" : ""}
+              ${f.kind !== "secret" && init[f.key] ? `value="${esc(init[f.key])}"` : ""}
+              ${keepPh ? `placeholder="${esc(keepPh)}"` : ""}></label>`;
+    })
+    .join("");
+  const served = SET_STORES[setId].filter((x) => !app || app.stores.includes(x)).map((x) => storeName(findStore(x)) || x);
+  const dlg = document.createElement("dialog");
+  dlg.className = "modal";
+  dlg.setAttribute("aria-labelledby", "credm-title");
+  dlg.innerHTML = `<form class="stack" id="credm-form">
+      <h2 id="credm-title" style="margin:0">${esc(setName(set))}${acc ? " · " + esc(acc.label || t("acc.unnamed")) : ""}</h2>
+      ${served.length > 1 ? `<div class="notice small">${esc(t("cr.sharedBy", { stores: served.join(zh() ? "、" : ", ") }))}</div>` : ""}
+      <div class="muted small wrap">${esc(zh() ? set.help_zh : set.help_en)}</div>
+      ${credLinksHtml(set)}
+      ${Object.keys(draft).length ? `<div class="notice small">${esc(t("cr.draftNote"))}</div>` : ""}
+      ${inputs}
+      <div class="muted small">${esc(t("cr.secretHint"))}</div>
+      <div class="bad small" id="credm-err" hidden></div>
+      <div class="row"><button class="btn primary" id="credm-save">${esc(t("cr.save"))}</button><button type="button" class="btn" id="credm-cancel">${esc(t("cr.cancel"))}</button></div>
+    </form>`;
+  document.body.append(dlg);
+  const close = () => (dlg.close(), dlg.remove());
+  dlg.addEventListener("cancel", (e) => (e.preventDefault(), close()));
+  dlg.querySelector("#credm-cancel").addEventListener("click", close);
+  dlg.showModal();
+  ([...dlg.querySelectorAll("input, textarea")].find((i) => !i.value) || dlg.querySelector("input, textarea"))?.focus();
+  dlg.querySelector("#credm-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.target).entries());
+    const btn = dlg.querySelector("#credm-save");
+    const err = dlg.querySelector("#credm-err");
+    err.hidden = true;
+    btn.disabled = true;
+    btn.textContent = t("cfg.verifying");
+    const save = (force) => invoke("save_credentials", { set: setId, values, account, force });
+    let how;
+    try {
+      try {
+        how = await save(false);
+      } catch (x) {
+        const msg = String(x?.message || x);
+        if (msg.startsWith("unreachable") && (await askYes(t("cr.unreachableAsk")))) how = await save(true);
+        else throw msg.startsWith("rejected") ? new Error(t("cr.rejected", { why: msg.replace(/^rejected:\s*/, "") })) : x;
+      }
+    } catch (x) {
+      err.textContent = errText(x?.message || x);
+      err.hidden = false;
+      btn.disabled = false;
+      btn.textContent = t("cr.save");
+      return;
+    }
+    close();
+    toast(t(how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
+    await loadCreds();
+    state.credCheck[account ? setId + "|" + account : setId] = how === "verified" ? "online" : state.credCheck[setId];
+    // Refresh just the rows of the apps that use this account.
+    for (const a of state.lib.apps) {
+      const rows = SET_STORES[setId].filter((x) => a.stores.includes(x) && accountFor(a, setId) === account);
+      if (rows.length) await refreshStatus(a, rows);
+    }
+    render();
+  });
+}
+
+// Every "set up this account" link opens the dialog in place.
+document.addEventListener("click", (e) => {
+  const zoom = e.target.closest?.("[data-zoom-img]");
+  if (zoom) {
+    e.preventDefault();
+    const dlg = document.createElement("dialog");
+    dlg.className = "img-lightbox";
+    dlg.innerHTML = `<div class="stack" style="gap:10px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="small muted">${esc(zoom.dataset.zoomCap || "")}</span>
+        <button type="button" class="btn sm" id="lb-close">×</button>
+      </div>
+      <img src="${esc(zoom.dataset.zoomImg)}" alt="">
+    </div>`;
+    document.body.append(dlg);
+    const close = () => (dlg.close(), dlg.remove());
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) close(); });
+    dlg.addEventListener("cancel", (ev) => (ev.preventDefault(), close()));
+    dlg.querySelector("#lb-close")?.addEventListener("click", close);
+    dlg.showModal();
+    return;
+  }
+  const ext = e.target.closest?.("[data-open-url]");
+  if (ext) {
+    e.preventDefault();
+    invoke("open_url", { url: ext.dataset.openUrl }).catch((err) => toast(errText(err)));
+    return;
+  }
+  const a = e.target.closest?.("[data-cred-store]");
+  if (!a) return;
+  e.preventDefault();
+  openCred(a.dataset.credStore, a.dataset.credApp);
+});
+
+// The first store of an app whose account isn't set up yet.
+const firstUnset = (app) =>
+  (app?.stores || []).find((x) => {
+    const set = setForStore(x);
+    return set && !state.credStatus.some((c) => c.id === set && c.configured);
+  });
+const credLink = (store, app, label) =>
+  store ? `<a href="#" data-cred-store="${esc(store)}" data-cred-app="${esc(app?.id || "")}">${esc(label)}</a>` : "";
+// Stores that need the app's own id there (mirrors apps::STORES_WITH_APP_ID).
+const STORE_ID_FIELDS = ["tencent", "amazon", "microsoft"];
+const PLATFORM = { huawei_harmony: "HarmonyOS", app_store: "iOS", mac_app_store: "macOS", microsoft: "Windows" };
+const platformOf = (id) => PLATFORM[id] || "Android";
+
+async function loadCreds() {
+  [state.credSets, state.credStatus, state.accounts, state.drafts] = await Promise.all([
+    invoke("credential_sets"),
+    invoke("credential_statuses"),
+    invoke("list_accounts"),
+    invoke("credential_drafts").catch(() => ({})),
+  ]);
+}
+
+const clientName = (c) => (c?.name ? c.name : t("client.default"));
+const currentClient = () => state.clients.clients.find((c) => c.id === state.clients.current);
+
+// Everything shown belongs to the current client: reload it all.
+async function switchClient(id) {
+  state.clients = await invoke("set_current_client", { id });
+  let cache;
+  [state.lib, cache] = await Promise.all([invoke("list_apps"), invoke("cached_status")]);
+  state.statusByApp = {};
+  for (const [k, c] of Object.entries(cache || {})) state.statusByApp[k] = fromCache(c);
+  state.credCheck = {};
+  state.appEdit = null;
+  state.addFlow = null;
+  state.pkgs = { app: null, list: [] };
+  state.pkgDirScan = { app: null, dir: "", items: [], busy: false, error: null };
+  state.selected = null;
+  await loadCreds();
+  renderSidebar();
+  await render();
+  refreshStatus(currentApp());
+}
+
+function capSummary(store) {
+  if (!store) return "";
+  const c = store.capabilities;
+  const parts = [];
+  if (c.withdraw === "yes") parts.push(t("cap.withdraw.yes"));
+  else if (c.withdraw === "no") parts.push(t("cap.withdraw.no"));
+  else if (c.withdraw === "unverified") parts.push(t("cap.withdraw.unverified"));
+  if (c.exact_status === "no") parts.push(t("cap.noStatus"));
+  if (c.scheduled_release === "yes") parts.push(t("cap.scheduled"));
+  if (c.staged_rollout === "yes") parts.push(t("cap.staged"));
+  return parts.join(" · ");
+}
+
+// ---------- i18n ----------
+// Adding a language = add ui/locales/<code>.json and one line in index.json.
+// Missing keys fall back to English.
+const FALLBACK = "en-US";
+
+async function fetchJson(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
+async function loadLang(lang) {
+  if (!state.languages.some((l) => l.code === lang)) lang = FALLBACK;
+  if (!Object.keys(state.fallback).length) state.fallback = await fetchJson(`locales/${FALLBACK}.json`);
+  const strings = lang === FALLBACK ? state.fallback : await fetchJson(`locales/${lang}.json`);
+  state.strings = { ...state.fallback, ...strings };
+  state.lang = lang;
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  if (state.languages.length && $("#app-switch")?.innerHTML) renderSidebar();
+  if (state.info) $("#foot-version").textContent = t("foot.version", { v: state.info.version });
+}
+
+// Picks the best available language from the system's preferred list:
+// exact match first (pt-BR), then the same base language (pt-PT -> pt-BR).
+function systemLang() {
+  const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || FALLBACK];
+  const codes = state.languages.map((l) => l.code);
+  for (const p of prefs) {
+    const exact = codes.find((c) => c.toLowerCase() === p.toLowerCase());
+    if (exact) return exact;
+    const base = codes.find((c) => c.split("-")[0] === p.split("-")[0].toLowerCase());
+    if (base) return base;
+  }
+  return FALLBACK;
+}
+
+function preferredLang() {
+  const pref = localStorage.getItem("langPref") || "system";
+  return pref === "system" ? systemLang() : pref;
+}
+
+async function setLangPref(pref) {
+  localStorage.setItem("langPref", pref);
+  await loadLang(pref === "system" ? systemLang() : pref);
+  renderSidebar();
+  render();
+}
+
+
+// ---------- dropdown menus (app switcher, language) ----------
+const ICON = {
+  chevron: '<svg class="chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>',
+  check: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+  globe: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>',
+  upload: '<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+  file: '<svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  plus: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  gear: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+  sun: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+  moon: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  eye: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+  copy: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+};
+
+const STORE_BRAND = {
+  huawei: { bg: "#CF0A2C", ch: "H" },
+  huawei_android: { bg: "#CF0A2C", ch: "H" },
+  huawei_harmony: { bg: "#CF0A2C", ch: "H" },
+  huawei_global: { bg: "#CF0A2C", ch: "H" },
+  appgallery_global: { bg: "#CF0A2C", ch: "H" },
+  honor: { bg: "#0066FF", ch: "R" },
+  xiaomi: { bg: "#FF6900", ch: "Mi" },
+  oppo: { bg: "#009E60", ch: "O" },
+  vivo: { bg: "#415FFF", ch: "v" },
+  tencent: { bg: "#0078D7", ch: "宝" },
+  apple: { bg: "#1D1D1F", ch: "A" },
+  app_store: { bg: "#1D1D1F", ch: "A" },
+  mac_app_store: { bg: "#1D1D1F", ch: "M" },
+  google_play: { bg: "#01875F", ch: "▶" },
+  samsung: { bg: "#1428A0", ch: "S" },
+  microsoft: { bg: "#00A4EF", ch: "⊞" },
+  amazon: { bg: "#FF9900", ch: "a" },
+  rustore: { bg: "#0077FF", ch: "Ru" },
+  baidu: { bg: "#2932E1", ch: "百" },
+  "360": { bg: "#19B955", ch: "3" },
+  wandoujia: { bg: "#24B35B", ch: "豌" },
+  meizu: { bg: "#008CFF", ch: "M" },
+  lenovo: { bg: "#E2231A", ch: "L" },
+};
+
+function formatReason(raw) {
+  if (!raw) return "";
+  let text = String(raw).trim();
+  if (text.startsWith("{")) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+        const picked = (zh() ? obj.zh_CN || obj.en_US : obj.en_US || obj.zh_CN) || Object.values(obj).find((v) => typeof v === "string");
+        if (typeof picked === "string") text = picked;
+      }
+    } catch {}
+  }
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+function storeBadge(id, cls = "") {
+  const b = STORE_BRAND[id] || { bg: "#64748B", ch: (id || "?")[0].toUpperCase() };
+  return `<span class="store-badge${cls ? " " + cls : ""}" aria-hidden="true" style="background:${b.bg}">${esc(b.ch)}</span>`;
+}
+
+function resolvedTheme() {
+  const pref = localStorage.getItem("themePref") || "system";
+  if (pref === "light" || pref === "dark") return pref;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyTheme() {
+  const theme = resolvedTheme();
+  document.documentElement.dataset.theme = theme;
+  const btn = $("#theme-toggle");
+  if (btn) {
+    btn.innerHTML = theme === "dark" ? ICON.sun : ICON.moon;
+    const label = theme === "dark" ? t("set.themeLight") : t("set.themeDark");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
+}
+
+function setThemePref(pref) {
+  localStorage.setItem("themePref", pref);
+  applyTheme();
+}
+
+function updateNavBadges() {
+  const setBadge = (sel, text, cls) => {
+    const el = $(sel);
+    if (!el) return;
+    if (!text) {
+      el.textContent = "";
+      el.hidden = true;
+      el.className = "nav-badge";
+    } else {
+      el.textContent = text;
+      el.hidden = false;
+      el.className = "nav-badge " + cls;
+    }
+  };
+  const app = currentApp();
+  const rows = app ? state.statusByApp[app.id]?.rows || [] : [];
+  const attn = rows.filter(
+    (r) => r.state?.status === "rejected" || (!r.state && !["not_configured", "no_package", "unsupported"].includes(r.error.kind))
+  ).length;
+  setBadge("#badge-dashboard", attn ? String(attn) : "", "danger");
+  setBadge("#badge-apps", state.lib.apps.length ? String(state.lib.apps.length) : "", "neutral");
+  const configured = state.credStatus.filter((c) => c.configured).length;
+  setBadge("#badge-stores", configured ? String(configured) : "", "neutral");
+  const soon = state.sigs.filter((r) => r.days_left != null && r.days_left <= 30).length;
+  setBadge("#badge-signing", soon ? String(soon) : "", "warn");
+}
+
+const PALETTE = ["#2449C9", "#0F7B6C", "#B4461B", "#7A3FC2", "#B3245C", "#1F6F9F", "#6B5B12"];
+function appIcon(app, size = 32) {
+  if (app?.icon) return `<img class="appicon" src="${esc(app.icon)}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px">`;
+  const name = (app?.name || "?").trim();
+  const ch = [...name][0]?.toUpperCase() || "?";
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return `<span class="appicon" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.46)}px;background:${PALETTE[h % PALETTE.length]}">${esc(ch)}</span>`;
+}
+
+const currentApp = () => state.lib.apps.find((a) => a.id === state.lib.current) || null;
+const primaryPkg = (a) => a.android_package || a.harmony_bundle || a.ios_bundle_id || "";
+
+/// A trigger button plus a menu of buttons. items: {value, html, checked} or "sep".
+function dropdown(id, triggerHtml, label, items) {
+  const body = items
+    .map((it) =>
+      it === "sep"
+        ? '<div class="menu-sep" role="separator"></div>'
+        : `<button type="button" class="menu-item${it.checked ? " on" : ""}" role="menuitem" data-value="${esc(it.value)}">
+            ${it.html}<span class="menu-check">${it.checked ? ICON.check : ""}</span></button>`
+    )
+    .join("");
+  return `<button type="button" class="dd-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" id="${id}-btn">${triggerHtml}${ICON.chevron}</button>
+    <div class="menu" role="menu" aria-labelledby="${id}-btn" hidden>${body}</div>`;
+}
+
+function wireDropdown(root, onPick) {
+  const btn = $(".dd-trigger", root);
+  const menu = $(".menu", root);
+  const items = () => [...menu.querySelectorAll(".menu-item")];
+  const close = (focus) => {
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    root.classList.remove("open");
+    if (focus) btn.focus();
+  };
+  const open = () => {
+    document.querySelectorAll(".dd.open").forEach((d) => d !== root && d._close?.());
+    menu.hidden = false;
+    root.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    (menu.querySelector(".menu-item.on") || items()[0])?.focus();
+  };
+  root._close = () => close(false);
+  btn.addEventListener("click", () => (menu.hidden ? open() : close(true)));
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") (e.preventDefault(), open());
+  });
+  menu.addEventListener("keydown", (e) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    if (e.key === "Escape") (e.preventDefault(), close(true));
+    else if (e.key === "ArrowDown") (e.preventDefault(), list[(i + 1) % list.length].focus());
+    else if (e.key === "ArrowUp") (e.preventDefault(), list[(i - 1 + list.length) % list.length].focus());
+    else if (e.key === "Tab") close(false);
+  });
+  menu.addEventListener("click", (e) => {
+    const it = e.target.closest(".menu-item");
+    if (!it) return;
+    close(true);
+    onPick(it.dataset.value);
+  });
+}
+document.addEventListener("click", (e) => {
+  document.querySelectorAll(".dd.open").forEach((d) => !d.contains(e.target) && d._close?.());
+});
+
+function renderSidebar() {
+  const app = currentApp();
+  const clientRoot = $("#client-switch");
+  if (clientRoot) {
+    const cur = currentClient();
+    const items = state.clients.clients.map((c) => ({
+      value: "client:" + c.id,
+      checked: c.id === state.clients.current,
+      html: `<span class="dd-text"><span class="dd-title">${esc(clientName(c))}</span><span class="dd-sub">${esc(t("client.apps", { n: c.apps }))}</span></span>`,
+    }));
+    items.push("sep");
+    items.push({ value: "new", html: `<span class="menu-ico">${ICON.plus}</span><span>${esc(t("client.add"))}</span>` });
+    items.push({ value: "manage", html: `<span class="menu-ico">${ICON.gear}</span><span>${esc(t("client.manage"))}</span>` });
+    clientRoot.innerHTML =
+      `<div class="dd-label">${esc(t("client.label"))}</div>` +
+      dropdown("client-switch", `<span class="dd-text"><span class="dd-title">${esc(clientName(cur))}</span></span>`, t("client.label"), items);
+    wireDropdown(clientRoot, async (v) => {
+      if (v === "new" || v === "manage") {
+        state.clientEdit = v === "new" ? { id: "", name: "", note: "" } : null;
+        if (location.hash !== "#clients") location.hash = "#clients";
+        else render();
+        return;
+      }
+      const id = v.slice(7);
+      if (id === state.clients.current) return;
+      try {
+        await switchClient(id);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+  }
+  const appRoot = $("#app-switch");
+  const trigger = app
+    ? `${appIcon(app, 30)}<span class="dd-text"><span class="dd-title">${esc(app.name)}</span><span class="dd-sub${primaryPkg(app) ? " pkg" : ""}">${esc(primaryPkg(app) || t("apps.noPkg"))}</span></span>`
+    : `<span class="appicon blank" aria-hidden="true" style="width:30px;height:30px">${ICON.plus}</span><span class="dd-text"><span class="dd-title">${esc(t("apps.none"))}</span><span class="dd-sub">${esc(t("apps.addFirst"))}</span></span>`;
+  const items = state.lib.apps.map((a) => ({
+    value: "app:" + a.id,
+    checked: a.id === state.lib.current,
+    html: `${appIcon(a, 26)}<span class="dd-text"><span class="dd-title">${esc(a.name)}</span><span class="dd-sub${primaryPkg(a) ? " pkg" : ""}">${esc(primaryPkg(a) || t("apps.noPkg"))}</span>${liveSummary(a)}</span>`,
+  }));
+  if (items.length) items.push("sep");
+  items.push({ value: "add", html: `<span class="menu-ico">${ICON.plus}</span><span>${esc(t("apps.add"))}</span>` });
+  items.push({ value: "manage", html: `<span class="menu-ico">${ICON.gear}</span><span>${esc(t("apps.manage"))}</span>` });
+  appRoot.innerHTML = `<div class="dd-label">${esc(t("nav.currentApp"))}</div>` + dropdown("app-switch", trigger, t("nav.currentApp"), items);
+  wireDropdown(appRoot, async (v) => {
+    if (v === "add") return startAdd();
+    if (v === "manage") {
+      state.appEdit = null;
+      location.hash = "#apps";
+      return render();
+    }
+    const id = v.slice(4);
+    if (id === state.lib.current) return;
+    try {
+      state.lib = await invoke("set_current_app", { id });
+    } catch (err) {
+      return toast(errText(err));
+    }
+    renderSidebar();
+    render();
+    refreshIfStale(currentApp(), 2);
+  });
+
+  const langRoot = $("#lang-switch");
+  const pref = localStorage.getItem("langPref") || "system";
+  const cur = state.languages.find((l) => l.code === state.lang);
+  const langItems = [
+    { value: "system", checked: pref === "system", html: `<span class="dd-text"><span class="dd-title">${esc(t("set.follow"))}</span><span class="dd-sub">${esc(state.languages.find((l) => l.code === systemLang())?.name || "")}</span></span>` },
+    "sep",
+    ...state.languages.map((l) => ({ value: l.code, checked: pref === l.code, html: `<span class="dd-title">${esc(l.name)}</span>` })),
+  ];
+  langRoot.innerHTML = dropdown("lang-switch", `<span class="menu-ico">${ICON.globe}</span><span class="dd-title">${esc(cur?.name || state.lang)}</span>`, "Language", langItems);
+  wireDropdown(langRoot, (v) => setLangPref(v));
+  applyTheme();
+  updateNavBadges();
+}
+
+function blankApp() {
+  const stores = state.stores.filter((s) => s.available && s.region === "mainland").map((s) => s.id);
+  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", store_ids: {}, stores };
+}
+
+// Resize a picked image to a 128px PNG data URL so apps.json stays small.
+function iconFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const g = c.getContext("2d");
+      const side = Math.min(img.width, img.height);
+      g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/png"));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+const fromCache = (c) => ({ rows: c.rows, at: new Date(c.checked_at * 1000) });
+
+async function refreshStatus(app, stores) {
+  if (!app || !app.stores.length || state.querying) return;
+  let targetStores = stores || null;
+  // Avoid triggering Xiaomi's strict rate limit (-20035) on back-to-back full refreshes
+  // when Xiaomi already succeeded within the last 15 seconds.
+  if (!targetStores && app.stores.includes("xiaomi") && app.stores.length > 1) {
+    const prevMi = state.statusByApp[app.id]?.rows?.find((r) => r.store === "xiaomi");
+    if (prevMi && !prevMi.error && Date.now() - state.xiaomiLastOkAt < 15000) {
+      targetStores = app.stores.filter((s) => s !== "xiaomi");
+    }
+  }
+  state.querying = app.id;
+  render();
+  try {
+    const res = fromCache(await invoke("query_app_status", { id: app.id, stores: targetStores }));
+    state.statusByApp[app.id] = res;
+    const mi = res.rows?.find((r) => r.store === "xiaomi");
+    if (mi && !mi.error && (!targetStores || targetStores.includes("xiaomi"))) {
+      state.xiaomiLastOkAt = Date.now();
+    }
+  } catch (err) {
+    toast(errText(err));
+  }
+  state.querying = false;
+  renderSidebar();
+  render();
+}
+
+// Refresh when the last result is older than maxAgeMin (0: always).
+function refreshIfStale(app, maxAgeMin) {
+  const c = app && state.statusByApp[app.id];
+  if (!app || (c && Date.now() - c.at.getTime() < maxAgeMin * 60000)) return;
+  refreshStatus(app);
+}
+
+// ---------- live store status (chips) ----------
+function ago(at) {
+  const m = Math.floor((Date.now() - at.getTime()) / 60000);
+  if (m < 1) return t("live.justNow");
+  if (m < 60) return t("live.minAgo", { n: m });
+  const h = Math.floor(m / 60);
+  return h < 24 ? t("live.hourAgo", { n: h }) : t("live.dayAgo", { n: Math.floor(h / 24) });
+}
+
+// What one store said about an app, as a chip: class, label, version, link.
+function rowChip(r) {
+  if (r.state) {
+    const s = r.state;
+    const ver = s.version_name || (s.version_code != null ? String(s.version_code) : "");
+    if (!s.status) return { cls: "s-unknown", label: formatRawStatus(s.raw_status) || t("live.listed"), ver, title: t("dash.noStatusApi") };
+    return { cls: "s-" + s.status, label: t("status." + s.status), ver, title: [formatRawStatus(s.raw_status), s.reason].filter(Boolean).join(" · ") };
+  }
+  const k = r.error?.kind;
+  const map = {
+    not_configured: ["s-unknown", "live.notConnected", "cred"],
+    app_not_found: ["s-withdrawn", "live.notFound", ""],
+    no_package: ["s-unknown", "live.noPkg", ""],
+    unsupported: ["s-unknown", "live.noApi", ""],
+    auth_failed: ["s-rejected", "live.authFailed", "cred"],
+    network: ["s-rejected", "live.network", ""],
+  };
+  const [cls, key, href] = map[k] || ["s-rejected", "live.error", ""];
+  return { cls, label: t(key), ver: "", title: errText(r.error), href };
+}
+
+function liveChips(app) {
+  if (!app.stores.length) return `<span class="muted small">${esc(t("dash.noStores"))}</span>`;
+  const c = state.statusByApp[app.id];
+  const chips = app.stores
+    .map((id) => {
+      const st = findStore(id);
+      const name = st ? storeName(st) : id;
+      const r = c?.rows.find((x) => x.store === id);
+      const k = r ? rowChip(r) : { cls: "s-none", label: t("live.unchecked"), ver: "", title: "" };
+      const inner = `<b>${esc(name)}</b><span>${esc(k.label)}</span>${k.ver ? `<span class="mono">${esc(k.ver)}</span>` : ""}`;
+      return k.href === "cred"
+        ? `<a class="lchip ${k.cls}" href="#" data-cred-store="${esc(id)}" data-cred-app="${esc(app.id)}" title="${esc(k.title)}">${inner}</a>`
+        : k.href
+        ? `<a class="lchip ${k.cls}" href="${k.href}" title="${esc(k.title)}">${inner}</a>`
+        : `<a class="lchip ${k.cls}" href="#detail/${esc(id)}" data-use-app="${esc(app.id)}" title="${esc(k.title)}">${inner}</a>`;
+    })
+    .join("");
+  return `<div class="lchips">${chips}</div><div class="muted small">${esc(liveWhen(app))}</div>`;
+}
+
+function liveWhen(app) {
+  if (state.querying === app.id) return t("dash.querying");
+  const c = state.statusByApp[app.id];
+  return c ? t("live.checked", { ago: ago(c.at) }) : t("live.never");
+}
+
+// One line for the app switcher: counts by state plus when it was checked.
+function liveSummary(app) {
+  const c = state.statusByApp[app.id];
+  if (!c || !app.stores.length) return "";
+  const counts = {};
+  for (const id of app.stores) {
+    const r = c.rows.find((x) => x.store === id);
+    const k = r ? rowChip(r) : { cls: "s-none", label: t("live.unchecked") };
+    const key = k.cls + "|" + k.label;
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  const dots = Object.entries(counts)
+    .map(([key, n]) => {
+      const [cls, label] = key.split("|");
+      return `<span class="ldot ${cls}" title="${esc(label)}">${n}</span>`;
+    })
+    .join("");
+  return `<span class="lsum">${dots}<span>${esc(ago(c.at))}</span></span>`;
+}
+
+// ---------- adding an app: by hand, or pulled from a store ----------
+function mcpPlanHtml(p) {
+  const lines = p.diff
+    .map((l) => `<span class="${l.startsWith("+") ? "d-add" : l.startsWith("-") ? "d-del" : ""}">${esc(l)}</span>`)
+    .join("\n");
+  return `<div class="mcp-plan stack" style="gap:8px"><div class="small">${esc(t(p.exists ? "mcp.willEdit" : "mcp.willCreate", { path: p.path }))}</div>
+    <pre class="code diff">${lines}</pre>
+    <div class="row"><button class="btn primary sm" id="mcp-apply">${esc(t("mcp.confirm"))}</button><button class="btn sm" id="mcp-cancel">${esc(t("cr.cancel"))}</button></div></div>`;
+}
+
+// ---------- config import ----------
+
+function cfgPrompt(mode) {
+  const lines = t(mode === "mcp" ? "cfg.promptMcp" : "cfg.promptCli", { client: clientName(currentClient()) });
+  return lines + "\n\n```json\n" + (state.cfgTemplate || "").trim() + "\n```\n";
+}
+
+const fmtSize = (n) => (n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB");
+
+function cfgSteps(c) {
+  const mode = state.cfgMode || "cli";
+  const file = c.file;
+  const ai = `<details class="fold" data-fold="cfg-ai" ${foldOpen("cfg-ai")}><summary>${esc(t("cfg.aiFold"))}</summary><div class="cfg-step" style="margin-top:10px">
+      <div class="muted small">${esc(t("cfg.s1sub"))}</div>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" class="${mode === "cli" ? "on" : ""}" data-cfg-mode="cli" aria-selected="${mode === "cli"}">${esc(t("cfg.modeCli"))}</button>
+        <button type="button" role="tab" class="${mode === "mcp" ? "on" : ""}" data-cfg-mode="mcp" aria-selected="${mode === "mcp"}">${esc(t("cfg.modeMcp"))}</button>
+      </div>
+      <textarea class="code prompt" id="cfg-prompt" readonly rows="7" aria-label="${esc(t("cfg.s1"))}">${esc(cfgPrompt(mode))}</textarea>
+      <div class="row"><button type="button" class="btn primary" id="cfg-copy">${esc(t("cfg.copy"))}</button>
+        <button type="button" class="btn" id="cfg-template">${esc(t("cfg.template"))}</button>
+        <span class="muted small">${esc(t("cfg.noSecrets"))}</span></div>
+    </div></details>`;
+  return `<div class="cfg-step">
+      <div class="cfg-h"><b>${esc(t("cfg.s2"))}</b></div>
+      <label class="drop${file ? " has" : ""}" id="cfg-drop" for="cfg-file">
+        <input type="file" id="cfg-file" accept=".json,.toml,application/json" hidden>
+        ${file
+          ? `<span class="drop-ico">${ICON.file || "📄"}</span><span class="drop-name">${esc(file.name)}</span><span class="muted small">${esc(fmtSize(file.size))}</span>
+             ${c.checking ? `<span class="spin" aria-hidden="true"></span><span class="small">${esc(t("cfg.checking"))}</span>` : `<span class="link">${esc(t("cfg.change"))}</span>`}`
+          : `<span class="drop-ico">${ICON.upload || "⬆"}</span><span class="drop-t">${esc(t("cfg.dropHere"))}</span>
+             <span class="btn primary lg">${esc(t("cfg.choose"))}</span><span class="muted small">${esc(t("cfg.file"))}</span>`}
+      </label>
+      <div class="muted small wrap">${esc(c.checking ? t("cfg.checking") : t("cfg.note"))}</div>
+    </div>${ai}`;
+}
+
+// A chosen or dropped file is checked at once (nothing is saved); the
+// only click left is to confirm the import.
+async function cfgLoad(file) {
+  // file: {name, size, content}
+  state.cfg = { file, name: file.name, content: file.content, checking: true };
+  state.panel = "config";
+  if (!(location.hash || "").startsWith("#stores")) location.hash = "#stores";
+  else await render();
+  try {
+    const report = await invoke("import_config", { content: file.content, dryRun: true });
+    if (state.cfg?.content !== file.content) return;
+    state.cfg = { file, name: file.name, content: file.content, report };
+    // Real accounts are kept at once: each is checked with its store and
+    // saved only if the store accepts it.
+    if (report.verdict !== "blocked") return cfgLive([], false);
+  } catch (err) {
+    state.cfg = { file, name: file.name, content: file.content };
+    toast(errText(err));
+  }
+  await render();
+}
+
+async function cfgLive(force, again) {
+  const c = state.cfg;
+  if (!c) return;
+  state.cfg = { ...c, live: true, retrying: force };
+  await render();
+  try {
+    const out = await invoke("import_config_live", { content: c.content, force, again });
+    if (state.cfg?.content !== c.content) return;
+    const prev = again ? c.outcome?.checked || [] : [];
+    const checked = [...prev.filter((p) => !out.checked.some((x) => x.account === p.account && x.client === p.client)), ...out.checked];
+    state.cfg = { ...c, live: false, report: out, outcome: { ...out, checked } };
+    state.credCheck = {};
+    await loadCreds();
+    state.lib = await invoke("list_apps");
+    renderSidebar();
+  } catch (err) {
+    state.cfg = { ...c, live: false };
+    toast(errText(err));
+  }
+  await render();
+}
+
+// The live check: one row per account while stores answer, then what
+// was saved, what a store turned down and what couldn't be reached.
+function cfgOutcome(c) {
+  const setLabel = (id) => {
+    const base = String(id).split("#")[0];
+    const set = state.credSets.find((x) => x.id === base);
+    return set ? setName(set) : id;
+  };
+  const chip = (file) => `<div class="row filechip">${ICON.file}<span><b>${esc(c.name || "")}</b>${file ? ` <span class="muted small">${esc(fmtSize(file.size))}</span>` : ""}</span></div>`;
+  if (c.live && !c.outcome) {
+    const rows = (c.report?.accounts || []).map((a) => `<li class="row"><span class="spin" aria-hidden="true"></span><b>${esc(setLabel(a.split(" / ").pop()))}</b><span class="muted small">${esc(t("cfg.verifying"))}</span></li>`).join("");
+    return `<div class="stack">${chip(c.file)}
+      <div class="alert"><div class="t1">${esc(t("cfg.liveTitle"))}</div><div class="small">${esc(t("cfg.liveSub"))}</div></div>
+      <ul class="live-rows">${rows || `<li class="row"><span class="spin"></span>${esc(t("cfg.verifying"))}</li>`}</ul></div>`;
+  }
+  const o = c.outcome;
+  const by = (k) => o.checked.filter((x) => k.includes(x.live));
+  const saved = by(["verified", "unchecked", "forced"]);
+  const rejected = by(["rejected"]);
+  const unreachable = by(["unreachable"]);
+  const pill = { verified: ["s-live", "cfg.lv.verified"], unchecked: ["s-pending", "cfg.lv.unchecked"], forced: ["s-pending", "cfg.lv.forced"] };
+  const row = (x, extra) => `<li class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(setLabel(x.account))}</b>${extra}</li>`;
+  const incomplete = (o.issues || []).filter((i) => i.code === "account_incomplete");
+  const fieldLabel = (setId, key) => {
+    const f = state.credSets.find((x) => x.id === setId)?.fields.find((x) => x.key === key);
+    return f ? (zh() ? f.label_zh : f.label_en) : key;
+  };
+  const tone = rejected.length || unreachable.length || incomplete.length ? "warn" : "ok";
+  const busy = c.live ? "disabled" : "";
+  return `<div class="stack">${chip(c.file)}
+    <div class="alert ${tone}"><div class="t1">${esc(tone === "ok" ? t("cfg.allSaved") : t("cfg.needAttention"))}</div>
+      <div class="small">${esc(t("cfg.savedSum", { apps: o.apps.length, accounts: saved.length }))}${incomplete.length ? esc(t("cfg.incSum", { n: incomplete.length })) : ""}${rejected.length ? esc(t("cfg.rejSum", { n: rejected.length })) : ""}${unreachable.length ? esc(t("cfg.unrSum", { n: unreachable.length })) : ""}</div></div>
+    ${incomplete.length ? `<div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.g.incomplete"))}</div>
+      <ul class="live-rows">${incomplete.map((i) => row({ account: i.subject }, `<span class="small">${esc(t("cfg.missingSecret", { fields: i.fields.map((k) => fieldLabel(i.subject, k)).join("、") }))}</span>
+        <button type="button" class="btn sm primary" data-fill="${esc(i.subject)}">${esc(t("cr.fillSecret"))}</button>`)).join("")}</ul>
+      <div class="small muted">${esc(t("cfg.draftKept"))}</div></div>` : ""}
+    ${saved.length || o.apps.length ? `<div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.g.saved"))}</div>
+      ${o.apps.length ? `<div>${o.apps.map((a) => `<span class="pill s-live">${esc(a)}</span>`).join(" ")}</div>` : ""}
+      <ul class="live-rows">${saved.map((x) => row(x, `<span class="pill ${pill[x.live][0]}">${esc(t(pill[x.live][1]))}</span>${(x.missing_apps || []).length ? `<span class="muted small">${esc(t("cfg.missingApps", { list: x.missing_apps.join("、") }))}</span>` : ""}`)).join("")}</ul></div>` : ""}
+    ${rejected.length ? `<div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.g.rejected"))}</div>
+      <ul class="live-rows">${rejected.map((x) => row(x, `<span class="pill s-rejected">${esc(t("cfg.lv.rejected"))}</span><span class="small wrap">${esc(x.reason || "")}</span>`)).join("")}</ul>
+      <div class="small muted">${esc(t("cfg.rejHelp"))}</div></div>` : ""}
+    ${unreachable.length ? `<div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.g.unreachable"))}</div>
+      <ul class="live-rows">${unreachable.map((x) => row(x, `<span class="pill s-pending">${esc(t("cfg.lv.unreachable"))}</span>
+        <button type="button" class="btn sm" data-retry ${busy}>${esc(t("cfg.retry"))}</button>
+        <button type="button" class="btn sm" data-force="${esc(x.account)}" ${busy}>${esc(t("cfg.forceSave"))}</button>`)).join("")}</ul></div>` : ""}
+    ${(o.untouched || []).length ? `<div class="small muted">${esc(t("cfg.untouched", { list: o.untouched.map(setLabel).join("、") }))}</div>` : ""}
+    <div class="row">
+      <button type="button" class="btn primary lg" id="cfg-finish">${esc(t("cfg.finish"))}</button>
+      <button type="button" class="btn" id="cfg-undo" ${busy}>${esc(t("cfg.undo"))}</button>
+      <button type="button" class="btn" id="cfg-again">${esc(t("cfg.change"))}</button>
+    </div></div>`;
+}
+
+// ---------- listing folder & media sync ----------
+const META_READABLE = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "oppo", "vivo", "app_store", "mac_app_store", "google_play", "samsung", "amazon", "microsoft"];
+const META_WRITABLE = ["huawei_harmony", "huawei_android", "honor"];
+const META_FIELDS = ["name", "short_description", "description", "release_notes"];
+const MEDIA_SYNC_STORES = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "xiaomi", "app_store", "mac_app_store", "google_play", "samsung"];
+
+// Listing text kept as files; pull and compare are read-only, pushing
+// previews the API call and asks for a one-click confirmation.
+function metaCard(app) {
+  const stores = app.stores.filter((s) => META_READABLE.includes(s));
+  if (!state.meta || state.meta.app !== app.id) state.meta = { app: app.id, store: stores[0] || null, view: null, plan: null, busy: false };
+  const m = state.meta;
+  if (!stores.includes(m.store)) m.store = stores[0] || null;
+  if (!stores.length)
+    return `<section class="card stack"><h2 style="margin:0">${esc(t("meta.title"))}</h2><div class="muted">${esc(t("meta.none"))}</div></section>`;
+  const sname = (id) => storeName(findStore(id)) || id;
+  const writable = META_WRITABLE.includes(m.store);
+  const tabs = stores
+    .map((s) => `<button type="button" class="${s === m.store ? "on" : ""}" data-meta-store="${esc(s)}">${storeBadge(s, "sm")}<span>${esc(sname(s))}</span></button>`)
+    .join("");
+  let body = "";
+  if (m.busy) body = `<div class="row small"><span class="spin"></span>${esc(t("meta.reading"))}</div>`;
+  else if (m.view) {
+    const v = m.view;
+    const langs = [...new Set([...Object.keys(v.remote), ...Object.keys(v.local)])];
+    const cell = (x) => (x == null ? `<span class="muted">—</span>` : `<div class="meta-text">${esc(x)}</div>`);
+    const rows = langs
+      .flatMap((lang) =>
+        META_FIELDS.map((f) => {
+          const l = v.local[lang]?.[f];
+          const r = v.remote[lang]?.[f];
+          if (l == null && r == null) return "";
+          const changed = v.changes.some((c) => c.lang === lang && c.field === f);
+          return `<tr class="${changed ? "meta-changed" : ""}">
+            <td class="small"><div class="meta-field-cell"><strong>${esc(t("meta.f." + f))}</strong><span class="meta-lang-tag mono">${esc(lang)}</span></div></td>
+            <td>${cell(r)}</td>
+            <td>${cell(l)}${changed && writable ? `<span class="pill s-pending" style="margin-top:4px">${esc(t("meta.willSend"))}</span>` : ""}</td>
+          </tr>`;
+        }),
+      )
+      .join("");
+    const hasLocal = Object.keys(v.local).length > 0;
+    body = `
+      ${!writable ? `<div class="notice small">${esc(t("meta.readOnlyStore"))}</div>` : ""}
+      <div class="alert ${v.changes.length ? "warn" : "ok"} small"><div class="t1">${esc(
+        !hasLocal ? t("meta.noLocal") : v.changes.length ? t("meta.changes", { n: v.changes.length }) : t("meta.same"),
+      )}</div></div>
+      <div class="tablewrap"><table class="t meta-table"><thead><tr><th style="width:130px">${esc(t("meta.field"))}</th>
+        <th>${esc(t("meta.store"))}</th><th>${esc(t("meta.local"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="muted">${esc(t("meta.empty"))}</td></tr>`}</tbody></table></div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn" id="meta-save">${esc(hasLocal ? t("meta.overwrite") : t("meta.saveLocal"))}</button>
+        ${writable && v.changes.length ? `<button class="btn primary" id="meta-plan">${esc(t("meta.preview"))}</button>` : ""}
+      </div>
+      ${m.plan ? metaPlan(m.plan) : ""}`;
+  } else body = `<div class="muted small">${esc(t("meta.hint"))}</div>`;
+  return `<section class="card stack" id="meta-card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><h2 style="margin:0">${esc(t("meta.title"))}</h2><div class="muted small">${esc(t("meta.sub"))}</div></div>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn sm" id="meta-pull">${esc(t("meta.pull"))}</button>
+        <button type="button" class="btn sm" id="meta-open">${esc(t("meta.open"))}</button>
+      </div>
+    </div>
+    <div class="tabs">${tabs}</div>
+    ${body}</section>`;
+}
+
+function metaPlan(p) {
+  if (p.done != null) return `<div class="alert ok small"><div class="t1">${esc(t("meta.sent", { n: p.done }))}</div></div>`;
+  return `<div class="rel-store">
+    ${p.problems.map((x) => `<div class="bad small">✗ ${esc(x)}</div>`).join("")}
+    <details open><summary class="small">${esc(t("rel.calls", { n: p.calls.length }))}</summary>
+    <table class="small rel-calls"><tbody>${p.calls
+      .map((c) => `<tr><td class="mono">${esc(c.method)}</td><td class="mono small wrap">${esc(c.endpoint)}${c.params.map(([k, v]) => `<div><span class="muted">${esc(k)}</span> = ${esc(v)}</div>`).join("")}</td></tr>`)
+      .join("")}</tbody></table></details>
+    ${p.confirm ? `<div class="row" style="gap:8px;margin-top:4px"><button type="button" class="btn primary" id="meta-go-btn">${esc(t("meta.push"))}</button></div>` : ""}</div>`;
+}
+
+function wireMeta() {
+  const app = currentApp();
+  const m = state.meta;
+  if (!app || !m) return;
+  const pull = async () => {
+    m.busy = true;
+    m.plan = null;
+    await render();
+    try {
+      m.view = await invoke("metadata_pull", { app: app.id, store: m.store });
+    } catch (err) {
+      m.view = null;
+      toast(errText(err));
+    }
+    m.busy = false;
+    render();
+  };
+  $$("[data-meta-store]").forEach((b) =>
+    b.addEventListener("click", () => {
+      m.store = b.dataset.metaStore;
+      m.view = null;
+      m.plan = null;
+      pull();
+    }),
+  );
+  $("#meta-pull")?.addEventListener("click", pull);
+  $("#meta-open")?.addEventListener("click", () => invoke("metadata_open", { app: app.id }).catch((e) => toast(errText(e))));
+  $("#meta-save")?.addEventListener("click", async () => {
+    const hasLocal = Object.keys(m.view.local).length > 0;
+    if (hasLocal && !(await askYes(t("meta.overwriteAsk")))) return;
+    try {
+      const n = await invoke("metadata_save", { app: app.id, store: m.store, listing: m.view.remote });
+      toast(t("meta.saved", { n }));
+      pull();
+    } catch (err) {
+      toast(errText(err));
+    }
+  });
+  $("#meta-plan")?.addEventListener("click", async () => {
+    try {
+      m.plan = await invoke("metadata_plan", { app: app.id, store: m.store });
+    } catch (err) {
+      toast(errText(err));
+    }
+    render();
+  });
+  $("#meta-go-btn")?.addEventListener("click", async () => {
+    if (!m.plan?.confirm) return;
+    const sname = storeName(findStore(m.store)) || m.store;
+    if (!(await askYes(t("meta.confirmPush", { store: sname })))) return;
+    try {
+      const n = await invoke("metadata_push", { app: app.id, store: m.store, confirm: m.plan.confirm });
+      m.plan = { done: n };
+      m.view = await invoke("metadata_pull", { app: app.id, store: m.store });
+      refreshStatus(app, [m.store]);
+    } catch (err) {
+      toast(errText(err));
+    }
+    render();
+  });
+}
+
+function ensureMediaState(app) {
+  const syncStores = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s));
+  if (!state.media || state.media.app !== app.id) {
+    state.media = {
+      app: app.id,
+      view: null,
+      selected: new Set(syncStores),
+      lang: "zh-CN",
+      includeIcon: true,
+      includeScreenshots: true,
+      pasteTarget: "shots",
+      plans: {},
+      busy: {},
+      out: {},
+    };
+  }
+  return state.media;
+}
+
+// Convert a pasted or dropped image File into [name, bytes] (auto-converting non-PNG/JPG to PNG).
+async function imageFileToBytes(file, fallbackName) {
+  const rawName = (file.name || fallbackName || "image.png").trim();
+  if (file.type === "image/png" || file.type === "image/jpeg" || /\.(png|jpe?g)$/i.test(rawName)) {
+    const buf = await file.arrayBuffer();
+    return [rawName, [...new Uint8Array(buf)]];
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth || img.width;
+    c.height = img.naturalHeight || img.height;
+    c.getContext("2d").drawImage(img, 0, 0);
+    const blob = await new Promise((resolve) => c.toBlob(resolve, "image/png"));
+    const buf = await blob.arrayBuffer();
+    const base = rawName.replace(/\.[^.]+$/, "") || "pasted";
+    return [`${base}.png`, [...new Uint8Array(buf)]];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function applyMediaImageFiles(target, files) {
+  const app = currentApp();
+  if (!app || !files.length) return;
+  const mm = ensureMediaState(app);
+  try {
+    if (target === "icon") {
+      const [, bytes] = await imageFileToBytes(files[0], "icon.png");
+      mm.view = await invoke("media_set_icon_bytes", { app: app.id, bytes });
+      mm.plans = {};
+      mm.out = {};
+      toast(t("media.pastedIcon"));
+    } else {
+      const payloads = await Promise.all(files.map((f, i) => imageFileToBytes(f, `shot_${i + 1}.png`)));
+      mm.view = await invoke("media_add_screenshots_bytes", { app: app.id, files: payloads });
+      mm.plans = {};
+      mm.out = {};
+      toast(t("media.pastedShots", { n: payloads.length }));
+    }
+    render();
+  } catch (err) {
+    toast(errText(err));
+  }
+}
+
+function mediaCard(app) {
+  const mm = ensureMediaState(app);
+  const v = mm.view;
+  const assets = v?.assets || { dir: "", icon: null, screenshots: [] };
+  const checks = v?.checks || [];
+  const checkByStore = Object.fromEntries(checks.map((c) => [c.store, c]));
+  const syncStores = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s));
+  const otherStores = app.stores.filter((s) => !MEDIA_SYNC_STORES.includes(s));
+  const sname = (id) => storeName(findStore(id)) || id;
+  const hasAnyMedia = !!(assets.icon || assets.screenshots.length);
+
+  const ico = assets.icon;
+  const iconBox = `<div class="media-icon-box${mm.pasteTarget === "icon" ? " paste-active" : ""}" id="media-icon-box" tabindex="0" data-paste-target="icon">
+    <div class="small" style="font-weight:600">${esc(t("media.iconTitle"))}</div>
+    ${ico?.data_url
+      ? `<img class="media-icon-preview" src="${esc(ico.data_url)}" alt="" data-zoom-img="${esc(ico.data_url)}" data-zoom-cap="${esc(`${ico.name} · ${ico.width}×${ico.height} · ${fmtSize(ico.size)}`)}">`
+      : `<div class="media-icon-empty">${esc(t("media.noIcon"))}</div>`}
+    ${ico ? `<div class="muted small mono">${ico.width}×${ico.height} · ${esc(fmtSize(ico.size))}</div>` : ""}
+    <div class="row" style="justify-content:center;gap:6px">
+      <button type="button" class="btn sm" id="media-pick-icon">${esc(ico ? t("media.replaceIcon") : t("media.pickIcon"))}</button>
+      ${ico ? `<button type="button" class="btn sm" id="media-del-icon">${esc(t("media.remove"))}</button>` : ""}
+    </div>
+    <div class="paste-hint">${esc(t("media.pasteHintIcon"))}</div>
+    <div class="muted small" style="font-size:11px;line-height:1.35">${esc(t("media.iconSpecHint"))}</div>
+  </div>`;
+
+  const shotCards = assets.screenshots
+    .map((f) => `<div class="shot-card">
+      <button type="button" class="media-shot-del" data-del-shot="${esc(f.name)}" title="${esc(t("media.remove"))}">×</button>
+      ${f.data_url ? `<img class="shot-img" src="${esc(f.data_url)}" alt="" data-zoom-img="${esc(f.data_url)}" data-zoom-cap="${esc(`${f.name} · ${f.width}×${f.height} · ${fmtSize(f.size)}`)}">` : ""}
+      <div class="shot-cap"><span class="mono">${f.width}×${f.height}</span><span>${esc(t("media.orient." + f.orientation))}</span></div>
+      <div class="shot-cap" style="padding-top:0"><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span><span>${esc(fmtSize(f.size))}</span></div>
+    </div>`)
+    .join("");
+
+  const shotsBox = `<div class="media-shots-box${mm.pasteTarget === "shots" ? " paste-active" : ""}" id="media-shots-box" tabindex="0" data-paste-target="shots">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><strong class="small">${esc(t("media.shotsTitle"))}</strong> <span class="muted small">(${assets.screenshots.length})</span></div>
+      <span class="paste-hint">${esc(t("media.pasteHintShots"))}</span>
+    </div>
+    ${shotCards ? `<div class="shot-grid">${shotCards}</div>` : `<div class="muted small">${esc(t("media.noShots"))}</div>`}
+  </div>`;
+
+  // Inline spec hint per store checkbox + collapsible detail list only when issues/warnings/notes exist
+  const specHint = (storeId) => {
+    if (!hasAnyMedia) return `<small>${esc(t("media.specEmptyShort"))}</small>`;
+    const c = checkByStore[storeId];
+    if (!c) return "";
+    const issues = zh() ? c.issues_zh : c.issues_en;
+    const warns = zh() ? (c.warnings_zh || []) : (c.warnings_en || []);
+    const notes = zh() ? (c.notes_zh || []) : (c.notes_en || []);
+    if (issues.length > 0 || c.level === "fail") return `<small class="bad">✗ ${esc(t("media.specFailShort", { n: issues.length }))}</small>`;
+    if (warns.length > 0 || c.level === "warn") return `<small class="warnc">! ${esc(t("media.specWarnShort", { n: warns.length }))}</small>`;
+    if (notes.length > 0) return `<small class="ok">↻ ${esc(t("media.specAutoShort"))}</small>`;
+    return `<small class="ok">✓ ${esc(t("media.specOkShort"))}</small>`;
+  };
+  const allIssues = checks.flatMap((c) => {
+    const store = zh() ? c.store_zh : c.store_en;
+    const issues = (zh() ? c.issues_zh : c.issues_en).map((msg) => ({ store, cls: "bad", prefix: "✗ ", msg }));
+    const warns = (zh() ? (c.warnings_zh || []) : (c.warnings_en || [])).map((msg) => ({ store, cls: "warnc", prefix: "! ", msg }));
+    const notes = (zh() ? (c.notes_zh || []) : (c.notes_en || [])).map((msg) => ({ store, cls: "muted", prefix: "↻ ", msg }));
+    return [...issues, ...warns, ...notes];
+  });
+  const specIssuesBlock = allIssues.length
+    ? `<details class="fold" data-fold="media-spec" ${foldOpen("media-spec")}>
+        <summary class="small">${esc(t("media.specIssues", { n: allIssues.length }))}</summary>
+        <ul class="spec-issues-list small">${allIssues.map((it) => `<li class="${it.cls}">${it.prefix}<b>${esc(it.store)}</b>：${esc(it.msg)}</li>`).join("")}</ul>
+      </details>`
+    : "";
+
+  // Current live screenshots for every configured store (show explicit reason when API omits images)
+  const cachedRows = state.statusByApp[app.id]?.rows || [];
+  const rowByStore = Object.fromEntries(cachedRows.map((r) => [r.store, r]));
+  const liveMediaRows = app.stores
+    .map((storeId) => {
+      const r = rowByStore[storeId];
+      const name = r ? (zh() ? r.store_zh : r.store_en) : sname(storeId);
+      const d = r?.state?.detail;
+      const hasImgs = !!(d && (d.icon_url || (d.screenshots && d.screenshots.length)));
+      if (hasImgs) {
+        const imgs = [
+          d.icon_url ? `<img class="live-ico" src="${esc(d.icon_url)}" alt="" data-zoom-img="${esc(d.icon_url)}" data-zoom-cap="${esc(name + " · " + t("media.iconTitle"))}">` : "",
+          ...(d.screenshots || []).map((u, idx) => `<img src="${esc(u)}" alt="" data-zoom-img="${esc(u)}" data-zoom-cap="${esc(`${name} · #${idx + 1}`)}">`),
+        ].filter(Boolean).join("");
+        return `<div class="media-live-store">
+          <div class="row" style="justify-content:space-between"><span class="store-cell">${storeBadge(storeId, "sm")}<b>${esc(name)}</b></span><span class="muted small">${(d.screenshots || []).length} ${zh() ? "张主图" : "screenshots"}</span></div>
+          <div class="media-live-thumbs">${imgs}</div>
+        </div>`;
+      }
+      const reason = storeId === "xiaomi"
+        ? t("media.liveNoApiXiaomi")
+        : r
+          ? t("media.liveNoImgs")
+          : t("media.liveNotFetched");
+      return `<div class="media-live-store">
+        <div class="row" style="justify-content:space-between"><span class="store-cell">${storeBadge(storeId, "sm")}<b>${esc(name)}</b></span><span class="muted small">—</span></div>
+        <div class="muted small">${esc(reason)}</div>
+      </div>`;
+    })
+    .join("");
+
+  const anyBusy = Object.values(mm.busy).some(Boolean);
+  const selectedSync = syncStores.filter((s) => mm.selected.has(s));
+  const readyPlans = selectedSync.filter((s) => mm.plans[s]?.confirm && !mm.out[s]);
+  const planBlocks = selectedSync
+    .filter((s) => mm.plans[s] || mm.out[s] || mm.busy[s])
+    .map((s) => {
+      const p = mm.plans[s];
+      const o = mm.out[s];
+      let inner = "";
+      if (mm.busy[s]) inner = `<div class="row small"><span class="spin"></span>${esc(t("media.pushing"))}</div>`;
+      else if (o) inner = `<div class="alert ${o.ok ? "ok" : "warn"} small">${esc(o.msg)}</div>`;
+      else if (p) {
+        inner = `${(p.problems || []).map((x) => `<div class="bad small">✗ ${esc(x)}</div>`).join("")}
+          ${(p.warnings || []).map((x) => `<div class="warnc small">! ${esc(x)}</div>`).join("")}
+          ${(p.notes || []).map((x) => `<div class="muted small">↻ ${esc(x)}</div>`).join("")}
+          ${p.calls.length ? `<details><summary class="small">${esc(t("rel.calls", { n: p.calls.length }))}</summary>
+            <table class="small rel-calls"><tbody>${p.calls.map((c) => `<tr><td class="mono">${esc(c.method)}</td><td class="mono small wrap">${esc(c.endpoint)}${c.file ? `<div>📦 ${esc(c.file[0])} · ${esc(fmtSize(c.file[1]))}</div>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
+      }
+      return `<div class="rel-store"><div class="rel-h"><span class="store-cell">${storeBadge(s, "sm")}<b>${esc(sname(s))}</b></span></div>${inner}</div>`;
+    })
+    .join("");
+
+  return `<section class="card stack" id="media-card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><h2 style="margin:0">${esc(t("media.localTitle"))}</h2><div class="muted small">${esc(t("media.sub"))}</div></div>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn sm" id="media-add-shots">${ICON.plus}&nbsp;${esc(t("media.addShots"))}</button>
+        <button type="button" class="btn sm" id="media-open-dir">${esc(t("meta.open"))}</button>
+      </div>
+    </div>
+    <div class="media-split">${iconBox}${shotsBox}</div>
+  </section>
+  <section class="card stack">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2 style="margin:0">${esc(t("media.syncTitle"))}</h2>
+      ${syncStores.length ? `<label class="row small" style="gap:6px"><span class="muted">${esc(t("media.lang"))}</span>
+        <select id="media-lang" style="height:30px;font-size:12.5px">
+          <option value="zh-CN" ${mm.lang === "zh-CN" ? "selected" : ""}>${esc(t("media.lang.zhCN"))}</option>
+          <option value="en-US" ${mm.lang === "en-US" ? "selected" : ""}>${esc(t("media.lang.enUS"))}</option>
+        </select>
+      </label>` : ""}
+    </div>
+    ${syncStores.length ? `
+      <div class="checks">${syncStores.map((s) => `<label class="check"><input type="checkbox" data-media-store="${esc(s)}" ${mm.selected.has(s) ? "checked" : ""}><span>${esc(sname(s))}${specHint(s)}</span></label>`).join("")}</div>
+      ${specIssuesBlock}
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div class="row" style="gap:14px">
+          <label class="row small" style="gap:6px;cursor:pointer"><input type="checkbox" id="media-inc-icon" ${mm.includeIcon ? "checked" : ""}><span>${esc(t("media.includeIcon"))}</span></label>
+          <label class="row small" style="gap:6px;cursor:pointer"><input type="checkbox" id="media-inc-shots" ${mm.includeScreenshots ? "checked" : ""}><span>${esc(t("media.includeShots", { n: assets.screenshots.length }))}</span></label>
+        </div>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn ${readyPlans.length ? "" : "primary"}" id="media-preview" ${anyBusy ? "disabled" : ""}>${esc(t("media.preview"))}</button>
+          ${readyPlans.length ? `<button type="button" class="btn primary" id="media-push-all" ${anyBusy ? "disabled" : ""}>${esc(t("media.pushSelected", { n: readyPlans.length }))}</button>` : ""}
+        </div>
+      </div>
+      ${planBlocks}
+    ` : `<div class="muted small">${esc(t("media.noSyncStores"))}</div>`}
+    ${otherStores.length ? `<div class="muted small">${esc(t("media.otherStoresNote", { list: otherStores.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}
+  </section>
+  <details class="card fold" data-fold="media-live" ${foldOpen("media-live")}>
+    <summary style="font-weight:600">${esc(t("media.liveCompare"))}</summary>
+    <div class="media-live-strip" style="margin-top:12px">${liveMediaRows || `<div class="row" style="justify-content:space-between"><span class="muted small">${esc(t("media.noLiveMedia"))}</span><button type="button" class="btn sm" id="media-refresh-live" ${state.querying ? "disabled" : ""}>${esc(t("media.refreshLive"))}</button></div>`}</div>
+  </details>`;
+}
+
+function wireMedia() {
+  const app = currentApp();
+  if (!app) return;
+  const mm = ensureMediaState(app);
+  const clearPlans = () => { mm.plans = {}; mm.out = {}; };
+  const setTarget = (target) => {
+    if (mm.pasteTarget === target) return;
+    mm.pasteTarget = target;
+    $("#media-icon-box")?.classList.toggle("paste-active", target === "icon");
+    $("#media-shots-box")?.classList.toggle("paste-active", target === "shots");
+  };
+  $$("[data-paste-target]").forEach((box) => {
+    const target = box.dataset.pasteTarget;
+    box.addEventListener("mousedown", () => setTarget(target));
+    box.addEventListener("focus", () => setTarget(target));
+    box.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      box.classList.add("over");
+      setTarget(target);
+    });
+    box.addEventListener("dragleave", () => box.classList.remove("over"));
+    box.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      box.classList.remove("over");
+      const imgs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(f.name));
+      if (imgs.length) await applyMediaImageFiles(target, imgs);
+    });
+  });
+  $("#media-open-dir")?.addEventListener("click", () => invoke("metadata_open", { app: app.id }).catch((e) => toast(errText(e))));
+  $("#media-refresh-live")?.addEventListener("click", () => refreshStatus(app));
+  $("#media-pick-icon")?.addEventListener("click", async () => {
+    const dlg = window.__TAURI__?.dialog;
+    if (!dlg) return toast(t("need.tauri"));
+    const picked = await dlg.open({ multiple: false, filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg"] }] });
+    if (!picked) return;
+    const path = Array.isArray(picked) ? picked[0] : picked;
+    try {
+      mm.view = await invoke("media_set_icon", { app: app.id, path });
+      clearPlans();
+      toast(t("media.iconUpdated"));
+      render();
+    } catch (err) { toast(errText(err)); }
+  });
+  $("#media-del-icon")?.addEventListener("click", async () => {
+    try {
+      mm.view = await invoke("media_remove_icon", { app: app.id });
+      clearPlans();
+      render();
+    } catch (err) { toast(errText(err)); }
+  });
+  $("#media-add-shots")?.addEventListener("click", async () => {
+    const dlg = window.__TAURI__?.dialog;
+    if (!dlg) return toast(t("need.tauri"));
+    const picked = await dlg.open({ multiple: true, filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg"] }] });
+    if (!picked) return;
+    const paths = [].concat(picked);
+    if (!paths.length) return;
+    try {
+      mm.view = await invoke("media_add_screenshots", { app: app.id, paths });
+      clearPlans();
+      toast(t("media.shotsAdded"));
+      render();
+    } catch (err) { toast(errText(err)); }
+  });
+  $$("[data-del-shot]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        mm.view = await invoke("media_remove_screenshot", { app: app.id, name: b.dataset.delShot });
+        clearPlans();
+        render();
+      } catch (err) { toast(errText(err)); }
+    }),
+  );
+  $$("[data-media-store]").forEach((cb) =>
+    cb.addEventListener("change", () => {
+      cb.checked ? mm.selected.add(cb.dataset.mediaStore) : mm.selected.delete(cb.dataset.mediaStore);
+      clearPlans();
+      render();
+    }),
+  );
+  $("#media-inc-icon")?.addEventListener("change", (e) => { mm.includeIcon = e.target.checked; clearPlans(); render(); });
+  $("#media-inc-shots")?.addEventListener("change", (e) => { mm.includeScreenshots = e.target.checked; clearPlans(); render(); });
+  $("#media-lang")?.addEventListener("change", (e) => { mm.lang = e.target.value; clearPlans(); render(); });
+  $("#media-preview")?.addEventListener("click", async () => {
+    const targets = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s) && mm.selected.has(s));
+    if (!targets.length || (!mm.includeIcon && !mm.includeScreenshots)) return toast(t("media.selectSomething"));
+    mm.plans = {};
+    mm.out = {};
+    targets.forEach((s) => (mm.busy[s] = true));
+    await render();
+    await Promise.all(
+      targets.map(async (s) => {
+        try {
+          mm.plans[s] = await invoke("media_plan", {
+            app: app.id,
+            store: s,
+            lang: mm.lang,
+            includeIcon: mm.includeIcon,
+            includeScreenshots: mm.includeScreenshots,
+          });
+        } catch (err) {
+          mm.out[s] = { ok: false, msg: errText(err) };
+        }
+        mm.busy[s] = false;
+      }),
+    );
+    render();
+  });
+  $("#media-push-all")?.addEventListener("click", async () => {
+    const targets = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s) && mm.selected.has(s) && mm.plans[s]?.confirm && !mm.out[s]);
+    if (!targets.length) return;
+    const names = targets.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
+    if (!(await askYes(t("media.confirmPush", { stores: names })))) return;
+    for (const s of targets) {
+      mm.busy[s] = true;
+      await render();
+      try {
+        const n = await invoke("media_push", {
+          app: app.id,
+          store: s,
+          lang: mm.lang,
+          includeIcon: mm.includeIcon,
+          includeScreenshots: mm.includeScreenshots,
+          confirm: mm.plans[s].confirm,
+        });
+        mm.out[s] = { ok: true, msg: t("media.pushed", { n, store: storeName(findStore(s)) || s }) };
+      } catch (err) {
+        mm.out[s] = { ok: false, msg: errText(err) };
+      }
+      mm.busy[s] = false;
+      await render();
+    }
+    refreshStatus(app, targets);
+  });
+}
+
+// ---------- submit to stores ----------
+// Stores whose API takes a new version here. Mirrors core's RELEASABLE.
+const RELEASABLE = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
+
+// The package a store takes, among those added.
+function pkgFor(store, pkgs) {
+  const ok =
+    store === "huawei_harmony"
+      ? ["app", "hap"]
+      : store === "app_store" || store === "mac_app_store"
+      ? ["ipa", "pkg"]
+      : store === "microsoft"
+      ? ["msix", "msixbundle", "appx"]
+      : store === "huawei_android" || store === "google_play" || store === "appgallery_global"
+      ? ["apk", "aab"]
+      : ["apk"];
+  return pkgs.find((p) => ok.includes(p.kind));
+}
+
+function ensureRelState(app) {
+  if (!state.rel || state.rel.app !== app.id) {
+    state.rel = { app: app.id, step: 1, notes: t("rel.defaultNotes"), at: "", privacyUrl: "", stale: false, syncMedia: true, plans: {}, out: {}, busy: {}, prog: {} };
+  }
+  if (!state.rel.step) state.rel.step = 1;
+  return state.rel;
+}
+
+function effectivePrivacyUrl(app) {
+  const r = state.rel;
+  const manual = (r?.app === app.id ? r.privacyUrl : "")?.trim();
+  if (manual) return { url: manual, fromStore: null };
+  const saved = (app.privacy_url || "").trim();
+  if (saved) return { url: saved, fromStore: null };
+  for (const row of state.statusByApp[app.id]?.rows || []) {
+    const u = row.state?.detail?.privacy_url?.trim();
+    if (u) return { url: u, fromStore: row.store };
+  }
+  return { url: "", fromStore: null };
+}
+
+function localizePkgWarn(w) {
+  if (!w) return "";
+  const exact = {
+    "HarmonyOS signatures are checked by AppGallery Connect, not here": "pkg.warn.harmonySig",
+    "unsigned: no v1, v2 or v3 signature found": "pkg.warn.unsignedApk",
+    "unsigned: sign the AAB with your upload key": "pkg.warn.unsignedAab",
+    "a .hap is a module; AppGallery Connect takes the signed .app package": "pkg.warn.hapModule",
+    "versionName is a resource reference; check it in the store console": "pkg.warn.versionRes",
+    "CFBundleVersion is not a number": "pkg.warn.cfBundleVer",
+    "embedded.mobileprovision could not be read": "pkg.warn.provisionUnreadable",
+    "no embedded.mobileprovision: is this a signed build?": "pkg.warn.noProvision",
+    "not code-signed": "pkg.warn.notCodesigned",
+  };
+  if (exact[w]) return t(exact[w]);
+  const m = /^provisioning profile expired (.+)$/.exec(w);
+  if (m) return t("pkg.warn.provisionExpired", { date: m[1] });
+  return w;
+}
+
+function localizeCheck(c, store) {
+  const sname = storeName(findStore(store)) || store;
+  const msg = c.message || "";
+  switch (c.code) {
+    case "unsupported":
+      return t("chk.unsupported", { store: sname });
+    case "wrong_kind": {
+      const m = /^.+ takes (.+), not (.+)$/.exec(msg);
+      return m ? t("chk.wrong_kind", { store: sname, want: m[1], file: m[2] }) : msg;
+    }
+    case "package_mismatch": {
+      const m = /^the package is (.+), but this app is (.+) at .+$/.exec(msg);
+      return m ? t("chk.package_mismatch", { got: m[1], store: sname, want: m[2] }) : msg;
+    }
+    case "no_package":
+      return t("chk.no_package", { store: sname });
+    case "no_version_code":
+      return t("chk.no_version_code");
+    case "signature_mismatch":
+      return t("chk.signature_mismatch");
+    case "unsigned":
+      return t("chk.unsigned");
+    case "no_notes":
+      return t("chk.no_notes");
+    case "version_not_higher": {
+      const m = /^version code (\d+) is not higher than the store's (\d+)$/.exec(msg);
+      return m ? t("chk.version_not_higher", { new: m[1], live: m[2] }) : msg;
+    }
+    case "in_review":
+      return t("chk.in_review");
+    case "app_not_found":
+      return t("chk.app_not_found");
+    case "query_failed":
+      return t("chk.query_failed", { detail: msg.replace(/^couldn't read the store's current version:\s*/i, "") });
+    case "plan_failed":
+      if (/privacy policy URL/i.test(msg)) return t("chk.xiaomiPrivacy");
+      return msg;
+    case "package":
+      return localizePkgWarn(msg);
+    default:
+      return msg;
+  }
+}
+
+function relArgs(app, store, pkg) {
+  const r = ensureRelState(app);
+  return {
+    app: app.id,
+    store,
+    path: pkg.path,
+    notes: r.notes || "",
+    release_at: r.at ? Math.floor(new Date(r.at).getTime() / 1000) : null,
+    privacy_url: effectivePrivacyUrl(app).url || null,
+    sync_media: !!r.syncMedia,
+  };
+}
+
+const stepName = (s) => {
+  const k = "rel.step." + s;
+  const v = t(k);
+  return v === k ? s : v;
+};
+
+function renderPublishConfig(app, pkgs, sel) {
+  const r = ensureRelState(app);
+  const can = sel.filter((s) => RELEASABLE.includes(s));
+  const cannot = sel.filter((s) => !RELEASABLE.includes(s));
+  const sname = (id) => storeName(findStore(id)) || id;
+  const diffMap = state.mediaDiffs?.app === app.id ? state.mediaDiffs.map : {};
+  const autoChanged = can.filter((s) => diffMap[s]?.changed && (diffMap[s].sync_mode === "auto" || diffMap[s].sync_mode === "icon_only"));
+  const consoleChanged = can.filter((s) => diffMap[s]?.changed && diffMap[s].sync_mode === "console_only");
+  const anyLocalMedia = can.some((s) => diffMap[s]?.has_local);
+  const effPriv = effectivePrivacyUrl(app);
+  const needXiaomiPrivacy = can.includes("xiaomi");
+
+  if (!can.length) {
+    return `<section class="card stack"><div class="muted">${esc(t("rel.none"))}</div>
+      ${cannot.length ? `<div class="muted small">${esc(t("rel.notHere", { list: cannot.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}</section>`;
+  }
+
+  const privacyBlock = needXiaomiPrivacy
+    ? effPriv.fromStore
+      ? `<div class="pub-privacy-pill"><span>✓ ${esc(t("pub.privacyAuto", { store: sname(effPriv.fromStore) }))}</span><span class="mono" style="opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px" title="${esc(effPriv.url)}">${esc(effPriv.url)}</span></div>`
+      : `<label class="field"><span>${esc(t("pub.privacyLabel"))}</span><input type="url" id="rel-privacy-url" value="${esc(r.privacyUrl || app.privacy_url || "")}" placeholder="${esc(t("pub.privacyPh"))}"></label>`
+    : "";
+
+  return `<section class="card stack">
+    <div class="grid2">
+      <label class="field"><span>${esc(t("rel.notes"))}</span><textarea id="rel-notes" rows="3" maxlength="1000">${esc(r.notes)}</textarea></label>
+      <div class="stack" style="gap:10px">
+        <label class="field"><span>${esc(t("rel.at"))}</span><input type="datetime-local" id="rel-at" value="${esc(r.at)}"></label>
+        ${privacyBlock}
+      </div>
+    </div>
+    ${anyLocalMedia ? `<div class="rel-media-box">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <label class="chk small"><input type="checkbox" id="rel-sync-media" ${r.syncMedia ? "checked" : ""}><span>${esc(t("rel.syncMedia"))}</span></label>
+        <a class="small" href="#listings">${esc(t("rel.syncMediaEdit"))}</a>
+      </div>
+      ${autoChanged.length ? `<div class="warnc small">${esc(t("rel.syncMediaAuto", { list: autoChanged.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}
+      ${consoleChanged.length ? `<div class="muted small">${esc(t("rel.syncMediaConsole", { list: consoleChanged.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}
+    </div>` : ""}
+    ${cannot.length ? `<div class="muted small">${esc(t("rel.notHere", { list: cannot.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}
+  </section>`;
+}
+
+function fmtSpeed(bps) {
+  if (!bps || bps <= 0) return "";
+  if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s";
+  if (bps >= 1024) return (bps / 1024).toFixed(0) + " KB/s";
+  return bps + " B/s";
+}
+
+function renderUploadBox(store, pr) {
+  const phase = pr?.phase || "starting";
+  const pct = pr?.pct ?? 0;
+  const indet = phase === "starting" || (phase === "finalizing" && pct >= 100);
+  const phaseText = t("rel.phase." + phase);
+  const bytesText = pr?.total ? `${fmtSize(pr.sent || 0)} / ${fmtSize(pr.total)}` : "";
+  const speedText = phase === "uploading" ? fmtSpeed(pr?.bps) : "";
+  return `<div class="pub-up-box" data-up-store="${esc(store)}">
+    <div class="pub-up-head">
+      <span class="pub-up-status"><span class="pub-up-pulse"></span><span data-up-phase>${esc(phaseText)}</span></span>
+      <span class="pub-up-pct" data-up-pct>${pct}%</span>
+    </div>
+    <div class="pub-up-track"><div class="pub-up-fill ${indet ? "indet" : ""}" data-up-fill style="width:${indet ? 38 : pct}%"></div></div>
+    <div class="pub-up-meta"><span data-up-bytes>${esc(bytesText)}</span><span data-up-speed>${esc(speedText)}</span></div>
+  </div>`;
+}
+
+function updateUploadDom(store, pr) {
+  const box = document.querySelector(`[data-up-store="${CSS.escape(store)}"]`);
+  if (!box) return;
+  const phase = pr?.phase || "starting";
+  const pct = pr?.pct ?? 0;
+  const indet = phase === "starting" || (phase === "finalizing" && pct >= 100);
+  const elPhase = box.querySelector("[data-up-phase]");
+  const elPct = box.querySelector("[data-up-pct]");
+  const elFill = box.querySelector("[data-up-fill]");
+  const elBytes = box.querySelector("[data-up-bytes]");
+  const elSpeed = box.querySelector("[data-up-speed]");
+  if (elPhase) elPhase.textContent = t("rel.phase." + phase);
+  if (elPct) elPct.textContent = pct + "%";
+  if (elFill) {
+    elFill.classList.toggle("indet", indet);
+    elFill.style.width = (indet ? 38 : pct) + "%";
+  }
+  if (elBytes) elBytes.textContent = pr?.total ? `${fmtSize(pr.sent || 0)} / ${fmtSize(pr.total)}` : "";
+  if (elSpeed) elSpeed.textContent = phase === "uploading" ? fmtSpeed(pr?.bps) : "";
+}
+
+window.__TAURI__?.event?.listen("release-progress", (e) => {
+  const pr = e?.payload;
+  if (!pr?.store || !state.rel) return;
+  state.rel.prog ||= {};
+  state.rel.prog[pr.store] = pr;
+  updateUploadDom(pr.store, pr);
+});
+
+function renderPublishPlans(app, pkgs, sel) {
+  const r = ensureRelState(app);
+  r.openMap ||= {};
+  const can = sel.filter((s) => RELEASABLE.includes(s));
+  const cannot = sel.filter((s) => !RELEASABLE.includes(s));
+  const sname = (id) => storeName(findStore(id)) || id;
+  const isInReview = (s) => !!(r.plans[s]?.checks || []).some((c) => c.code === "in_review");
+  const readyStores = can.filter((s) => pkgFor(s, pkgs) && r.plans[s]?.confirm && !isInReview(s) && !r.out[s] && !r.stale);
+  const blockedCount = can.filter((s) => {
+    const pkg = pkgFor(s, pkgs);
+    const p = r.plans[s];
+    const o = r.out[s];
+    if (o) return !o.ok;
+    if (!pkg) return true;
+    return p && !p.confirm;
+  }).length;
+  const sentCount = can.filter((s) => r.out[s]?.ok).length;
+  const anyBusy = Object.values(r.busy).some(Boolean);
+  const totalTrackable = can.filter((s) => pkgFor(s, pkgs) && (r.plans[s]?.confirm || r.out[s])).length;
+  const pipePct = totalTrackable > 0 ? Math.round((sentCount * 100) / totalTrackable) : 0;
+
+  const items = can
+    .map((store) => {
+      const pkg = pkgFor(store, pkgs);
+      const p = r.plans[store];
+      const o = r.out[store];
+      const isUploading = !!r.busy[store] && !!p;
+      const isPreviewing = !!r.busy[store] && !p;
+      const isDone = !!(o && o.ok);
+      const isFailed = !!(o && !o.ok);
+      const isBlocked = !pkg || (p && !p.confirm);
+      const warns = p ? p.checks.filter((c) => c.severity === "warning") : [];
+      const errs = p ? p.checks.filter((c) => c.severity === "error") : [];
+      const hasInReview = warns.some((c) => c.code === "in_review");
+      const isReady = !!(p?.confirm && !r.stale && !o && !isUploading);
+
+      // Pipeline auto-collapse logic:
+      // - Uploading: always open (hero spotlight)
+      // - Failed / Blocked: open by default so user sees reason immediately
+      // - Done (submitted): auto-collapsed to 1-line green row (user can click to expand)
+      // - Ready / Queued: compact 1-line row (user can click to expand details/warnings/API calls)
+      const manual = r.openMap[store];
+      const isOpen = isUploading ? true : manual !== undefined ? !!manual : (isFailed || isBlocked || hasInReview);
+
+      const cls = isUploading
+        ? "is-uploading"
+        : isDone
+        ? "is-done"
+        : isFailed || isBlocked
+        ? "is-blocked"
+        : hasInReview
+        ? "is-warn"
+        : "";
+
+      const liveV = p ? `${p.live_version || "—"}${p.live_version_code != null ? ` (${p.live_version_code})` : ""}` : "";
+      const newV = p ? `${p.package?.version_name || "—"}${p.package?.version_code != null ? ` (${p.package.version_code})` : ""}` : "";
+      const verPill = p ? `<span class="pub-pipe-ver">${esc(liveV)} <span class="pub-ver-arrow">→</span> <b>${esc(newV)}</b></span>` : "";
+
+      let statusTag = "";
+      if (isUploading) statusTag = `<span class="tag s-review">${esc(t("rel.sending"))}</span>`;
+      else if (isPreviewing) statusTag = `<span class="row small muted"><span class="spin"></span>${esc(t("rel.previewing"))}</span>`;
+      else if (isDone) statusTag = `<span class="tag s-live">✓ ${esc(t("pub.statusSent"))}</span>`;
+      else if (isFailed) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusFailed"))}</span>`;
+      else if (!pkg) statusTag = `<span class="tag s-rejected">${esc(t("pub.unmatched"))}</span>`;
+      else if (isBlocked) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusBlocked"))}</span>`;
+      else if (hasInReview) statusTag = `<span class="tag s-pending">${esc(t("pub.statusInReview"))}</span>`;
+      else if (p) statusTag = `<span class="tag s-live">${esc(t("pub.statusReady"))}</span>`;
+
+      const inlineRight = isDone
+        ? `${o.reference ? `<span class="pub-pipe-ref" title="${esc(o.reference)}">${esc(o.reference)}</span><button type="button" class="btn sm" data-copy-ref="${esc(o.reference)}">${esc(t("pub.copyRef"))}</button>` : ""}${statusTag}`
+        : isReady
+        ? `${warns.length ? `<span class="warnc small" title="${esc(warns.map((w) => localizeCheck(w, store)).join("\n"))}">! ${warns.length}</span>` : ""}${statusTag}<button type="button" class="btn ${hasInReview ? "" : "primary"} sm" data-go-store="${esc(store)}" ${anyBusy ? "disabled" : ""}>${esc(hasInReview ? t("pub.forceSend") : t("rel.send", { store: sname(store) }))}</button>`
+        : statusTag;
+
+      let bodyHtml = "";
+      if (isOpen) {
+        if (isUploading) {
+          bodyHtml = `${pkg ? `<div class="muted small mono">${esc(pkg.file_name)}</div>` : ""}${renderUploadBox(store, r.prog?.[store])}`;
+        } else if (o) {
+          const stepPills = `<div class="pub-done-steps">${o.done.map((d) => `<span class="pub-done-step">✓ ${esc(stepName(d))}</span>`).join("")}${o.failed_step ? `<span class="pub-done-step bad">✗ ${esc(stepName(o.failed_step))}</span>` : ""}</div>`;
+          const failDetail = o.failed_step && o.error?.detail ? `<div class="bad small">${esc(o.error.detail)}</div>` : "";
+          const receiptBox = o.ok
+            ? `<div class="pub-receipt"><div style="min-width:0;display:flex;align-items:center;gap:6px;flex:1"><span style="flex:none">${esc(t("pub.receiptLabel"))}</span><span class="pub-receipt-id" title="${esc(o.reference || "—")}">${esc(o.reference || "—")}</span></div>${o.reference ? `<button type="button" class="btn sm" data-copy-ref="${esc(o.reference)}">${esc(t("pub.copyRef"))}</button>` : ""}</div>`
+            : `<div class="alert warn small">${esc(t("rel.failed"))}</div>`;
+          bodyHtml = `${stepPills}${failDetail}${receiptBox}`;
+        } else if (!pkg) {
+          bodyHtml = `<div class="muted small">${esc(t("rel.noPkg"))}</div>`;
+        } else if (p) {
+          const calls = p.calls
+            .map(
+              (c) => `<tr><td>${esc(stepName(c.step))}</td><td class="mono">${esc(c.method)}</td>
+              <td class="mono small wrap">${esc(c.endpoint)}${c.file ? `<div>📦 ${esc(c.file[0])} · ${esc(fmtSize(c.file[1]))}</div>` : ""}
+              ${c.params.map(([k, v]) => `<div><span class="muted">${esc(k)}</span> = ${esc(v)}</div>`).join("")}</td></tr>`,
+            )
+            .join("");
+          bodyHtml = `
+            <div class="muted small mono">${esc(pkg.file_name)}</div>
+            ${p.media_diff?.changed ? `<div class="warnc small">↻ ${esc(t("rel.mediaChanged"))}</div>` : p.media_diff?.has_local ? `<div class="ok small">✓ ${esc(t("rel.mediaSynced"))}</div>` : ""}
+            ${errs.map((c) => (c.code === "account_missing" ? `<div class="bad small">✗ ${esc(t("rel.noAccount"))} ${credLink(store, app, t("dash.setupCreds"))}</div>` : `<div class="bad small">✗ ${esc(localizeCheck(c, store))}</div>`)).join("")}
+            ${hasInReview ? `<div class="warnc small">⏸ ${esc(t("pub.inReviewNote"))}</div>` : ""}
+            ${warns.map((c) => `<div class="warnc small">! ${esc(localizeCheck(c, store))}</div>`).join("")}
+            ${calls ? `<details><summary class="small muted">${esc(t("rel.calls", { n: p.calls.length }))}</summary>
+              <table class="small rel-calls"><tbody>${calls}</tbody></table></details>` : ""}`;
+        }
+      }
+
+      return `<article class="pub-pipe-item ${cls} ${isOpen ? "is-open" : ""}">
+        <div class="pub-pipe-row" ${isUploading ? "" : `data-pipe-toggle="${esc(store)}"`}>
+          <div class="pub-pipe-left">
+            ${storeBadge(store, "sm")}
+            <span class="pub-pipe-name">${esc(sname(store))}</span>
+            ${verPill}
+          </div>
+          <div class="pub-pipe-right">
+            ${inlineRight}
+            ${isUploading ? "" : `<span class="pub-pipe-chev">▾</span>`}
+          </div>
+        </div>
+        ${bodyHtml ? `<div class="pub-pipe-body">${bodyHtml}</div>` : ""}
+      </article>`;
+    })
+    .join("");
+
+  return `<div class="stack" id="rel-card">
+    <div class="pub-plan-toolbar">
+      <div style="flex:1;min-width:200px">
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          <strong>${esc(sentCount > 0 ? t("pub.sentStat", { sent: sentCount, ready: readyStores.length }) : t("pub.readyStat", { ready: readyStores.length, blocked: blockedCount }))}</strong>
+          ${sentCount === 0 && !anyBusy ? `<span class="muted small">${esc(t("rel.previewHint"))}</span>` : ""}
+        </div>
+        ${sentCount > 0 || anyBusy ? `<div class="pub-pipe-progbar"><div class="pub-pipe-progfill" style="width:${pipePct}%"></div></div>` : ""}
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn sm" id="rel-preview" ${pkgs.length && !anyBusy ? "" : "disabled"}>${esc(t("rel.repreview"))}</button>
+        ${readyStores.length > 0 ? `<button class="btn primary sm" id="rel-send-all" ${anyBusy ? "disabled" : ""}>${esc(t("rel.sendAll", { n: readyStores.length }))}</button>` : ""}
+      </div>
+    </div>
+    ${r.stale ? `<div class="notice small">${esc(t("rel.stale"))}</div>` : ""}
+    ${can.length ? `<div class="pub-pipe">${items}</div>` : `<div class="card muted">${esc(t("rel.none"))}</div>`}
+    ${cannot.length ? `<div class="muted small">${esc(t("rel.notHere", { list: cannot.map(sname).join(zh() ? "、" : ", ") }))}</div>` : ""}
+  </div>`;
+}
+
+function wireSubmit() {
+  const app = currentApp();
+  const r = app ? ensureRelState(app) : null;
+  if (!app || !r) return;
+  const keep = () => {
+    if ($("#rel-notes")) r.notes = $("#rel-notes").value;
+    if ($("#rel-at")) r.at = $("#rel-at").value;
+    if ($("#rel-privacy-url")) r.privacyUrl = $("#rel-privacy-url").value;
+    if ($("#rel-sync-media")) r.syncMedia = $("#rel-sync-media").checked;
+  };
+  ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media"].forEach((id) =>
+    $(id)?.addEventListener("change", () => {
+      keep();
+      if (Object.keys(r.plans).length && !r.stale) {
+        r.stale = true;
+        render();
+      }
+    }),
+  );
+  const pkgs = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
+  const runPreview = async () => {
+    keep();
+    r.step = 3;
+    r.stale = false;
+    r.plans = {};
+    r.out = {};
+    const stores = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs));
+    stores.forEach((s) => (r.busy[s] = true));
+    await render();
+    await Promise.all(
+      stores.map(async (s) => {
+        try {
+          r.plans[s] = await invoke("release_plan", { args: relArgs(app, s, pkgFor(s, pkgs)) });
+        } catch (err) {
+          toast(errText(err));
+        }
+        r.busy[s] = false;
+      }),
+    );
+    await render();
+  };
+  $("#rel-preview")?.addEventListener("click", runPreview);
+
+  document.querySelectorAll("[data-pub-step]").forEach((b) =>
+    b.addEventListener("click", () => {
+      keep();
+      const target = Number(b.dataset.pubStep);
+      if (target >= 1 && target <= 3) {
+        r.step = target;
+        render();
+      }
+    }),
+  );
+  document.querySelectorAll("[data-pub-next]").forEach((b) =>
+    b.addEventListener("click", () => {
+      keep();
+      const target = Number(b.dataset.pubNext);
+      if (target === 2) {
+        r.step = 2;
+        render();
+      } else if (target === 3) {
+        runPreview();
+      }
+    }),
+  );
+
+  const sendOne = async (store) => {
+    const p = r.plans[store];
+    const pkg = pkgFor(store, pkgs);
+    if (!p?.confirm || !pkg || r.stale) return;
+    keep();
+    r.prog ||= {};
+    r.prog[store] = { store, phase: "starting", sent: 0, total: pkg.size || 0, pct: 0, bps: 0 };
+    r.busy[store] = true;
+    await render();
+    try {
+      r.out[store] = await invoke("release_execute", { args: relArgs(app, store, pkg), confirm: p.confirm, allowRepeat: false });
+    } catch (err) {
+      toast(errText(err));
+    }
+    r.busy[store] = false;
+    delete r.prog[store];
+    r.openMap ||= {};
+    r.openMap[store] = r.out[store]?.ok ? false : true;
+    await render();
+  };
+  document.querySelectorAll("[data-go-store]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const store = b.dataset.goStore;
+      const name = storeName(findStore(store)) || store;
+      if (!(await askYes(t("rel.confirmOne", { store: name })))) return;
+      await sendOne(store);
+      refreshStatus(app, [store]);
+    }),
+  );
+  document.querySelectorAll("[data-pipe-toggle]").forEach((row) =>
+    row.addEventListener("click", (ev) => {
+      if (ev.target.closest("button, a")) return;
+      const store = row.dataset.pipeToggle;
+      r.openMap ||= {};
+      const item = row.closest(".pub-pipe-item");
+      r.openMap[store] = !item?.classList.contains("is-open");
+      render();
+    }),
+  );
+  document.querySelectorAll("[data-copy-ref]").forEach((b) =>
+    b.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(b.dataset.copyRef);
+        toast(t("pub.refCopied"));
+      } catch {}
+    }),
+  );
+  $("#rel-send-all")?.addEventListener("click", async () => {
+    const targets = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs) && r.plans[s]?.confirm && !(r.plans[s]?.checks || []).some((c) => c.code === "in_review") && !r.out[s] && !r.stale);
+    if (!targets.length) return;
+    const names = targets.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
+    if (!(await askYes(t("rel.confirmAll", { n: targets.length, stores: names })))) return;
+    for (const store of targets) await sendOne(store);
+    refreshStatus(app, targets);
+  });
+}
+
+// For credential sets with more than one account: which one this app uses.
+function accountPickers(e) {
+  const sets = [...new Set(state.accounts.map((a) => a.set))];
+  if (!sets.length) return "";
+  const rows = sets
+    .map((set) => {
+      const s = state.credSets.find((x) => x.id === set);
+      const cur = (e.accounts || {})[set] || "default";
+      const opts = [{ id: "default", label: t("acc.first") }, ...state.accounts.filter((a) => a.set === set)]
+        .map((a) => `<option value="${esc(a.id)}" ${a.id === cur ? "selected" : ""}>${esc(a.label || t("acc.unnamed"))}</option>`)
+        .join("");
+      return `<label class="field"><span>${esc(s ? setName(s) : set)}</span><select name="acc_${esc(set)}">${opts}</select></label>`;
+    })
+    .join("");
+  return `<div class="stack" style="gap:8px"><div class="field-legend">${esc(t("acc.bind"))}</div><div class="grid3">${rows}</div></div>`;
+}
+
+// Accounts come first: with none saved, adding an app starts by adding
+// one; otherwise it starts by pulling apps from the connected stores.
+async function startAdd() {
+  state.appEdit = null;
+  await loadCreds();
+  state.addFlow = connectedStores().length ? newPull() : { step: "needAccounts" };
+  if (location.hash !== "#apps") location.hash = "#apps";
+  else render();
+}
+
+const newPull = () => ({ step: "pull", found: [], picked: new Set(), misses: [], busy: new Set(), pkg: "", sid: "", auto: true });
+
+function startManual() {
+  state.addFlow = null;
+  state.appEdit = blankApp();
+  if (location.hash !== "#apps") location.hash = "#apps";
+  render().then(() => $("#app-form input[name=name]")?.focus());
+}
+
+function goAccounts(panel) {
+  state.panel = panel || null;
+  if (location.hash !== "#stores") location.hash = "#stores";
+  else render();
+}
+
+// The three steps of setting up a client: client, store accounts, apps.
+function setupCard() {
+  const saved = state.credStatus.filter((c) => c.configured).length + state.accounts.filter((a) => a.configured).length;
+  const checks = Object.values(state.credCheck);
+  const ok = checks.filter((c) => c === "online" || c === "local_only").length;
+  const apps = state.lib.apps.length;
+  const step = !saved ? 2 : !apps ? 3 : 4;
+  const li = (n, title, sub, body) =>
+    `<li class="${n < step ? "done" : n === step ? "now" : ""}"><span class="n">${n < step ? "✓" : n}</span>
+      <div class="stack" style="gap:6px;min-width:0"><b>${esc(title)}</b><span class="muted small">${sub}</span>${n === step ? body : ""}</div></li>`;
+  return `<section class="card stack" id="setup"><h2 style="margin:0">${esc(t("setup.title", { client: clientName(currentClient()) }))}</h2>
+    <ol class="setup">
+      ${li(1, t("setup.s1"), esc(clientName(currentClient())), "")}
+      ${li(2, t("setup.s2"), esc(saved ? t("setup.s2done", { n: saved, ok }) : t("setup.s2sub")),
+        `<div class="row"><button class="btn primary lg" id="setup-accounts">${esc(t("setup.addAccounts"))}</button>
+          <button class="btn" id="setup-config">${esc(t("cfg.button"))}</button></div>`)}
+      ${li(3, t("setup.s3"), esc(apps ? t("client.apps", { n: apps }) : t("setup.s3sub")),
+        `<div class="row"><button class="btn primary lg" id="setup-pull">${esc(t("setup.pull"))}</button>
+          <button class="btn" id="setup-accounts2">${esc(t("setup.moreAccounts"))}</button>
+          <a href="#apps" class="link small" id="setup-manual">${esc(t("setup.manual"))}</a></div>`)}
+    </ol></section>`;
+}
+
+function wireSetup() {
+  $("#setup-accounts")?.addEventListener("click", () => goAccounts());
+  $("#setup-accounts2")?.addEventListener("click", () => goAccounts());
+  $("#setup-config")?.addEventListener("click", () => goAccounts("config"));
+  $("#setup-pull")?.addEventListener("click", () => startAdd());
+  $("#setup-manual")?.addEventListener("click", (e) => (e.preventDefault(), startManual()));
+}
+
+const connectedStores = () =>
+  state.stores.filter((s) => {
+    const set = Object.keys(SET_STORES).find((k) => SET_STORES[k].includes(s.id));
+    return set && state.credStatus.some((c) => c.id === set && c.configured);
+  });
+
+const foundKey = (f) => `${f.store}|${f.package}|${f.app_id || ""}`;
+const inLibrary = (f) =>
+  state.lib.apps.some((a) =>
+    f.store === "microsoft" ? f.app_id && (a.store_ids || {}).microsoft === f.app_id : f.package && [a.android_package, a.harmony_bundle, a.ios_bundle_id].includes(f.package)
+  );
+
+function addFlowCard() {
+  const f = state.addFlow;
+  if (!f) return "";
+  if (f.step === "needAccounts")
+    return `<section class="card stack" id="add-flow"><h2 style="margin:0">${esc(t("add.needTitle"))}</h2>
+      <p class="muted" style="margin:0">${esc(t("add.needSub"))}</p>
+      <div class="row"><button class="btn primary lg" id="add-go-accounts">${esc(t("setup.addAccounts"))}</button>
+        <button class="btn" id="add-go-config">${esc(t("cfg.button"))}</button>
+        <a href="#apps" class="link small" id="add-manual-link">${esc(t("setup.manual"))}</a>
+        <button class="btn" id="add-cancel">${esc(t("cr.cancel"))}</button></div></section>`;
+  if (f.step === "choose")
+    return `<section class="card stack" id="add-flow"><h2 style="margin:0">${esc(t("add.title"))}</h2>
+      <div class="choose2">
+        <button class="choice" id="add-manual"><b>${esc(t("add.manual"))}</b><span class="muted small">${esc(t("add.manualSub"))}</span></button>
+        <button class="choice" id="add-pull"><b>${esc(t("add.pull"))}</b><span class="muted small">${esc(t("add.pullSub"))}</span></button>
+      </div>
+      <div class="row"><button class="btn" id="add-cancel">${esc(t("cr.cancel"))}</button></div></section>`;
+
+  const conn = connectedStores();
+  if (!conn.length)
+    return `<section class="card stack" id="add-flow"><h2 style="margin:0">${esc(t("add.pull"))}</h2>
+      <div class="notice">${esc(t("add.noStores"))} <a href="#stores">${esc(t("add.setup"))}</a></div>
+      <div class="row"><button class="btn" id="add-back">${esc(t("add.back"))}</button></div></section>`;
+  const listable = conn.filter((s) => state.listable.includes(s.id));
+  const lookupOnly = conn.filter((s) => !state.listable.includes(s.id));
+  const busy = (id) => f.busy.has(id);
+  const listBtns = listable
+    .map((s) => `<button class="btn sm" data-list-store="${esc(s.id)}" ${busy(s.id) ? "disabled" : ""}>${esc(busy(s.id) ? t("add.finding") : t("add.listBtn", { store: storeName(s) }))}</button>`)
+    .join("");
+  const rows = f.found
+    .map((x) => {
+      const st = findStore(x.store);
+      const k = foundKey(x);
+      const extra = x.state ? `${rowChip({ state: x.state }).label}${x.state.version_name ? " · " + x.state.version_name : ""}` : "";
+      return `<tr><td><input type="checkbox" data-pick="${esc(k)}" ${f.picked.has(k) ? "checked" : ""} aria-label="${esc(x.name || x.package)}"></td>
+        <td><b>${esc(x.name || "—")}</b>${inLibrary(x) ? ` <span class="tag s-unknown">${esc(t("add.inLib"))}</span>` : ""}</td>
+        <td class="mono">${esc(x.package || "—")}</td><td>${esc(st ? storeName(st) : x.store)}</td><td class="muted">${esc(extra)}</td></tr>`;
+    })
+    .join("");
+  const misses = f.misses.length ? `<div class="muted small">${esc(t("add.misses"))} ${f.misses.map((m) => esc(m)).join("、")}</div>` : "";
+  return `<section class="card stack" id="add-flow"><h2 style="margin:0">${esc(t("add.pull"))}</h2>
+    ${listable.length ? `<div class="stack" style="gap:8px"><b>${esc(t("add.listTitle"))}</b><div class="muted small">${esc(t("add.listSub"))}</div><div class="row">${listBtns}</div></div>` : ""}
+    ${
+      lookupOnly.length || listable.length
+        ? `<form class="stack" id="add-lookup" style="gap:8px"><b>${esc(t("add.lookupTitle"))}</b>
+        <div class="muted small">${esc(t("add.lookupSub", { stores: conn.map(storeName).join("、") }))}</div>
+        <div class="row" style="align-items:flex-end">
+          <label class="field" style="flex:2"><span>${esc(t("add.pkg"))}</span><input type="text" name="pkg" value="${esc(f.pkg)}" placeholder="com.example.app" spellcheck="false" autocomplete="off" required></label>
+          ${conn.some((s) => STORE_ID_FIELDS.includes(s.id)) ? `<label class="field" style="flex:1"><span>${esc(t("add.sid"))}</span><input type="text" name="sid" value="${esc(f.sid)}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>` : ""}
+          <button class="btn" ${f.busy.has("lookup") ? "disabled" : ""}>${esc(f.busy.has("lookup") ? t("add.finding") : t("add.find"))}</button>
+        </div></form>`
+        : ""
+    }
+    ${misses}
+    ${
+      f.found.length
+        ? `<div class="tablewrap"><table class="t"><thead><tr><th style="width:32px"></th><th>${esc(t("add.colApp"))}</th><th>${esc(t("add.pkg"))}</th><th>${esc(t("col.store"))}</th><th>${esc(t("col.status"))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="muted small">${esc(t("add.mergeNote"))}</div>`
+        : ""
+    }
+    <div class="row">
+      ${f.found.length ? `<button class="btn primary" id="add-import" ${f.picked.size ? "" : "disabled"}>${esc(t("add.import", { n: f.picked.size }))}</button>
+      <button class="btn" id="add-prefill" ${f.picked.size ? "" : "disabled"}>${esc(t("add.prefill"))}</button>` : ""}
+      <a href="#apps" class="link small" id="add-manual-link">${esc(t("setup.manual"))}</a>
+      <button class="btn" id="add-cancel">${esc(t("cr.cancel"))}</button></div></section>`;
+}
+
+// The ticked results as one app for the manual form (first name wins).
+function prefillFrom(found) {
+  const e = blankApp();
+  e.stores = [];
+  for (const x of found) {
+    if (!e.name && x.name) e.name = x.name;
+    if (x.store === "app_store" || x.store === "mac_app_store") e.ios_bundle_id = x.package;
+    else if (x.store === "huawei_harmony") e.harmony_bundle = x.package;
+    else if (x.store !== "microsoft" && x.package) e.android_package = x.package;
+    if (STORE_ID_FIELDS.includes(x.store) && x.app_id) e.store_ids[x.store] = x.app_id;
+    if (!e.stores.includes(x.store)) e.stores.push(x.store);
+  }
+  e.name = e.name || found[0]?.package || "";
+  return e;
+}
+
+function wireAddFlow() {
+  const f = state.addFlow;
+  if (!f) return;
+  $("#add-cancel")?.addEventListener("click", () => ((state.addFlow = null), render()));
+  $("#add-manual")?.addEventListener("click", () => {
+    state.addFlow = null;
+    state.appEdit = blankApp();
+    render().then(() => $("#app-form input[name=name]")?.focus());
+  });
+  $("#add-pull")?.addEventListener("click", async () => {
+    await loadCreds();
+    state.addFlow = newPull();
+    render();
+  });
+  $("#add-back")?.addEventListener("click", () => ((state.addFlow = { step: "choose" }), render()));
+  $("#add-manual-link")?.addEventListener("click", (e) => (e.preventDefault(), startManual()));
+  $("#add-go-accounts")?.addEventListener("click", () => ((state.addFlow = null), goAccounts()));
+  $("#add-go-config")?.addEventListener("click", () => ((state.addFlow = null), goAccounts("config")));
+  const addFound = (list) => {
+    for (const x of list) {
+      const k = foundKey(x);
+      if (f.found.some((y) => foundKey(y) === k)) continue;
+      f.found.push(x);
+      if (!inLibrary(x)) f.picked.add(k);
+    }
+  };
+  document.querySelectorAll("[data-list-store]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const id = b.dataset.listStore;
+      f.busy.add(id);
+      render();
+      try {
+        const list = await invoke("list_store_apps", { store: id });
+        addFound(list);
+        if (!list.length) toast(t("add.none"));
+      } catch (err) {
+        toast(storeName(findStore(id)) + " · " + errText(err));
+      }
+      f.busy.delete(id);
+      render();
+    })
+  );
+  $("#add-lookup")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const d = new FormData(ev.target);
+    f.pkg = (d.get("pkg") || "").trim();
+    f.sid = (d.get("sid") || "").trim();
+    if (!f.pkg) return;
+    f.busy.add("lookup");
+    f.misses = [];
+    render();
+    const conn = connectedStores();
+    // One read-only query per connected store, all at once.
+    const res = await Promise.all(
+      conn.map((s) =>
+        invoke("lookup_store_app", { store: s.id, package: f.pkg, storeAppId: STORE_ID_FIELDS.includes(s.id) && f.sid ? f.sid : null }).then(
+          (st) => ({ s, st }),
+          (err) => ({ s, err })
+        )
+      )
+    );
+    const hits = [];
+    for (const { s, st, err } of res) {
+      if (st) hits.push({ store: s.id, package: s.id === "microsoft" ? f.pkg : f.pkg, name: st.app_name || null, app_id: st.app_id || null, state: st });
+      else f.misses.push(`${storeName(s)}（${err?.kind === "app_not_found" ? t("live.notFound") : errText(err)}）`);
+    }
+    addFound(hits);
+    if (!hits.length) toast(t("add.none"));
+    f.busy.delete("lookup");
+    render();
+  });
+  document.querySelectorAll("[data-pick]").forEach((c) =>
+    c.addEventListener("change", () => {
+      c.checked ? f.picked.add(c.dataset.pick) : f.picked.delete(c.dataset.pick);
+      render();
+    })
+  );
+  // Opening the pull step lists every connected store that can list apps.
+  if (f.step === "pull" && f.auto) {
+    f.auto = false;
+    connectedStores()
+      .filter((s) => state.listable.includes(s.id))
+      .forEach((s) => document.querySelector(`[data-list-store="${s.id}"]`)?.click());
+  }
+  const picked = () => f.found.filter((x) => f.picked.has(foundKey(x))).map(({ store, package: pkg, name, app_id }) => ({ store, package: pkg, name, app_id }));
+  $("#add-import")?.addEventListener("click", async () => {
+    try {
+      const before = state.lib.apps.length;
+      state.lib = await invoke("import_found_apps", { found: picked() });
+      state.addFlow = null;
+      renderSidebar();
+      toast(t("add.imported", { n: Math.max(state.lib.apps.length - before, 0) }));
+      render();
+      refreshStatus(currentApp());
+    } catch (err) {
+      toast(errText(err));
+    }
+  });
+  $("#add-prefill")?.addEventListener("click", () => {
+    state.appEdit = prefillFrom(picked());
+    state.addFlow = null;
+    render().then(() => $("#app-editor")?.scrollIntoView({ behavior: "smooth" }));
+  });
+}
+
+// The app's short description, kept on this computer per app.
+const descKey = () => "shortDesc:" + (state.lib.current || "");
+const getDesc = () => localStorage.getItem(descKey()) || "";
+const setDesc = (v) => localStorage.setItem(descKey(), v);
+
+function noAppCard() {
+  return setupCard();
+}
+
+// Install packages: dropped onto the window or picked in a file dialog.
+async function addPackages(paths) {
+  const fresh = paths.filter((p) => !state.pkgs.list.some((x) => x.path === p));
+  if (!fresh.length) return;
+  toast(t("pkg.reading"));
+  try {
+    state.pkgs.list.push(...(await invoke("inspect_packages", { paths: fresh })));
+  } catch (err) {
+    toast(errText(err));
+  }
+  if ((location.hash || "").startsWith("#publish")) render();
+}
+function syncScannedPkgsToStores(app) {
+  if (!app) return;
+  const items = state.pkgDirScan?.app === app.id ? state.pkgDirScan.items || [] : [];
+  if (!items.length) return;
+  const selStores = state.selected?.app === app.id
+    ? [...state.selected.set]
+    : app.stores.filter((id) => {
+        const row = (state.statusByApp[app.id]?.rows || []).find((x) => x.store === id);
+        return row?.state?.status !== "in_review";
+      });
+  const scanPaths = new Set(items.map((x) => x.path));
+  // 1. Drop scanned packages that no selected store needs anymore
+  state.pkgs.list = state.pkgs.list.filter((p) => {
+    if (!scanPaths.has(p.path) || !p.info) return true;
+    return selStores.some((s) => !!pkgFor(s, [p.info]));
+  });
+  // 2. For each selected store that still has no matching package, pick the best scanned match
+  const valid = items.filter((x) => x.info && !x.error);
+  const expectedByPlat = {
+    android: (app.android_package || "").trim(),
+    harmony: (app.harmony_bundle || "").trim(),
+    ios: (app.ios_bundle_id || "").trim(),
+    macos: (app.ios_bundle_id || "").trim(),
+  };
+  for (const store of selStores) {
+    const currentGood = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
+    if (pkgFor(store, currentGood)) continue;
+    const candidates = valid.filter((item) => !!pkgFor(store, [item.info]));
+    if (!candidates.length) continue;
+    const plat = candidates[0].info.platform || candidates[0].info.kind;
+    const exp = expectedByPlat[plat];
+    const pick = (exp && candidates.find((x) => x.info.package === exp || x.info.package_name === exp)) || candidates[0];
+    if (pick && !state.pkgs.list.some((x) => x.path === pick.path)) {
+      state.pkgs.list.push({ path: pick.path, info: pick.info, error: pick.error || null });
+    }
+  }
+}
+
+async function scanAppPackageDir(app, autoPick = false) {
+  if (!app?.package_dir) {
+    state.pkgDirScan = { app: app?.id || null, dir: "", items: [], busy: false, error: null };
+    if ((location.hash || "").startsWith("#publish")) render();
+    return;
+  }
+  state.pkgDirScan = { app: app.id, dir: app.package_dir, items: [], busy: true, error: null };
+  if ((location.hash || "").startsWith("#publish")) render();
+  try {
+    const items = (await invoke("scan_package_dir", { dir: app.package_dir })) || [];
+    state.pkgDirScan = { app: app.id, dir: app.package_dir, items, busy: false, error: null };
+    if (autoPick && items.length) {
+      if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
+      syncScannedPkgsToStores(app);
+    }
+  } catch (err) {
+    state.pkgDirScan = { app: app.id, dir: app.package_dir, items: [], busy: false, error: errText(err) };
+  }
+  if ((location.hash || "").startsWith("#publish")) render();
+}
+window.__TAURI__?.event?.listen("tauri://drag-drop", async (e) => {
+  const paths = e.payload?.paths || [];
+  if (!paths.length) return;
+  // Signing files go to the signing vault (and .json too while on that page).
+  const onSigning = (location.hash || "").startsWith("#signing");
+  const sig = paths.find((p) => /\.(jks|keystore|p12|pfx|mobileprovision|provisionprofile|p7b|p8|cer|crt|der)$/i.test(p) || (onSigning && /\.(json|pem)$/i.test(p)));
+  if (sig) {
+    try {
+      const [name, bytes] = await invoke("signing_read_path", { path: sig });
+      if (!onSigning) {
+        location.hash = "#signing";
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      await state.sigTake?.(name, bytes);
+    } catch (err) {
+      toast(errText(err));
+    }
+    return;
+  }
+  // Image files dropped while on the Listings media tab go straight to local icon/screenshots.
+  const onListingsMedia = (location.hash || "").startsWith("#listings") && state.listingsTab !== "copy";
+  const imgPaths = paths.filter((p) => /\.(png|jpe?g)$/i.test(p));
+  if (onListingsMedia && imgPaths.length && currentApp()) {
+    const app = currentApp();
+    const mm = ensureMediaState(app);
+    try {
+      if (mm.pasteTarget === "icon" && imgPaths.length === 1) {
+        mm.view = await invoke("media_set_icon", { app: app.id, path: imgPaths[0] });
+        toast(t("media.iconUpdated"));
+      } else {
+        mm.view = await invoke("media_add_screenshots", { app: app.id, paths: imgPaths });
+        toast(t("media.shotsAdded"));
+      }
+      mm.plans = {};
+      mm.out = {};
+      render();
+    } catch (err) {
+      toast(errText(err));
+    }
+    return;
+  }
+  // A config file goes to the config import; anything else is a package.
+  const cfg = paths.find((p) => /\.(json|toml)$/i.test(p));
+  if (cfg) {
+    try {
+      await cfgLoad(await invoke("read_config_file", { path: cfg }));
+    } catch (err) {
+      toast(errText(err));
+    }
+    return;
+  }
+  if (!(location.hash || "").startsWith("#publish")) location.hash = "#publish";
+  addPackages(paths);
+});
+
+// Paste images directly from clipboard into the active icon/screenshots box (or app editor icon).
+document.addEventListener("paste", async (e) => {
+  const el = document.activeElement;
+  if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+  const cd = e.clipboardData;
+  if (!cd) return;
+  const imgs = [];
+  for (const item of cd.items || []) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const f = item.getAsFile();
+      if (f) imgs.push(f);
+    }
+  }
+  if (!imgs.length) {
+    for (const f of cd.files || []) {
+      if (f.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(f.name)) imgs.push(f);
+    }
+  }
+  if (!imgs.length) return;
+  const hash = location.hash || "#dashboard";
+  if (hash.startsWith("#listings") && state.listingsTab !== "copy" && currentApp()) {
+    e.preventDefault();
+    const mm = ensureMediaState(currentApp());
+    await applyMediaImageFiles(mm.pasteTarget || "shots", imgs);
+  } else if (hash.startsWith("#apps") && state.appEdit) {
+    e.preventDefault();
+    try {
+      state.appEdit.icon = await iconFromFile(imgs[0]);
+      toast(t("media.pastedIcon"));
+      render();
+    } catch {
+      toast(t("apps.iconBad"));
+    }
+  }
+});
+
+// Auto refresh of the current app's status, at the interval chosen in Settings.
+setInterval(() => {
+  const v = localStorage.getItem("interval") || "15";
+  const app = currentApp();
+  if (v === "off" || !app || !app.stores.length || state.querying) return;
+  if (!state.credStatus.some((c) => c.configured)) return;
+  const cached = state.statusByApp[app.id];
+  if (cached && Date.now() - cached.at.getTime() < Number(v) * 60000) return;
+  refreshStatus(app);
+}, 60000);
+
+const PROVIDERS = ["cos", "oss", "s3"];
+const blankDest = () => ({ id: "", name: "", provider: "cos", region: "", bucket: "", endpoint: "", prefix: "apprecch-backup/", path_style: false });
+
+function destCard() {
+  const rows = state.dests
+    .map((d) => {
+      const run =
+        state.destRun === d.id
+          ? `<tr><td colspan="4"><form class="stack" id="dest-run" data-id="${esc(d.id)}" style="max-width:720px">
+            <div class="grid2"><label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+            <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label></div>
+            <div class="muted small">${esc(t("bk.runNote"))}</div>
+            <div class="row"><button class="btn primary">${esc(t("bk.runDo"))}</button><button type="button" class="btn" data-dest-cancel>${esc(t("cr.cancel"))}</button></div>
+          </form></td></tr>`
+          : "";
+      return `<tr><th scope="row">${esc(d.name)}</th><td>${esc(t("bk.p." + d.provider))}</td>
+        <td class="mono small">${esc(d.bucket)}/${esc(d.prefix)}</td>
+        <td><div class="row" style="gap:6px">
+          <button class="btn sm" data-dest-test="${esc(d.id)}">${esc(t("bk.test"))}</button>
+          <button class="btn sm primary" data-dest-run="${esc(d.id)}">${esc(t("bk.run"))}</button>
+          <button class="btn sm" data-dest-edit="${esc(d.id)}">${esc(t("cr.edit"))}</button>
+          <button class="btn sm" data-dest-del="${esc(d.id)}">${esc(state.destDel === d.id ? t("bk.delSure") : t("cr.delete"))}</button>
+        </div></td></tr>${run}`;
+    })
+    .join("");
+  let form = "";
+  const e = state.destEdit;
+  if (e) {
+    const opt = PROVIDERS.map((p) => `<option value="${p}" ${e.provider === p ? "selected" : ""}>${esc(t("bk.p." + p))}</option>`).join("");
+    const f = (k, label, extra = "") =>
+      `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(e[k])}" autocomplete="off" spellcheck="false" ${extra}></label>`;
+    form = `<form class="stack" id="dest-form" style="max-width:720px">
+      <div class="grid2"><label class="field"><span>${esc(t("bk.provider"))}</span><select name="provider">${opt}</select></label>
+        ${f("name", t("bk.name"), "required")}</div>
+      <div class="grid2">${f("region", t("bk.region"), `required placeholder="${esc(t("bk.regionHint." + e.provider))}"`)}${f("bucket", t("bk.bucket"), "required")}</div>
+      <div class="grid2">${f("prefix", t("bk.prefix"))}${f("endpoint", t(e.provider === "s3" ? "bk.endpointS3" : "bk.endpoint"))}</div>
+      <label class="check"><input type="checkbox" name="path_style" ${e.path_style ? "checked" : ""}><span>${esc(t("bk.pathStyle"))}</span></label>
+      <div class="grid2">
+        <label class="field"><span>${esc(t("bk.ak"))}</span><input type="password" name="ak" autocomplete="off" ${e.id ? "" : "required"}></label>
+        <label class="field"><span>${esc(t("bk.sk"))}</span><input type="password" name="sk" autocomplete="off" ${e.id ? "" : "required"}></label></div>
+      <div class="muted small">${esc(t(e.id ? "bk.keysKeep" : "bk.keysNote"))}</div>
+      <div class="row"><button class="btn primary">${esc(t("cr.save"))}</button><button type="button" class="btn" data-dest-cancel>${esc(t("cr.cancel"))}</button></div>
+    </form>`;
+  }
+  return `<section class="card stack" id="dest-card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("bk.title"))}</h2>
+      ${e ? "" : `<button class="btn" id="dest-add">${ICON.plus}&nbsp;${esc(t("bk.add"))}</button>`}</div>
+    <div class="muted small">${esc(t("bk.sub"))}</div>
+    ${state.dests.length ? `<div class="tablewrap"><table class="t"><tbody>${rows}</tbody></table></div>` : e ? "" : `<div class="muted">${esc(t("bk.none"))}</div>`}
+    ${form}</section>`;
+}
+
+function wireDests() {
+  const again = () => render();
+  $("#dest-add")?.addEventListener("click", () => ((state.destEdit = blankDest()), again()));
+  document.querySelectorAll("[data-dest-cancel]").forEach((b) => b.addEventListener("click", () => ((state.destEdit = null), (state.destRun = null), again())));
+  document.querySelectorAll("[data-dest-edit]").forEach((b) =>
+    b.addEventListener("click", () => ((state.destEdit = structuredClone(state.dests.find((d) => d.id === b.dataset.destEdit))), again()))
+  );
+  document.querySelectorAll("[data-dest-run]").forEach((b) => b.addEventListener("click", () => ((state.destRun = b.dataset.destRun), again())));
+  document.querySelectorAll("[data-dest-del]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const id = b.dataset.destDel;
+      if (state.destDel !== id) return (state.destDel = id), again();
+      state.destDel = null;
+      try {
+        await invoke("remove_backup_destination", { id });
+        toast(t("bk.deleted"));
+      } catch (err) {
+        toast(errText(err));
+      }
+      again();
+    })
+  );
+  document.querySelectorAll("[data-dest-test]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.textContent = t("cr.checking");
+      try {
+        await invoke("test_backup_destination", { id: b.dataset.destTest });
+        toast(t("bk.testOk"));
+      } catch (err) {
+        toast(t("bk.testFail") + " · " + errText(err));
+      }
+      again();
+    })
+  );
+  const form = $("#dest-form");
+  form?.querySelector("select[name=provider]").addEventListener("change", (ev) => {
+    Object.assign(state.destEdit, Object.fromEntries(new FormData(form)), { provider: ev.target.value, path_style: form.path_style.checked });
+    again();
+  });
+  form?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const dest = { ...state.destEdit };
+    for (const k of ["name", "provider", "region", "bucket", "prefix", "endpoint"]) dest[k] = String(f.get(k) || "").trim();
+    dest.path_style = form.path_style.checked;
+    try {
+      await invoke("save_backup_destination", { dest, accessKeyId: f.get("ak"), secretAccessKey: f.get("sk") });
+      form.reset();
+      state.destEdit = null;
+      toast(t("cr.saved"));
+    } catch (err) {
+      return toast(errText(err));
+    }
+    again();
+  });
+  $("#dest-run")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    if (f.get("p1") !== f.get("p2")) return toast(t("cr.passMismatch"));
+    if (String(f.get("p1")).length < 8) return toast(t("cr.passShort"));
+    const btn = ev.target.querySelector("button.primary");
+    btn.disabled = true;
+    btn.textContent = t("bk.running");
+    try {
+      const r = await invoke("backup_to_destination", { id: ev.target.dataset.id, passphrase: f.get("p1") });
+      ev.target.reset();
+      state.destRun = null;
+      await render();
+      $("#dest-card")?.insertAdjacentHTML("beforeend", `<div class="notice" role="status">${esc(t("bk.done", { key: r.uploaded.key, sets: r.summary.sets.join(", ") }))}</div>`);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = t("bk.runDo");
+      toast(errText(err));
+    }
+  });
+}
+
+// ---------- pages ----------
+const pages = {
+  async dashboard() {
+    await loadCreds();
+    const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
+    const app = currentApp();
+    if (!app) return `${firstRun}${setupCard()}`;
+    const cached = state.statusByApp[app.id];
+    const configured = state.credStatus.filter((c) => c.configured).length;
+    const rows = cached?.rows || [];
+    const counts = {};
+    rows.forEach((r) => {
+      const k = r.state ? r.state.status || "unknown" : ["not_configured", "no_package", "unsupported"].includes(r.error.kind) ? "notready" : "error";
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    const order = ["live", "in_review", "rejected", "pending", "draft", "withdrawn", "unknown", "error", "notready"];
+    const countLabel = (k) => (k === "error" ? t("dash.error") : k === "notready" ? t("dash.notReady") : t("status." + k));
+    const countCls = (k) => (k === "error" ? "s-rejected" : k === "notready" ? "s-unknown" : "s-" + k);
+    const action = (r) => {
+      if (!r.error) return "";
+      if (r.error.kind === "not_configured" || r.error.kind === "auth_failed") return credLink(r.store, app, t("dash.setupCreds"));
+      if (r.error.kind === "no_package") return `<a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("dash.fillPkg"))}</a>`;
+      return `<button type="button" class="btn sm" data-refresh-store="${esc(r.store)}" ${state.querying ? "disabled" : ""}>${esc(t("dash.retryOne"))}</button>`;
+    };
+    const isAttn = (r) => r.state?.status === "rejected" || (!r.state && !["not_configured", "no_package", "unsupported"].includes(r.error.kind));
+    const filterFn = {
+      all: () => true,
+      live: (r) => r.state?.status === "live",
+      in_review: (r) => r.state?.status === "in_review",
+      pending: (r) => r.state?.status === "pending",
+      attention: isAttn,
+    };
+    let filteredRows = rows.filter(filterFn[state.dashFilter] || filterFn.all);
+    if (rows.length && !filteredRows.length) {
+      state.dashFilter = "all";
+      filteredRows = rows;
+    }
+    const attentionCount = (counts.rejected || 0) + (counts.error || 0);
+    const kpiGrid = rows.length
+      ? `<div class="kpi-grid">${[
+          ["all", t("dash.kpi.all"), rows.length, "#3B82F6"],
+          ["live", t("status.live"), counts.live || 0, "var(--green)"],
+          ["in_review", t("status.in_review"), counts.in_review || 0, "var(--blue)"],
+          ["pending", t("status.pending"), counts.pending || 0, "var(--amber)"],
+          ["attention", t("dash.kpi.attention"), attentionCount, "var(--red)"],
+        ]
+          .map(
+            ([k, label, val, dot]) => `<button type="button" class="kpi-card${state.dashFilter === k ? " active" : ""}" data-dash-filter="${k}">
+              <div class="kpi-top"><span>${esc(label)}</span><span class="kpi-dot" style="background:${dot}"></span></div>
+              <div class="kpi-val">${val}</div></button>`
+          )
+          .join("")}</div>`
+      : "";
+    const rej = rows.find((r) => r.state?.status === "rejected");
+    const rejBanner = rej
+      ? `<div class="alert"><div><div class="t1">${esc(t("dash.rejected", { store: zh() ? rej.store_zh : rej.store_en, note: rej.state.reason || formatRawStatus(rej.state.raw_status) || "-" }))}</div><div class="muted small">${esc(t("dash.rejectedSub"))}</div></div><a class="btn sm" href="#detail/${esc(rej.store)}">${esc(t("dash.rejectedGo"))}</a></div>`
+      : "";
+    const body = filteredRows
+      .map((r) => {
+        const name = zh() ? r.store_zh : r.store_en;
+        const link = `<span class="store-cell">${storeBadge(r.store)}<a href="#detail/${esc(r.store)}">${esc(name)}</a></span>`;
+        const s = r.state;
+        if (!s) {
+          const soft = ["not_configured", "no_package", "unsupported"].includes(r.error.kind);
+          return `<tr><th scope="row">${link}</th><td><span class="pill ${soft ? "s-unknown" : "s-rejected"}">${esc(t(soft ? "dash.notReady" : "dash.error"))}</span></td>
+            <td colspan="2" class="${soft ? "muted" : "bad"}">${esc(errText(r.error))}</td><td>${action(r)}</td></tr>`;
+        }
+        const ver = [s.version_name, s.version_code != null ? `(${s.version_code})` : ""].filter(Boolean).join(" ");
+        return `<tr><th scope="row">${link}</th><td>${pill(s.status || "no_api")}</td><td class="muted" title="${esc(s.raw_status || "")}">${esc(formatRawStatus(s.raw_status) || "-")}</td>
+          <td class="mono">${esc(ver || "-")}</td><td class="${s.reason && s.status === "rejected" ? "bad" : "muted"}">${esc(s.status === "live" ? "" : formatReason(s.reason) || (s.status ? "" : t("dash.noStatusApi")))}</td></tr>`;
+      })
+      .join("");
+    const pkgs = [
+      ["Android", app.android_package],
+      ["HarmonyOS", app.harmony_bundle],
+      ["iOS", app.ios_bundle_id],
+    ]
+      .filter(([, p]) => p)
+      .map(([k, p]) => `<span class="kvp"><span class="muted">${k}</span> <span class="mono">${esc(p)}</span></span>`)
+      .join("");
+    let table;
+    if (!app.stores.length) table = `<div class="card muted">${esc(t("dash.noStores"))} <a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("apps.edit"))}</a></div>`;
+    else if (!cached)
+      table = `<div class="card muted">${esc(state.querying ? t("dash.querying") : configured ? t("dash.notQueried") : t("dash.noCreds"))}
+        ${configured ? "" : credLink(firstUnset(app), app, t("dash.setup"))}</div>`;
+    else
+      table = `<div class="tablewrap"><table class="t" style="min-width:820px"><thead><tr><th style="width:18%">${esc(t("col.store"))}</th><th style="width:12%">${esc(
+        t("col.status")
+      )}</th><th style="width:18%">${esc(t("col.raw"))}</th><th style="width:14%">${esc(t("col.version"))}</th><th>${esc(t("col.reason"))}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+
+    return `
+      ${firstRun}
+      <div class="head">
+        <div class="row" style="gap:14px;align-items:center">${appIcon(app, 52)}
+          <div><h1 style="margin-bottom:4px">${esc(app.name)}</h1><div class="row small" style="gap:14px">${pkgs || `<span class="muted">${esc(t("apps.noPkg"))}</span>`}</div></div>
+        </div>
+        <div class="row">
+          <button class="btn" id="refresh" ${state.querying || !app.stores.length ? "disabled" : ""}>${esc(state.querying ? t("dash.querying") : t("dash.refresh"))}</button>
+          <a class="btn primary" href="#publish">${esc(t("dash.new"))}</a>
+        </div>
+      </div>
+      <div class="muted small">${esc(t("dash.realSub"))} · <span title="${esc(cached ? cached.at.toLocaleString(state.lang) : "")}">${esc(liveWhen(app))}</span></div>
+      ${kpiGrid}
+      ${rejBanner}
+      ${table}
+      <div class="foot"><div>${esc(t("dash.foot"))}</div><a href="#stores">${esc(t("dash.more"))}</a></div>`;
+  },
+
+  async apps() {
+    const e = state.appEdit;
+    const cards = state.lib.apps
+      .map((a) => {
+        const isCur = a.id === state.lib.current;
+        const pk = [
+          ["Android", a.android_package],
+          ["HarmonyOS", a.harmony_bundle],
+          ["iOS", a.ios_bundle_id],
+        ]
+          .map(([k, p]) => `<span class="muted">${k}</span><span class="mono">${esc(p || "—")}</span>`)
+          .join("");
+        return `<article class="appcard${isCur ? " cur" : ""}">
+          <div class="row" style="gap:12px;align-items:center;flex-wrap:nowrap">${appIcon(a, 44)}
+            <div style="min-width:0;flex:1"><div class="appcard-name">${esc(a.name)}</div>${isCur ? `<span class="tag s-live">${esc(t("apps.current"))}</span>` : ""}</div></div>
+          <div class="kv small">${pk}</div>
+          <div class="stack" style="gap:6px">${liveChips(a)}</div>
+          <div class="row" style="gap:6px;margin-top:auto">
+            ${isCur ? "" : `<button class="btn sm" data-use="${esc(a.id)}">${esc(t("apps.use"))}</button>`}
+            <button class="btn sm" data-refresh-app="${esc(a.id)}" ${state.querying || !a.stores.length ? "disabled" : ""}>${esc(t("dash.refresh"))}</button>
+            <button class="btn sm" data-edit-app="${esc(a.id)}">${esc(t("apps.edit"))}</button>
+            <button class="btn sm" data-del-app="${esc(a.id)}">${esc(t("cr.delete"))}</button>
+          </div></article>`;
+      })
+      .join("");
+
+    let editor = "";
+    if (e) {
+      const group = (region) =>
+        state.stores
+          .filter((s) => s.region === region)
+          .map(
+            (s) => `<label class="check${s.available ? "" : " disabled"}"><input type="checkbox" name="stores" value="${esc(s.id)}" ${e.stores.includes(s.id) ? "checked" : ""} ${s.available ? "" : "disabled"}>
+              <span>${esc(storeName(s))}<small>${esc(s.available ? platformOf(s.id) : t("pub.noApi"))}</small></span></label>`
+          )
+          .join("");
+      editor = `<section class="card stack" id="app-editor">
+        <h2 style="margin:0">${esc(e.id ? t("apps.editTitle") : t("apps.addTitle"))}</h2>
+        <form id="app-form" class="stack">
+          <div class="row" style="gap:16px;align-items:center">
+            <label class="iconpick" title="${esc(t("apps.icon"))}">${appIcon(e, 64)}<input type="file" id="icon-input" accept="image/*" hidden><span class="small">${esc(t("apps.iconPick"))}</span></label>
+            ${e.icon ? `<button type="button" class="btn sm" id="icon-clear">${esc(t("apps.iconClear"))}</button>` : ""}
+          </div>
+          <label class="field"><span>${esc(t("apps.name"))}</span><input type="text" name="name" value="${esc(e.name)}" required maxlength="60" autocomplete="off"></label>
+          <div class="grid3">
+            <label class="field"><span>${esc(t("apps.android"))}</span><input type="text" name="android_package" value="${esc(e.android_package)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(t("apps.harmony"))}</span><input type="text" name="harmony_bundle" value="${esc(e.harmony_bundle)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(t("apps.ios"))}</span><input type="text" name="ios_bundle_id" value="${esc(e.ios_bundle_id)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="muted small">${esc(t("apps.pkgHint"))}</div>
+          <label class="field"><span>${esc(t("apps.privacyUrl"))}</span><input type="url" name="privacy_url" value="${esc(e.privacy_url || "")}" placeholder="https://" spellcheck="false" autocomplete="off"></label>
+          <div class="muted small">${esc(t("apps.privacyHint"))}</div>
+          <div class="grid3">${STORE_ID_FIELDS.map(
+            (id) => `<label class="field"><span>${esc(t("apps.storeId." + id))}</span><input type="text" name="sid_${id}" value="${esc((e.store_ids || {})[id] || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>`
+          ).join("")}</div>
+          <div class="muted small">${esc(t("apps.storeIdHint"))}</div>
+          ${accountPickers(e)}
+          <fieldset class="stack" style="border:0;padding:0;margin:0"><legend class="field-legend">${esc(t("apps.stores"))}</legend>
+            <div class="muted small">${esc(t("pub.mainland"))}</div><div class="checks">${group("mainland")}</div>
+            <div class="muted small">${esc(t("pub.global"))}</div><div class="checks">${group("global")}</div>
+          </fieldset>
+          <div class="row"><button class="btn primary">${esc(t("apps.save"))}</button><button type="button" class="btn" id="app-cancel">${esc(t("cr.cancel"))}</button></div>
+        </form></section>`;
+    }
+
+    return `
+      <div class="head"><div><h1>${esc(t("apps.title"))}</h1><div class="muted">${esc(t("apps.sub"))}</div></div>
+        <button class="btn primary" id="app-add">${ICON.plus}&nbsp;${esc(t("apps.add"))}</button></div>
+      ${addFlowCard()}
+      ${editor}
+      ${
+        state.lib.apps.length
+          ? `<div class="appgrid">${cards}</div>`
+          : e || state.addFlow
+          ? ""
+          : `<section class="empty"><div class="empty-ico">${ICON.plus}</div><h1>${esc(t("apps.emptyTitle"))}</h1><p class="muted">${esc(t("apps.emptySub"))}</p></section>`
+      }`;
+  },
+
+  async publish() {
+    const app = currentApp();
+    if (!app) return noAppCard();
+    const r = ensureRelState(app);
+    const statusMap = Object.fromEntries((state.statusByApp[app.id]?.rows || []).map((row) => [row.store, row.state]));
+    if (!state.selected || state.selected.app !== app.id) {
+      const initStores = app.stores.filter((id) => statusMap[id]?.status !== "in_review");
+      state.selected = { app: app.id, set: new Set(initStores.length ? initStores : app.stores) };
+    }
+    if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
+    const sel = state.selected.set;
+    if (!state.sigs.length) state.sigs = await invoke("signing_list").catch(() => []);
+    const diffs = await invoke("media_diffs", { app: app.id }).catch(() => []);
+    state.mediaDiffs = { app: app.id, map: Object.fromEntries(diffs.map((d) => [d.store, d])) };
+    const vaultMatch = (fp) => fp && state.sigs.find((s) => s.certs?.some((c) => c.sha256?.toUpperCase() === fp.toUpperCase()));
+    const good = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
+
+    const canStep2 = good.length > 0 && sel.size > 0;
+    const hasPlans = Object.keys(r.plans).length > 0 || Object.values(r.busy).some(Boolean);
+    if (r.step > 1 && !canStep2) r.step = 1;
+    if (r.step === 3 && !hasPlans) r.step = 2;
+    const step = r.step;
+
+    const stepper = `<nav class="pub-stepper" aria-label="Publish steps">
+      <button type="button" class="pub-step-btn ${step === 1 ? "active" : "done"}" data-pub-step="1">${step > 1 ? "✓ " : "1. "}${esc(t("pub.step1"))}</button>
+      <span class="pub-step-sep">›</span>
+      <button type="button" class="pub-step-btn ${step === 2 ? "active" : step > 2 ? "done" : ""}" data-pub-step="2" ${canStep2 ? "" : "disabled"}>${step > 2 ? "✓ " : "2. "}${esc(t("pub.step2"))}</button>
+      <span class="pub-step-sep">›</span>
+      <button type="button" class="pub-step-btn ${step === 3 ? "active" : ""}" data-pub-step="3" ${canStep2 && hasPlans ? "" : "disabled"}>3. ${esc(t("pub.step3"))}</button>
+    </nav>`;
+
+    let summaryBar = "";
+    if (step > 1) {
+      const sum1 = `<div class="pub-sum-chip"><span class="pub-sum-dot"></span><span>${esc(t("pub.sum1", { pkgs: good.length, stores: sel.size }))}</span><button type="button" class="pub-sum-edit" data-pub-step="1">${esc(t("pub.edit"))}</button></div>`;
+      const schedText = r.at ? t("pub.scheduledAt", { time: r.at.replace("T", " ") }) : t("pub.now");
+      const mediaText = r.syncMedia ? t("pub.mediaOn") : t("pub.mediaOff");
+      const sum2 = step > 2
+        ? `<span class="pub-sum-div"></span><div class="pub-sum-chip"><span class="pub-sum-dot"></span><span>${esc(t("pub.sum2", { schedule: schedText, media: mediaText }))}</span><button type="button" class="pub-sum-edit" data-pub-step="2">${esc(t("pub.edit"))}</button></div>`
+        : "";
+      summaryBar = `<div class="pub-summary-bar">${sum1}${sum2}</div>`;
+    }
+
+    let stageHtml = "";
+    if (step === 1) {
+      const short = (fp) => (fp ? fp.slice(0, 8) + "…" + fp.slice(-8) : "");
+      const dir = app.package_dir || "";
+      const scan = state.pkgDirScan.app === app.id && state.pkgDirScan.dir === dir ? state.pkgDirScan : { items: [], busy: false, error: null };
+
+      const dirStrip = !dir
+        ? `<div class="pub-dir-strip">
+            <span class="muted small">${esc(t("pkg.dirAutoHint"))}</span>
+            <button type="button" class="btn sm" id="pkg-dir-pick">${esc(t("pkg.dirSet"))}</button>
+          </div>`
+        : `<div class="pub-dir-strip">
+            <div class="pub-dir-info">
+              <span class="tag s-unknown">${esc(t("pkg.dirLabel"))}</span>
+              <span class="pub-dir-path" title="${esc(dir)}">${esc(dir)}</span>
+            </div>
+            <div class="row" style="gap:4px">
+              <button type="button" class="btn sm" id="pkg-dir-scan" ${scan.busy ? "disabled" : ""}>${esc(t("pkg.dirScan"))}</button>
+              <button type="button" class="btn sm" id="pkg-dir-pick">${esc(t("pkg.dirChange"))}</button>
+              <button type="button" class="btn sm" id="pkg-dir-clear">${esc(t("pkg.dirClear"))}</button>
+            </div>
+          </div>`;
+
+      // Build ONE unified list: scanned directory items + any manually added files outside the directory
+      const seenPaths = new Set();
+      const unified = [];
+      for (let idx = 0; idx < scan.items.length; idx++) {
+        const item = scan.items[idx];
+        seenPaths.add(item.path);
+        const selIdx = state.pkgs.list.findIndex((x) => x.path === item.path);
+        const selObj = selIdx >= 0 ? state.pkgs.list[selIdx] : null;
+        unified.push({
+          source: "scan",
+          scanIdx: idx,
+          selIdx,
+          checked: selIdx >= 0,
+          path: item.path,
+          info: selObj?.info || item.info,
+          error: selObj?.error || item.error,
+          modified_at: item.modified_at,
+        });
+      }
+      for (let i = 0; i < state.pkgs.list.length; i++) {
+        const p = state.pkgs.list[i];
+        if (seenPaths.has(p.path)) continue;
+        unified.push({
+          source: "manual",
+          scanIdx: -1,
+          selIdx: i,
+          checked: true,
+          path: p.path,
+          info: p.info,
+          error: p.error,
+          modified_at: null,
+        });
+      }
+
+      let pkgListHtml = "";
+      if (scan.busy && !unified.length) {
+        pkgListHtml = `<div class="muted small">${esc(t("pkg.dirScanning"))}</div>`;
+      } else if (scan.error && !unified.length) {
+        pkgListHtml = `<div class="bad small">${esc(scan.error)}</div>`;
+      } else if (unified.length) {
+        pkgListHtml = `<div class="pub-pkg-list">${unified
+          .map((u) => {
+            const x = u.info;
+            const name = x?.file_name || u.path.split(/[\\/]/).pop();
+            const ts = u.modified_at
+              ? new Date(u.modified_at * 1000).toLocaleString(zh() ? "zh-CN" : undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+              : "";
+            const verStr = x ? [x.version_name, x.version_code != null ? `(${x.version_code})` : ""].filter(Boolean).join(" ") : "";
+            const toggleControl = u.source === "scan"
+              ? `<input type="checkbox" data-scan-toggle="${u.scanIdx}" ${u.checked ? "checked" : ""}>`
+              : `<input type="checkbox" checked disabled>`;
+
+            // Unchecked scanned item: ultra-compact single-line muted row
+            if (!u.checked) {
+              return `<label class="pub-pkg-row dim">
+                ${toggleControl}
+                <div class="pub-pkg-top" style="flex:1;min-width:0">
+                  <span class="pub-pkg-name" title="${esc(name)}">${esc(name)}</span>
+                  ${x ? `<span class="tag s-unknown">${esc(t("pkg.kind." + x.kind))}</span>` : ""}
+                  ${verStr ? `<span class="mono small muted">${esc(verStr)}</span>` : ""}
+                  ${ts ? `<span class="small muted" style="margin-left:auto">${esc(ts)}</span>` : ""}
+                </div>
+              </label>`;
+            }
+
+            // Checked item with parse error
+            if (!x) {
+              return `<div class="pub-pkg-row selected">
+                ${toggleControl}
+                <div class="pub-pkg-body">
+                  <span class="pub-pkg-name">${esc(name)}</span>
+                  <div class="bad small">${esc(u.error || "")}</div>
+                </div>
+                ${u.source === "manual" ? `<button type="button" class="btn sm" data-pkg-del="${u.selIdx}" aria-label="${esc(t("cr.delete"))}">×</button>` : ""}
+              </div>`;
+            }
+
+            // Checked valid package: crisp compact metadata inline
+            const known = app.signing?.[x.platform];
+            const matchedSig = vaultMatch(x.cert_sha256);
+            const canSave = x.cert_sha256 && x.platform !== "harmony" && !known && !matchedSig;
+            const metaLine = [
+              x.package,
+              x.cert_sha256 ? short(x.cert_sha256) : "",
+              x.profile ? `${x.profile.team_id} · ${x.profile.expires.slice(0, 10)}` : "",
+            ].filter(Boolean).join(" · ");
+
+            return `<div class="pub-pkg-row selected">
+              ${toggleControl}
+              <div class="pub-pkg-body">
+                <div class="pub-pkg-top">
+                  <span class="pub-pkg-name" title="${esc(name)}">${esc(name)}</span>
+                  <span class="tag s-unknown">${esc(t("pkg.kind." + x.kind))}</span>
+                  ${verStr ? `<span class="mono small muted">${esc(verStr)}</span>` : ""}
+                  ${matchedSig ? `<span class="tag s-live">${esc(t("pkg.vaultMatch", { name: matchedSig.label }))}</span>` : ""}
+                  ${ts ? `<span class="small muted" style="margin-left:auto">${esc(ts)}</span>` : ""}
+                </div>
+                ${metaLine ? `<div class="pub-pkg-meta" title="${esc(metaLine)}">${esc(metaLine)}</div>` : ""}
+                ${x.warnings.map((w) => `<div class="warnc small">! ${esc(localizePkgWarn(w))}</div>`).join("")}
+                ${canSave ? `<div style="margin-top:4px"><button type="button" class="btn sm" data-pkg-sign="${u.selIdx}">${esc(t("pkg.saveSign"))}</button></div>` : ""}
+              </div>
+              ${u.source === "manual" ? `<button type="button" class="btn sm" data-pkg-del="${u.selIdx}" aria-label="${esc(t("cr.delete"))}">×</button>` : ""}
+            </div>`;
+          })
+          .join("")}</div>`;
+      } else {
+        pkgListHtml = `<div class="pub-drop-mini">
+          <span class="muted small">${esc(t("pkg.drop"))}</span>
+        </div>`;
+      }
+
+      const storeTiles = app.stores
+        .map((id) => findStore(id))
+        .filter(Boolean)
+        .map((s) => {
+          const checked = sel.has(s.id);
+          const st = statusMap[s.id];
+          const inReview = st?.status === "in_review" || !!r.out?.[s.id]?.ok;
+          const liveVer = st?.version_name ? `v${st.version_name}` : "";
+          const matched = good.length ? !!pkgFor(s.id, good) : null;
+          const reviewBadge = inReview
+            ? `<span class="pub-match-tag review">${esc(t("pub.statusInReview"))}</span>`
+            : "";
+          const matchBadge = !inReview && checked && matched !== null
+            ? `<span class="pub-match-tag ${matched ? "ok" : "miss"}">${esc(matched ? t("pub.matched") : t("pub.unmatched"))}</span>`
+            : "";
+          const subLine = [platformOf(s.id), liveVer].filter(Boolean).join(" · ");
+          return `<label class="pub-store-opt ${inReview ? "is-in-review" : ""}">
+            <input type="checkbox" data-store="${esc(s.id)}" ${checked ? "checked" : ""}>
+            ${storeBadge(s.id, "sm")}
+            <span class="pub-store-meta">
+              <span class="pub-store-name">${esc(storeName(s))}</span>
+              <span class="pub-store-sub">${esc(subLine)}</span>
+            </span>
+            ${reviewBadge}${matchBadge}
+          </label>`;
+        })
+        .join("");
+
+      stageHtml = `<div class="grid2">
+        <section class="card stack pub-pkg-card" id="drop">
+          <div class="row" style="justify-content:space-between;gap:8px">
+            <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pkg.title"))}</h2><span class="muted small">${esc(t("pkg.local"))}</span></div>
+            <button type="button" class="btn sm" id="pkg-pick">${esc(t("pkg.choose"))}</button>
+          </div>
+          ${dirStrip}
+          ${pkgListHtml}
+        </section>
+        <section class="card stack">
+          <div class="row" style="justify-content:space-between">
+            <h2 style="margin:0">${esc(t("pub.appStores"))}</h2>
+            <span class="muted small">${esc(t("pub.selected", { n: sel.size }))}</span>
+          </div>
+          ${storeTiles ? `<div class="pub-store-grid">${storeTiles}</div>` : `<div class="muted">${esc(t("dash.noStores"))}</div>`}
+          <div class="small" style="margin-top:auto"><a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("pub.editStores"))}</a></div>
+        </section>
+      </div>
+      <div class="pub-footer">
+        <span></span>
+        <button type="button" class="btn primary" data-pub-next="2" ${canStep2 ? "" : "disabled"}>${esc(t("pub.nextStep2"))}</button>
+      </div>`;
+    } else if (step === 2) {
+      const versions = {};
+      for (const row of state.statusByApp[app.id]?.rows || []) if (row.state?.version_code != null) versions[row.store] = row.state.version_code;
+      const pkgResults = good.length && sel.size ? await invoke("check_packages", { id: app.id, packages: good, stores: [...sel], versions }) : [];
+      const byStore = {};
+      for (const item of pkgResults) (byStore[item.store] ||= []).push(item);
+      const groups = Object.values(byStore);
+      const failedGroups = groups.filter((rs) => rs.some((x) => x.level === "fail"));
+      const okGroups = groups.filter((rs) => !rs.some((x) => x.level === "fail"));
+
+      const pills = groups
+        .map((rs) => {
+          const bad = rs.some((x) => x.level === "fail");
+          return `<span class="pub-chk-pill ${bad ? "bad" : "ok"}">${bad ? "✗" : "✓"} ${esc(zh() ? rs[0].store_zh : rs[0].store_en)}</span>`;
+        })
+        .join("");
+
+      const renderGroupList = (rs) => `<div class="alert" style="margin-top:4px"><div style="width:100%"><div class="t1">${esc(zh() ? rs[0].store_zh : rs[0].store_en)}</div>
+        <ul class="list small" style="list-style:none;padding:0;margin:4px 0 0">${rs
+          .map((x) => `<li class="${x.level === "pass" ? "ok" : x.level === "fail" ? "bad" : "muted"}">${x.level === "pass" ? "✓" : x.level === "fail" ? "✗" : "–"} ${esc(zh() ? x.rule_zh : x.rule_en)} · ${esc(zh() ? x.message_zh : x.message_en)}</li>`)
+          .join("")}</ul></div></div>`;
+
+      const failedHtml = failedGroups.map(renderGroupList).join("");
+      const allDetailsHtml = groups.length
+        ? `<details><summary class="small muted">${esc(t("pub.precheckDetail"))}</summary><div class="stack" style="gap:6px;margin-top:8px">${groups
+            .map((rs) => `<div class="small"><b>${esc(zh() ? rs[0].store_zh : rs[0].store_en)}</b>: ${rs
+              .map((x) => `<span class="${x.level === "pass" ? "ok" : x.level === "fail" ? "bad" : "muted"}" style="margin-right:8px">${x.level === "pass" ? "✓" : x.level === "fail" ? "✗" : "–"} ${esc(zh() ? x.rule_zh : x.rule_en)} (${esc(zh() ? x.message_zh : x.message_en)})</span>`)
+              .join("")}</div>`)
+            .join("")}</div></details>`
+        : "";
+
+      const summaryTag = failedGroups.length
+        ? `<span class="tag s-rejected">${esc(t("pub.precheckIssues", { fail: failedGroups.length, ok: okGroups.length }))}</span>`
+        : `<span class="tag s-live">${esc(t("pub.precheckOk", { n: okGroups.length }))}</span>`;
+
+      const canReleaseAny = [...sel].some((s) => RELEASABLE.includes(s) && pkgFor(s, good));
+
+      stageHtml = `<section class="card stack">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pub.precheck"))}</h2>${groups.length ? summaryTag : ""}</div>
+          <span class="tag s-unknown">${esc(t("pub.rules", { v: state.info.rules_version }))}</span>
+        </div>
+        ${pills ? `<div class="pub-precheck-strip">${pills}</div>` : `<div class="muted small">${esc(t("pkg.none"))}</div>`}
+        ${failedHtml}
+        ${allDetailsHtml}
+      </section>
+      ${renderPublishConfig(app, good, [...sel])}
+      <div class="pub-footer">
+        <button type="button" class="btn" data-pub-step="1">${esc(t("pub.back"))}</button>
+        <button type="button" class="btn primary" id="rel-preview" ${canReleaseAny ? "" : "disabled"}>${esc(t("pub.nextStep3"))}</button>
+      </div>`;
+    } else {
+      stageHtml = `${renderPublishPlans(app, good, [...sel])}
+      <div class="pub-footer">
+        <button type="button" class="btn" data-pub-step="2">${esc(t("pub.back"))}</button>
+        <span></span>
+      </div>`;
+    }
+
+    return `
+      <div class="pub-head">
+        <div>
+          <div class="crumb"><a href="#dashboard">${esc(app.name)}</a><span>/</span><span>${esc(t("pub.title"))}</span></div>
+          <h1 style="margin:0">${esc(t("pub.title"))}</h1>
+        </div>
+        ${stepper}
+      </div>
+      ${summaryBar}
+      <div class="pub-stage">${stageHtml}</div>`;
+  },
+
+  async detail(param) {
+    const app = currentApp();
+    if (!app) return noAppCard();
+    if (!app.stores.length)
+      return `<h1>${esc(t("nav.detail"))}</h1><div class="card muted">${esc(t("dash.noStores"))} <a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("apps.edit"))}</a></div>`;
+    const id = app.stores.includes(param) ? param : app.stores[0];
+    const s = findStore(id);
+    const cached = state.statusByApp[app.id];
+    const dotColor = (storeId) => {
+      const r = cached?.rows.find((x) => x.store === storeId);
+      if (!r) return "var(--gray)";
+      if (r.error) return ["not_configured", "no_package", "unsupported"].includes(r.error.kind) ? "var(--gray)" : "var(--red)";
+      const st = r.state?.status;
+      if (st === "live") return "var(--green)";
+      if (st === "in_review") return "var(--blue)";
+      if (st === "pending") return "var(--amber)";
+      if (st === "rejected") return "var(--red)";
+      return "var(--gray)";
+    };
+    const tabs = app.stores
+      .map((x) => findStore(x))
+      .filter(Boolean)
+      .map((x) => `<a class="${x.id === id ? "on" : ""}" href="#detail/${esc(x.id)}">${storeBadge(x.id, "sm")}<span>${esc(storeName(x))}</span><span class="tab-dot" style="background:${dotColor(x.id)}"></span></a>`)
+      .join("");
+    const row = cached?.rows.find((r) => r.store === id);
+    const rejAlert = row?.state?.status === "rejected"
+      ? `<div class="alert"><div><div class="t1">${esc(t("dash.rejected", { store: storeName(s), note: formatReason(row.state.reason) || formatRawStatus(row.state.raw_status) || "-" }))}</div><div class="muted small">${esc(t("dash.rejectedSub"))}</div></div><a class="btn sm primary" href="#publish">${esc(t("dash.new"))}</a></div>`
+      : "";
+    let status;
+    if (!row) {
+      const configured = state.credStatus.some((c) => c.configured);
+      status = `<div class="muted">${esc(state.querying ? t("dash.querying") : configured ? t("dash.notQueried") : t("dash.noCreds"))}
+        ${configured ? "" : credLink(firstUnset(app), app, t("dash.setup"))}</div>`;
+    } else if (row.error) {
+      const k = row.error.kind;
+      const fix =
+        k === "not_configured" || k === "auth_failed" ? credLink(id, app, t("dash.setupCreds")) : k === "no_package" ? `<a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("dash.fillPkg"))}</a>` : "";
+      status = `<div class="${["not_configured", "no_package", "unsupported"].includes(k) ? "muted" : "bad"}">${esc(errText(row.error))}</div>${fix}`;
+    } else {
+      const r = row.state;
+      const ver = [r.version_name, r.version_code != null ? `(${r.version_code})` : ""].filter(Boolean).join(" ");
+      status = `<div class="kv">
+        <span class="muted">${esc(t("col.status"))}</span><span>${pill(r.status || "no_api")}</span>
+        <span class="muted">${esc(t("col.raw"))}</span><span title="${esc(r.raw_status || "")}">${esc(formatRawStatus(r.raw_status) || "—")}</span>
+        <span class="muted">${esc(t("col.version"))}</span><span class="mono">${esc(ver || "—")}</span>
+        <span class="muted">${esc(t("det.storeApp"))}</span><span>${esc([r.app_name, r.app_id].filter(Boolean).join(" · ") || "—")}</span>
+        <span class="muted">${esc(t("det.reason"))}</span><span class="${r.reason && r.status === "rejected" ? "bad" : "muted"}">${esc(formatReason(r.reason) || (r.status ? t("det.noReason") : t("dash.noStatusApi")))}</span>
+      </div>`;
+    }
+    const caps = Object.entries(s.capabilities)
+      .map(([k, v]) => {
+        const cls = v === "yes" ? "s-live" : v === "no" ? "s-rejected" : "s-pending";
+        return `<tr><th scope="row">${esc(t("capname." + k))}</th><td><span class="pill ${cls}">${esc(t("sup." + v))}</span></td></tr>`;
+      })
+      .join("");
+    const credSetId = Object.entries(SET_STORES).find(([, list]) => list.includes(s.id))?.[0];
+    const d = row?.state?.detail;
+    let detailSection = "";
+    if (row?.state && d) {
+      const metaFields = [
+        [t("det.icp"), d.icp_number, true],
+        [t("det.icpEntity"), d.icp_entity, false],
+        [t("det.category"), d.category, false],
+        [t("det.ageRating"), d.age_rating, false],
+        [t("det.developer"), d.developer_name, false],
+        [t("det.supportEmail"), d.support_email, false],
+        [t("det.supportPhone"), d.support_phone, false],
+        [t("det.privacy"), d.privacy_url, "url"],
+        [t("det.website"), d.website, "url"],
+      ].filter(([, v]) => v);
+      const metaKv = metaFields.length
+        ? `<div class="kv">${metaFields
+            .map(([k, v, mode]) => `<span class="muted">${esc(k)}</span><span class="${mode === true ? "mono" : "wrap"}">${mode === "url" ? `<a href="${esc(v)}" target="_blank" rel="noreferrer">${esc(v)}</a>` : esc(v)}</span>`)
+            .join("")}</div>`
+        : "";
+      const shots = d.screenshots || [];
+      const hero = d.icon_url || row.state.app_name
+        ? `<div class="detail-hero">
+            ${d.icon_url ? `<img class="detail-icon" src="${esc(d.icon_url)}" alt="" data-zoom-img="${esc(d.icon_url)}" data-zoom-cap="${esc(storeName(s) + " · " + t("media.iconTitle"))}">` : storeBadge(s.id, "lg")}
+            <div style="min-width:0">
+              <div style="font-weight:700;font-size:15px">${esc(row.state.app_name || app.name)}</div>
+              ${row.state.app_id ? `<div class="muted small mono">ID: ${esc(row.state.app_id)}</div>` : ""}
+              ${d.short_description ? `<div class="small" style="margin-top:4px">${esc(d.short_description)}</div>` : ""}
+            </div>
+          </div>`
+        : "";
+      detailSection = `<section class="card stack">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h2 style="margin:0">${esc(t("det.infoTitle"))}</h2>
+          <a class="btn sm" href="#listings">${esc(t("det.syncLink"))}</a>
+        </div>
+        ${hero}
+        ${metaKv}
+        ${d.release_notes ? `<div class="stack" style="gap:5px"><strong class="small">${esc(t("det.releaseNotes"))}</strong><div class="detail-desc-box">${esc(d.release_notes)}</div></div>` : ""}
+        ${d.description ? `<div class="stack" style="gap:5px"><strong class="small">${esc(t("det.description"))}</strong><div class="detail-desc-box">${esc(d.description)}</div></div>` : ""}
+        <div class="stack" style="gap:8px">
+          <div class="row" style="justify-content:space-between">
+            <strong class="small">${esc(t("det.screenshots", { n: shots.length }))}</strong>
+            ${shots.length ? `<span class="muted small">${esc(t("det.zoomHint"))}</span>` : ""}
+          </div>
+          ${shots.length
+            ? `<div class="shot-grid">${shots.map((u, idx) => `<div class="shot-card"><img class="shot-img" src="${esc(u)}" alt="" data-zoom-img="${esc(u)}" data-zoom-cap="${esc(`${storeName(s)} · #${idx + 1}`)}"></div>`).join("")}</div>`
+            : `<div class="muted small">${esc(t("det.noScreenshots"))}</div>`}
+        </div>
+      </section>`;
+    } else if (row?.state) {
+      detailSection = `<section class="card stack">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h2 style="margin:0">${esc(t("det.infoTitle"))}</h2>
+          <a class="btn sm" href="#listings">${esc(t("det.syncLink"))}</a>
+        </div>
+        <div class="muted small">${esc(t("det.noDetail"))}</div>
+      </section>`;
+    }
+    return `
+      <div class="head"><div class="row" style="gap:12px;align-items:center">${storeBadge(s.id, "lg")}<div><div class="crumb"><a href="#dashboard">${esc(app.name)}</a><span>/</span><span>${esc(storeName(s))}</span></div>
+        <h1 style="margin:0">${esc(storeName(s))}</h1></div></div>
+        <div class="row">
+          ${credSetId ? `<button class="btn" data-cred-store="${esc(s.id)}" data-cred-app="${esc(app.id)}">${esc(t("det.creds"))}</button>` : ""}
+          <button class="btn" data-refresh-store="${esc(s.id)}" ${state.querying ? "disabled" : ""}>${esc(state.querying ? t("dash.querying") : t("det.refreshOne"))}</button>
+          <a class="btn primary" href="#publish">${esc(t("dash.new"))}</a>
+        </div></div>
+      <div class="tabs">${tabs}</div>
+      ${rejAlert}
+      <div class="grid2">
+        <section class="card stack">
+          <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("det.status"))}</h2>${row?.state ? pill(row.state.status || "no_api") : ""}</div>
+          ${status}
+          ${cached ? `<div class="muted small">${esc(t("dash.updated", { time: cached.at.toLocaleTimeString(state.lang) }))}</div>` : ""}
+          <div class="muted small">${esc(zh() ? s.note_zh : s.note_en)}</div>
+        </section>
+        <section class="card stack"><h2 style="margin:0">${esc(t("det.caps", { store: storeName(s) }))}</h2><div class="tablewrap"><table class="t"><tbody>${caps}</tbody></table></div></section>
+      </div>
+      ${detailSection}`; 
+  },
+
+  async stores() {
+    await loadCreds();
+    if (state.panel === "config" && !state.cfgTemplate) state.cfgTemplate = await invoke("config_template");
+    const statusOf = (id) => state.credStatus.find((c) => c.id === id) || {};
+    const setRegion = (set) => findStore(SET_STORES[set.id]?.[0])?.region || "global";
+    const rowsFor = (region) => state.credSets
+      .filter((set) => setRegion(set) === region)
+      .map((set) => {
+        const st = statusOf(set.id);
+        const check = state.credCheck[set.id];
+        let checkCell = "";
+        if (check === "checking") checkCell = `<span class="muted">${esc(t("cr.checking"))}</span>`;
+        else if (check === "online") checkCell = `<span class="ok">✓ ${esc(t("cr.ok"))}</span>`;
+        else if (check === "local_only") checkCell = `<span class="ok">✓</span> <span class="muted small">${esc(t("cr.localOnly"))}</span>`;
+        else if (check) checkCell = `<span class="bad">✗ ${esc(errText(check))}</span>`;
+        else if (st.error) checkCell = `<span class="bad">${esc(st.error)}</span>`;
+        const used = (SET_STORES[set.id] || []).map((id) => findStore(id)).filter(Boolean).map(storeName).join(" · ");
+        const extra = state.accounts
+          .filter((a) => a.set === set.id)
+          .map((a) => {
+            const key = set.id + "|" + a.id;
+            const ck = state.credCheck[key];
+            let cell = "";
+            if (ck === "checking") cell = `<span class="muted">${esc(t("cr.checking"))}</span>`;
+            else if (ck === "online") cell = `<span class="ok">✓ ${esc(t("cr.ok"))}</span>`;
+            else if (ck === "local_only") cell = `<span class="ok">✓</span> <span class="muted small">${esc(t("cr.localOnly"))}</span>`;
+            else if (ck) cell = `<span class="bad">✗ ${esc(errText(ck))}</span>`;
+            return `<tr class="subrow"><th scope="row">↳ ${esc(a.label || t("acc.unnamed"))}</th><td class="muted small">${esc(t("acc.extra"))}</td>
+              <td>${a.configured ? `<span class="pill s-live">${esc(t("cr.configured"))}</span>` : `<span class="pill s-unknown">${esc(t("cr.notConfigured"))}</span>`}</td>
+              <td class="small">${cell}</td>
+              <td><div class="row" style="gap:6px"><button class="btn sm" data-edit="${esc(key)}">${esc(a.configured ? t("cr.edit") : t("cr.setup"))}</button>
+                ${a.configured ? `<button class="btn sm" data-verify="${esc(key)}">${esc(t("cr.verify"))}</button>` : ""}
+                <button class="btn sm" data-del-account="${esc(key)}">${esc(t("cr.delete"))}</button></div></td></tr>`;
+          })
+          .join("");
+        const nameHtml = set.console_url
+          ? `<a href="#" class="store-link" data-open-url="${esc(set.console_url)}" title="${esc(t("cr.openConsole"))}">${esc(setName(set))} ↗</a>`
+          : esc(setName(set));
+        return `<tr><th scope="row"><span class="store-cell">${storeBadge(set.id)}<span>${nameHtml}${state.accounts.some((a) => a.set === set.id) ? `<div class="muted small">${esc(t("acc.first"))}</div>` : ""}</span></span></th><td class="muted small">${esc(used)}</td>
+          <td>${st.configured ? `<span class="pill s-live">${esc(t("cr.configured"))}</span>` : state.drafts?.[set.id] ? `<span class="pill s-pending">${esc(t("cr.draft"))}</span>` : `<span class="pill s-unknown">${esc(t("cr.notConfigured"))}</span>`}</td>
+          <td class="small">${checkCell}</td>
+          <td><div class="row" style="gap:6px">
+            <button class="btn sm ${!st.configured && state.drafts?.[set.id] ? "primary" : ""}" data-edit="${esc(set.id)}">${esc(st.configured ? t("cr.edit") : state.drafts?.[set.id] ? t("cr.fillSecret") : t("cr.setup"))}</button>
+            ${st.configured ? `<button class="btn sm" data-verify="${esc(set.id)}">${esc(t("cr.verify"))}</button>
+            <button class="btn sm" data-delete="${esc(set.id)}">${esc(t("cr.delete"))}</button>
+            <button class="btn sm" data-add-account="${esc(set.id)}" title="${esc(t("acc.addTip"))}">${ICON.plus}</button>` : ""}
+          </div></td></tr>${extra}`;
+      })
+      .join("");
+    const table = (region) => `<h2 style="margin:0;font-size:16px">${esc(t("pub." + region))}</h2>
+      <div class="tablewrap"><table class="t" style="min-width:820px"><thead><tr>
+        <th style="width:20%">${esc(t("cr.set"))}</th><th style="width:20%">${esc(t("cr.usedBy"))}</th><th style="width:11%">${esc(t("cr.status"))}</th>
+        <th>${esc(t("cr.check"))}</th><th style="width:250px">${esc(t("col.action"))}</th>
+      </tr></thead><tbody>${rowsFor(region)}</tbody></table></div>`;
+
+    let form = "";
+    const [editSet, editAcc] = (state.editing || "").split("|");
+    const set = state.credSets.find((x) => x.id === editSet);
+    const acc = editAcc ? state.accounts.find((a) => a.set === editSet && a.id === editAcc) : null;
+    if (set) {
+      const draft = !editAcc ? state.drafts?.[set.id] || {} : {};
+      const isConfigured = editAcc ? !!acc?.configured : !!statusOf(set.id).configured;
+      const init = { ...draft, ...(state.editPublic || {}) };
+      const inputs = set.fields
+        .map((f) => {
+          const req = f.required && !(isConfigured && (f.kind === "secret" || f.kind === "file"));
+          const keepPh = isConfigured && (f.kind === "secret" || f.kind === "file") ? t("cr.keepBlank") : "";
+          return f.kind === "file"
+            ? `<label class="field"><span>${esc(zh() ? f.label_zh : f.label_en)}</span>
+                <textarea name="${esc(f.key)}" class="mono" rows="4" autocomplete="off" spellcheck="false" ${req ? "required" : ""}
+                  placeholder="${esc(keepPh || t("cr.fileHint"))}">${init[f.key] ? esc(init[f.key]) : ""}</textarea></label>`
+            : `<label class="field"><span>${esc(zh() ? f.label_zh : f.label_en)}</span>
+                <input type="${f.kind === "secret" ? "password" : "text"}" name="${esc(f.key)}" autocomplete="off" spellcheck="false" ${req ? "required" : ""}
+                  ${f.kind !== "secret" && init[f.key] ? `value="${esc(init[f.key])}"` : ""}
+                  ${keepPh ? `placeholder="${esc(keepPh)}"` : ""}></label>`;
+        })
+        .join("");
+      form = `<section class="card stack" id="cred-panel"><h2 style="margin:0">${esc(setName(set))}${acc ? " · " + esc(acc.label || t("acc.unnamed")) : ""}</h2>
+        <div class="muted small">${esc(zh() ? set.help_zh : set.help_en)}</div>
+        ${credLinksHtml(set)}
+        <div class="muted small">${esc(t("acc.forClient", { client: clientName(currentClient()) }))}</div>
+        ${Object.keys(draft).length ? `<div class="notice small">${esc(t("cr.draftNote"))}</div>` : ""}
+        <form id="cred-form" class="stack" data-set="${esc(set.id)}" data-account="${esc(editAcc || "")}">
+          ${acc ? `<label class="field"><span>${esc(t("acc.label"))}</span><input type="text" name="__label" value="${esc(acc.label)}" maxlength="40" autocomplete="off" placeholder="${esc(t("acc.labelPh"))}" required></label>` : ""}${inputs}
+          <div class="muted small">${esc(t("cr.secretHint"))}</div>
+          <div class="row"><button class="btn primary">${esc(t("cr.save"))}</button><button type="button" class="btn" id="cred-cancel">${esc(t("cr.cancel"))}</button></div>
+        </form></section>`;
+    }
+
+    let panel = "";
+    if (state.panel === "export") {
+      panel = `<section class="card stack" id="io-panel"><h2 style="margin:0">${esc(t("cr.export"))}</h2>
+        <form id="export-form" class="stack">
+          <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+          <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
+          <div class="muted small">${esc(t("cr.exportNote"))}</div>
+          <div class="row"><button class="btn primary">${esc(t("cr.exportDo"))}</button><button type="button" class="btn" data-close>${esc(t("cr.cancel"))}</button></div>
+        </form></section>`;
+    } else if (state.panel === "config") {
+      const c = state.cfg || {};
+      let body = "";
+      if (c.live || c.outcome) {
+        body = cfgOutcome(c);
+      } else if (c.report) {
+        const r = c.report;
+        const errs = r.issues.filter((i) => i.severity === "error");
+        const setLabel = (id) => {
+          const set = state.credSets.find((x) => x.id === id.split(" / ").pop());
+          return set ? setName(set) : id;
+        };
+        const fieldLabel = (setId, key) => {
+          const f = state.credSets.find((x) => x.id === setId)?.fields.find((x) => x.key === key);
+          return f ? (zh() ? f.label_zh : f.label_en) : key;
+        };
+        const incomplete = r.issues.filter((i) => i.code === "account_incomplete");
+        const noPkg = {};
+        r.issues.filter((i) => i.code === "store_no_package").forEach((i) => (noPkg[i.fields[0]] ||= []).push(storeName(findStore(i.subject)) || i.subject));
+        const other = r.issues.filter((i) => i.severity === "warning" && !["account_incomplete", "store_no_package", "plain_secrets"].includes(i.code));
+        const realErrs = errs.filter((i) => i.code !== "template");
+        const skipped = incomplete.length + (r.untouched || []).length;
+        const summary = t("cfg.summary", { apps: r.apps.length, accounts: r.accounts.length }) + (skipped ? t("cfg.summarySkip", { n: skipped }) : "");
+        body = `<div class="stack">
+          <div class="row filechip">${ICON.file}<span><b>${esc(c.name || "")}</b>${c.file ? ` <span class="muted small">${esc(fmtSize(c.file.size))}</span>` : ""}</span>
+            <button type="button" class="btn sm" id="cfg-again">${esc(t("cfg.change"))}</button></div>
+          ${r.template
+            ? `<div class="alert warn"><div class="t1">${esc(t("cfg.template1"))}</div><div class="small">${esc(t("cfg.template2"))}</div></div>`
+            : `<div class="alert ${errs.length ? "warn" : "ok"}"><div class="t1">${esc(errs.length ? t("cfg.errors", { n: errs.length }) : summary)}</div>
+                ${errs.length ? "" : `<div class="small">${esc(t("cfg.dryRunOk"))}</div>`}</div>`}
+          ${realErrs.length ? `<ul class="small issues">${realErrs.map((i) => `<li class="bad"><span class="mono">${esc(i.at)}</span> · ${esc(i.message)}</li>`).join("")}</ul>` : ""}
+          ${r.template ? "" : `
+          <div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.apps"))}</div>
+            ${(r.clients || []).length ? `<div class="small"><span class="muted">${esc(t("client.label"))}：</span>${esc(r.clients.join(" · "))}</div>` : `<div class="small"><span class="muted">${esc(t("client.label"))}：</span>${esc(clientName(currentClient()))}</div>`}
+            <div>${r.apps.length ? r.apps.map((a) => `<span class="pill s-live">${esc(a)}</span>`).join(" ") : `<span class="muted small">—</span>`}</div>
+            ${Object.entries(noPkg).map(([app, stores]) => `<div class="small muted">${esc(t("cfg.noPkg", { app, stores: stores.join("、") }))}</div>`).join("")}
+          </div>
+          <div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.accounts"))}</div>
+            ${r.accounts.length ? `<div>${r.accounts.map((a) => `<span class="pill s-live">${esc(setLabel(a))}</span>`).join(" ")}</div>` : `<div class="muted small">${esc(t("cfg.noAccounts"))}</div>`}
+            ${incomplete.map((i) => `<div class="row small" style="gap:8px"><span>${esc(t("cfg.missing", { account: setLabel(i.subject), fields: i.fields.map((k) => fieldLabel(i.subject, k)).join("、") }))}</span>
+              <button type="button" class="btn sm" data-edit="${esc(i.subject)}">${esc(t("cfg.fill"))}</button></div>`).join("")}
+            ${(r.untouched || []).length ? `<div class="small muted">${esc(t("cfg.untouched", { list: r.untouched.map(setLabel).join("、") }))}</div>` : ""}
+          </div>`}
+          ${other.length ? `<ul class="small muted issues">${other.map((i) => `<li><span class="mono">${esc(i.at)}</span> · ${esc(i.message)}</li>`).join("")}</ul>` : ""}
+          ${r.plain_secrets.length ? `<div class="alert warn small">${esc(t("cfg.plain", { fields: r.plain_secrets.join(", ") }))}</div>` : ""}
+          <div class="row">
+            <button type="button" class="btn primary lg" id="cfg-apply" ${errs.length ? "disabled" : ""}>${esc(t("cfg.apply"))}</button>
+            ${errs.length ? `<button type="button" class="btn" id="cfg-recheck">${esc(t("cfg.recheck"))}</button>` : ""}
+          </div></div>`;
+      } else {
+        body = cfgSteps(c);
+      }
+      const step = c.outcome || c.live ? 2 : 1;
+      const steps = [t("cfg.s2"), t("cfg.s4")]
+        .map((x, i) => `<li class="${i + 1 < step ? "done" : i + 1 === step ? "now" : ""}"><span class="n">${i + 1}</span>${esc(x)}</li>`)
+        .join("");
+      panel = `<section class="card stack" id="io-panel">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("cfg.title"))}</h2><button type="button" class="btn sm" data-close>${esc(t("cr.cancel"))}</button></div>
+        <ol class="steps">${steps}</ol>${body}</section>`;
+    } else if (state.panel === "import") {
+      panel = `<section class="card stack" id="io-panel"><h2 style="margin:0">${esc(t("cr.import"))}</h2>
+        <form id="import-form" class="stack">
+          <div class="field"><span>${esc(t("cr.importFile"))}</span><div class="row" style="align-items:center"><input type="file" id="cr-import-file" name="file" accept=".age,.txt" hidden><button type="button" class="btn" id="cr-import-pick">${esc(t("cr.importFile"))}</button><span class="muted small mono" id="cr-import-name"></span></div></div>
+          <label class="field"><span>${esc(t("cr.passOne"))}</span><input type="password" name="p1" required autocomplete="current-password"></label>
+          <div class="muted small">${esc(t("cr.importNote"))}</div>
+          <div class="row"><button class="btn primary">${esc(t("cr.importDo"))}</button><button type="button" class="btn" data-close>${esc(t("cr.cancel"))}</button></div>
+        </form></section>`;
+    }
+
+    const anyConfigured = state.credStatus.some((c) => c.configured);
+    const planned = state.stores
+      .filter((s) => !SET_STORES_FLAT.includes(s.id))
+      .map((s) => NO_API_URLS[s.id]
+        ? `<a href="#" class="pill s-unknown pill-link" data-open-url="${esc(NO_API_URLS[s.id])}" title="${esc(t("cr.openConsole"))}">${esc(storeName(s))} ↗</a>`
+        : `<span class="pill s-unknown">${esc(storeName(s))}</span>`)
+      .join(" ");
+    return `
+      <div class="head"><div><h1>${esc(t("st.title"))}</h1><div class="muted">${esc(t("st.sub"))}</div></div>
+        <div class="row">
+          <button class="btn" data-panel="config">${esc(t("cfg.button"))}</button>
+          <button class="btn" data-panel="import">${esc(t("cr.import"))}</button>
+          <button class="btn" data-panel="export" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.export"))}</button>
+          <button class="btn primary" id="check-all" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.checkAll"))}</button>
+        </div></div>
+      ${anyConfigured && !state.lib.apps.length ? `<div class="notice row" style="justify-content:space-between"><span>${esc(t("setup.next"))}</span>
+        <button class="btn primary" id="setup-pull">${esc(t("setup.pull"))}</button></div>` : ""}
+      ${panel}
+      <div class="seg" role="radiogroup" id="store-region-filter">${[
+        ["all", t("st.filter.all")],
+        ["mainland", t("pub.mainland")],
+        ["global", t("pub.global")],
+      ]
+        .map(([v, label]) => `<button type="button" role="radio" aria-checked="${state.storeFilter === v}" data-store-filter="${v}">${esc(label)}</button>`)
+        .join("")}</div>
+      ${state.storeFilter !== "global" ? table("mainland") : ""}
+      ${state.storeFilter !== "mainland" ? table("global") : ""}
+      ${form}
+      ${planned ? `<section class="card"><h2>${esc(t("st.noApi"))}</h2><div class="row">${planned}</div>
+        <p class="muted small">${esc(t("cr.noApiNote"))}</p></section>` : ""}`;
+  },
+
+  async signing() {
+    [state.dests, state.sigs] = await Promise.all([invoke("backup_destinations"), invoke("signing_list")]);
+    const p = state.sigPending;
+    let pending = "";
+    if (p) {
+      const it = p.item;
+      pending = `<section class="card stack" id="sig-pending"><h2 style="margin:0">${esc(t("sg.adding", { name: p.name }))}</h2>
+        ${it ? `<div class="muted small">${esc(t("sg.kind." + it.kind))}${it.certs?.length ? " · " + esc(it.certs[0].subject) : ""}</div>` : ""}
+        <form id="sig-form" class="stack">
+          <label class="field"><span>${esc(t("sg.label"))}</span><input type="text" name="label" value="${esc(p.label || it?.label || "")}" maxlength="60" autocomplete="off"></label>
+          ${p.needsPassword || p.askPassword ? `<label class="field"><span>${esc(t("sg.password"))}</span><input type="password" name="password" autocomplete="off" ${p.needsPassword ? "required" : ""}></label>
+          <div class="muted small">${esc(p.needsPassword ? t("sg.needsPassword") : t("sg.passwordOptional"))}</div>` : ""}
+          <div class="row"><button class="btn primary">${esc(t("sg.save"))}</button><button type="button" class="btn" id="sig-cancel">${esc(t("cr.cancel"))}</button></div>
+        </form></section>`;
+    }
+    const rows = state.sigs
+      .map((r) => {
+        const d = r.days_left;
+        const exp = r.expires
+          ? `<span class="pill ${d < 0 ? "s-rejected" : d <= 30 ? "s-pending" : "s-live"}">${esc(d < 0 ? t("sg.expired") : t("sg.daysLeft", { n: d }))}</span> <span class="muted small">${esc(r.expires.slice(0, 10))}</span>`
+          : `<span class="muted small">—</span>`;
+        const fp = r.certs?.[0]?.sha256;
+        const alias = r.certs?.[0]?.alias || "";
+        const isKs = r.kind === "keystore" || r.kind === "pkcs12";
+        const shownPw = state.sigPw[r.id];
+        let pwBlock = "";
+        if (isKs) {
+          if (state.sigPwEdit === r.id) {
+            pwBlock = `<form class="sig-pw-row" id="sig-pw-form" data-sig-pw-save="${esc(r.id)}">
+              <input type="text" name="password" value="${esc(shownPw || "")}" placeholder="${esc(t("sg.password"))}" autocomplete="off" required style="min-width:110px;padding:3px 7px;font-size:12px">
+              <button class="btn sm primary">${esc(t("apps.save"))}</button>
+              <button type="button" class="btn sm" id="sig-pw-cancel">${esc(t("cr.cancel"))}</button>
+            </form>`;
+          } else if (r.has_password) {
+            pwBlock = `<div class="sig-pw-row">
+              <span class="muted">${esc(t("sg.pw"))}:</span>
+              <span class="mono sig-pw-val">${shownPw != null ? esc(shownPw) : "••••••••"}</span>
+              <button type="button" class="icon-btn" data-sig-eye="${esc(r.id)}" title="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}" aria-label="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}">${shownPw != null ? ICON.eyeOff : ICON.eye}</button>
+              <button type="button" class="icon-btn" data-sig-copy-pw="${esc(r.id)}" title="${esc(t("sg.pwCopy"))}" aria-label="${esc(t("sg.pwCopy"))}">${ICON.copy}</button>
+              <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwEdit"))}</button>
+            </div>`;
+          } else {
+            pwBlock = `<div class="sig-pw-row"><span class="muted">${esc(t("sg.pwMissing"))}</span>
+              <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwSet"))}</button></div>`;
+          }
+        }
+        const detail = [
+          r.profile_name && `${t("sg.profile")}: ${r.profile_name}${r.profile_kind ? " (" + r.profile_kind + ")" : ""}`,
+          r.app_id && `App ID: ${r.app_id}`,
+          r.team_id && `Team: ${r.team_id}`,
+          r.key_id && `Key ID: ${r.key_id}`,
+          r.client_email && r.client_email,
+          alias && `${t("sg.alias")}: ${alias}`,
+        ].filter(Boolean);
+        const quickCopy = [
+          alias && `<button type="button" class="btn sm" data-copy-text="${esc(alias)}">${esc(t("sg.copyAlias"))}</button>`,
+          r.file_path && `<button type="button" class="btn sm" data-copy-text="${esc(r.file_path)}" title="${esc(r.file_path)}">${esc(t("sg.copyPath"))}</button>`,
+        ].filter(Boolean).join("");
+        return `<tr><th scope="row"><div>${esc(r.label)}</div><div class="muted small mono">${esc(r.file_name)}</div>${quickCopy ? `<div class="sig-quick-copy">${quickCopy}</div>` : ""}</th>
+          <td class="small">${esc(t("sg.kind." + r.kind))}${detail.length ? `<div class="muted">${detail.map(esc).join("<br>")}</div>` : ""}${pwBlock}</td>
+          <td class="small">${fp ? `<span class="mono fp" title="SHA-256">${esc(fp)}</span>
+            <button class="btn sm" data-copy-fp="${esc(fp)}">${esc(t("sg.copy"))}</button>` : "—"}
+            ${r.used_by.length ? `<div class="muted">${esc(t("sg.usedBy", { apps: r.used_by.join("、") }))}</div>` : ""}</td>
+          <td>${exp}</td>
+          <td><div class="row" style="gap:6px"><button class="btn sm" data-sig-rename="${esc(r.id)}">${esc(t("apps.edit"))}</button>
+            <button class="btn sm" data-sig-del="${esc(r.id)}">${esc(t("cr.delete"))}</button></div></td></tr>`;
+      })
+      .join("");
+    const soon = state.sigs.filter((r) => r.days_left != null && r.days_left <= 30);
+    return `
+      <div class="head"><div><h1>${esc(t("sg.title"))}</h1><div class="muted">${esc(t("sg.sub"))}</div></div>
+        <label class="btn primary" for="sig-file">${ICON.plus}&nbsp;${esc(t("sg.add"))}</label>
+        <input type="file" id="sig-file" hidden accept=".jks,.keystore,.p12,.pfx,.mobileprovision,.provisionprofile,.p7b,.p8,.json,.cer,.crt,.pem,.der"></div>
+      ${soon.length ? `<div class="alert warn"><div class="t1">${esc(t("sg.soon", { n: soon.length }))}</div>
+        <div class="small">${soon.map((r) => esc(r.label) + " · " + esc(r.days_left < 0 ? t("sg.expired") : t("sg.daysLeft", { n: r.days_left }))).join("<br>")}</div></div>` : ""}
+      ${pending}
+      ${state.sigs.length
+        ? `<div class="tablewrap"><table class="t" style="min-width:820px"><thead><tr>
+            <th style="width:20%">${esc(t("sg.colName"))}</th><th style="width:22%">${esc(t("sg.colKind"))}</th><th>${esc(t("sg.colFp"))}</th>
+            <th style="width:15%">${esc(t("sg.colExp"))}</th><th style="width:150px">${esc(t("col.action"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<label class="drop" for="sig-file" id="sig-drop">
+            <span class="drop-ico">${ICON.upload}</span><span class="drop-t">${esc(t("sg.dropHere"))}</span>
+            <span class="btn primary lg">${esc(t("sg.add"))}</span><span class="muted small">${esc(t("sg.types"))}</span></label>`}
+      <div class="muted small">${esc(t("sg.privacy"))}</div>
+      ${(() => {
+        const as = state.appleSign;
+        let body = "";
+        if (as.busy) {
+          body = `<div class="muted small">${esc(t("sg.appleLoading"))}</div>`;
+        } else if (as.error) {
+          body = `<div class="bad small">${esc(as.error)}</div>`;
+        } else if (as.loaded && as.data) {
+          const d = as.data;
+          const tab = as.tab || "certs";
+          const tabs = `<div class="seg" role="radiogroup">
+            <button type="button" data-apple-tab="certs" class="${tab === "certs" ? "on" : ""}">${esc(t("sg.appleTabCerts"))} (${d.certificates.length})</button>
+            <button type="button" data-apple-tab="profiles" class="${tab === "profiles" ? "on" : ""}">${esc(t("sg.appleTabProfiles"))} (${d.profiles.length})</button>
+            <button type="button" data-apple-tab="devices" class="${tab === "devices" ? "on" : ""}">${esc(t("sg.appleTabDevices"))} (${d.devices.length})</button>
+          </div>`;
+          if (tab === "certs") {
+            const cRows = d.certificates.map((c) => `<tr>
+              <th scope="row"><div>${esc(c.display_name || c.name)}</div><div class="muted small mono">${esc(c.serial_number || c.id)}</div></th>
+              <td class="small mono">${esc(c.certificate_type)}</td>
+              <td class="small">${esc((c.expiration_date || "—").slice(0, 10))}</td>
+              <td><button type="button" class="btn sm" data-apple-cert-revoke="${esc(c.id)}" data-apple-cert-name="${esc(c.display_name || c.name)}">${esc(t("sg.appleRevoke"))}</button></td>
+            </tr>`).join("");
+            body = `${tabs}
+              ${cRows ? `<div class="tablewrap"><table class="t"><tbody>${cRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
+              <form id="apple-cert-form" class="row" style="align-items:flex-end;gap:10px">
+                <label class="field" style="max-width:210px"><span>${esc(t("sg.appleCertType"))}</span>
+                  <select name="cert_type">
+                    <option value="DISTRIBUTION">Apple Distribution</option>
+                    <option value="DEVELOPMENT">Apple Development</option>
+                    <option value="IOS_DISTRIBUTION">iOS Distribution</option>
+                    <option value="IOS_DEVELOPMENT">iOS Development</option>
+                    <option value="MAC_APP_DISTRIBUTION">Mac App Distribution</option>
+                  </select></label>
+                <label class="field" style="max-width:190px"><span>${esc(t("sg.appleCertCn"))}</span><input type="text" name="common_name" value="AppRecch Signing" required></label>
+                <label class="field" style="max-width:160px"><span>${esc(t("sg.appleCertPw"))}</span><input type="password" name="password" placeholder="apprecch" autocomplete="off"></label>
+                <button class="btn primary">${esc(t("sg.appleCertCreateBtn"))}</button>
+              </form>`;
+          } else if (tab === "profiles") {
+            const pRows = d.profiles.map((pr) => `<tr>
+              <th scope="row"><div>${esc(pr.name)}</div><div class="muted small mono">${esc(pr.uuid || pr.id)}</div></th>
+              <td class="small mono">${esc(pr.profile_type)}</td>
+              <td><span class="pill ${pr.profile_state === "ACTIVE" ? "s-live" : "s-rejected"}">${esc(pr.profile_state)}</span></td>
+              <td class="small">${esc((pr.expiration_date || "—").slice(0, 10))}</td>
+              <td><div class="row" style="gap:6px">
+                <button type="button" class="btn sm" data-apple-prof-dl="${esc(pr.id)}">${esc(t("sg.appleProfileDownload"))}</button>
+                <button type="button" class="btn sm" data-apple-prof-del="${esc(pr.id)}">${esc(t("cr.delete"))}</button>
+              </div></td>
+            </tr>`).join("");
+            const bOpts = d.bundle_ids.map((b) => `<option value="${esc(b.id)}">${esc(b.identifier)} (${esc(b.name)})</option>`).join("");
+            const cOpts = d.certificates.map((c) => `<option value="${esc(c.id)}">${esc(c.display_name || c.name)} (${esc(c.certificate_type)})</option>`).join("");
+            body = `${tabs}
+              ${pRows ? `<div class="tablewrap"><table class="t"><tbody>${pRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
+              ${bOpts && cOpts ? `<form id="apple-profile-form" class="row" style="align-items:flex-end;gap:10px">
+                <label class="field" style="max-width:180px"><span>${esc(t("sg.appleProfileName"))}</span><input type="text" name="name" placeholder="AppStore Profile" required></label>
+                <label class="field" style="max-width:170px"><span>${esc(t("sg.appleProfileType"))}</span>
+                  <select name="profile_type">
+                    <option value="IOS_APP_STORE">IOS_APP_STORE</option>
+                    <option value="IOS_APP_DEVELOPMENT">IOS_APP_DEVELOPMENT</option>
+                    <option value="IOS_APP_ADHOC">IOS_APP_ADHOC</option>
+                    <option value="MAC_APP_STORE">MAC_APP_STORE</option>
+                  </select></label>
+                <label class="field" style="max-width:210px"><span>${esc(t("sg.appleBundleId"))}</span><select name="bundle_id">${bOpts}</select></label>
+                <label class="field" style="max-width:210px"><span>${esc(t("sg.applePickCert"))}</span><select name="cert_id">${cOpts}</select></label>
+                <button class="btn primary">${esc(t("sg.appleProfileCreateBtn"))}</button>
+              </form>` : ""}`;
+          } else {
+            const dRows = d.devices.map((dev) => `<tr>
+              <th scope="row">${esc(dev.name)}</th>
+              <td class="mono small">${esc(dev.udid)}</td>
+              <td class="small">${esc(dev.platform)}</td>
+              <td><span class="pill ${dev.status === "ENABLED" ? "s-live" : "s-unknown"}">${esc(dev.status)}</span></td>
+            </tr>`).join("");
+            body = `${tabs}
+              ${dRows ? `<div class="tablewrap"><table class="t"><tbody>${dRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
+              <form id="apple-dev-form" class="row" style="align-items:flex-end;gap:10px">
+                <label class="field" style="max-width:180px"><span>${esc(t("sg.appleDeviceName"))}</span><input type="text" name="name" placeholder="iPhone 16" required></label>
+                <label class="field" style="max-width:280px"><span>${esc(t("sg.appleDeviceUdid"))}</span><input type="text" name="udid" class="mono" required></label>
+                <label class="field" style="max-width:120px"><span>Platform</span><select name="platform"><option value="IOS">IOS</option><option value="MAC_OS">MAC_OS</option></select></label>
+                <button class="btn primary">${esc(t("sg.appleDeviceRegBtn"))}</button>
+              </form>`;
+          }
+        }
+        return `<section class="card stack">
+          <div class="row" style="justify-content:space-between">
+            <div><h2 style="margin:0">${esc(t("sg.appleTitle"))}</h2><div class="muted small">${esc(t("sg.appleSub"))}</div></div>
+            <button type="button" class="btn" id="apple-sign-load" ${as.busy ? "disabled" : ""}>${esc(as.loaded ? t("sg.appleRefresh") : t("sg.appleLoad"))}</button>
+          </div>
+          ${body}
+        </section>`;
+      })()}
+      <section class="card stack">
+        <div class="row" style="justify-content:space-between">
+          <div><h2 style="margin:0">${esc(t("sg.harmonyTitle"))}</h2><div class="muted small">${esc(t("sg.harmonySub"))}</div></div>
+          <a href="#" class="btn sm ext-link" data-open-url="https://developer.huawei.com/consumer/cn/service/josp/agc/index.html">${esc(t("sg.harmonyOpenAgc"))} ↗</a>
+        </div>
+        <form id="harmony-csr-form" class="row" style="align-items:flex-end;gap:10px">
+          <label class="field" style="max-width:200px"><span>${esc(t("sg.harmonyCn"))}</span><input type="text" name="common_name" value="harmony_release" required></label>
+          <label class="field" style="max-width:220px"><span>${esc(t("sg.harmonyOrg"))}</span><input type="text" name="org" placeholder="Company"></label>
+          <button class="btn primary">${esc(t("sg.harmonyGenBtn"))}</button>
+        </form>
+        ${state.harmonyCsr ? `<div class="notice small mono wrap">${esc(t("sg.harmonyDone", { key: state.harmonyCsr.key_path, csr: state.harmonyCsr.csr_path }))}</div>` : ""}
+      </section>
+      <section class="card"><h2>${esc(t("sg.where"))}</h2><ul class="list"><li>${esc(t("sg.where1"))}</li><li>${esc(t("sg.where2"))}</li></ul></section>`;
+  },
+
+  async backup() {
+    try {
+      state.credSets = await invoke("credential_sets");
+    } catch {}
+    try {
+      state.dests = await invoke("backup_destinations");
+    } catch {}
+    const anyConfigured = state.credSets.some((s) => s.configured);
+    return `
+      <div class="head"><div><h1>${esc(t("nav.backup"))}</h1><p class="sub">${esc(t("bk.pageSub"))}</p></div></div>
+      <section class="card stack">
+        <div><h2 style="margin:0">${esc(t("bk.localTitle"))}</h2><p class="sub">${esc(t("bk.localSub"))}</p></div>
+        <div class="grid2" style="gap:20px;align-items:start">
+          <form class="stack" id="bk-export-form">
+            <h3 style="margin:0;font-size:15px">${esc(t("cr.export"))}</h3>
+            <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+            <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
+            <div class="muted small">${esc(t("cr.exportNote"))}</div>
+            <div class="row"><button class="btn primary" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.exportDo"))}</button></div>
+          </form>
+          <form class="stack" id="bk-import-form">
+            <h3 style="margin:0;font-size:15px">${esc(t("cr.import"))}</h3>
+            <div class="field"><span>${esc(t("cr.importFile"))}</span><div class="row" style="align-items:center"><input type="file" id="bk-import-file" name="file" accept=".age,.txt" hidden><button type="button" class="btn" id="bk-import-pick">${esc(t("cr.importFile"))}</button><span class="muted small mono" id="bk-import-name"></span></div></div>
+            <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" required autocomplete="current-password"></label>
+            <div class="muted small">${esc(t("cr.importNote"))}</div>
+            <div class="row"><button class="btn primary">${esc(t("cr.importDo"))}</button></div>
+          </form>
+        </div>
+      </section>
+      ${destCard()}
+      <section class="card"><h2>${esc(t("sg.where"))}</h2><ul class="list"><li>${esc(t("sg.where1"))}</li><li>${esc(t("sg.where2"))}</li></ul></section>`;
+  },
+
+  async listings() {
+    const app = currentApp();
+    if (!app) return noAppCard();
+    const tab = state.listingsTab === "copy" ? "copy" : "media";
+    let body = "";
+    if (tab === "media") {
+      const mm = ensureMediaState(app);
+      if (!mm.view) mm.view = await invoke("media_load", { app: app.id }).catch(() => null);
+      body = mediaCard(app);
+    } else {
+      const desc = getDesc();
+      const results = desc ? await invoke("check_short_description", { text: desc, stores: app.stores.length ? app.stores : null }) : [];
+      const rows = results
+        .map((r) => {
+          const cls = r.level === "pass" ? "ok" : r.level === "fail" ? "bad" : "muted";
+          return `<tr><th scope="row">${esc(zh() ? r.store_zh : r.store_en)}</th><td>${esc(zh() ? r.rule_zh : r.rule_en)}</td>
+            <td class="${cls}">${esc(zh() ? r.message_zh : r.message_en)}</td></tr>`;
+        })
+        .join("");
+      body = `${metaCard(app)}
+        <details class="card fold" data-fold="short-desc" ${foldOpen("short-desc")}>
+          <summary style="font-weight:600">${esc(t("li.field"))}</summary>
+          <div class="stack" style="margin-top:12px">
+            <input type="text" id="short-desc" value="${esc(desc)}" placeholder="${esc(t("li.placeholder"))}">
+            <div class="tablewrap"><table class="t"><thead><tr><th>${esc(t("col.store"))}</th><th>${esc(t("li.rule"))}</th><th>${esc(
+              t("li.check")
+            )}</th></tr></thead><tbody id="li-rows">${rows}</tbody></table></div>
+          </div>
+        </details>`;
+    }
+    return `
+      <div class="head">
+        <div><h1>${esc(t("li.title"))}</h1><div class="muted">${esc(t("li.sub", { app: app.name }))}</div></div>
+        <div class="seg" role="tablist" id="listings-tabs">
+          <button type="button" role="tab" class="${tab === "media" ? "on" : ""}" aria-selected="${tab === "media"}" data-li-tab="media">${esc(t("li.tab.media"))}</button>
+          <button type="button" role="tab" class="${tab === "copy" ? "on" : ""}" aria-selected="${tab === "copy"}" data-li-tab="copy">${esc(t("li.tab.copy"))}</button>
+        </div>
+      </div>
+      ${body}`;
+  },
+
+  async clients() {
+    state.clients = await invoke("list_clients");
+    const e = state.clientEdit;
+    const form = e
+      ? `<section class="card stack" id="client-editor"><h2 style="margin:0">${esc(e.id ? t("client.editTitle") : t("client.add"))}</h2>
+        <form id="client-form" class="stack">
+          <label class="field"><span>${esc(t("client.name"))}</span><input type="text" name="name" value="${esc(e.name)}" ${e.id === "default" ? "" : "required"} maxlength="60" autocomplete="off" placeholder="${esc(t("client.namePh"))}"></label>
+          <label class="field"><span>${esc(t("client.note"))}</span><input type="text" name="note" value="${esc(e.note)}" maxlength="200" autocomplete="off" placeholder="${esc(t("apps.optional"))}"></label>
+          <div class="row"><button class="btn primary">${esc(t("apps.save"))}</button><button type="button" class="btn" id="client-cancel">${esc(t("cr.cancel"))}</button></div>
+        </form></section>`
+      : "";
+    const cards = state.clients.clients
+      .map((c) => {
+        const cur = c.id === state.clients.current;
+        return `<article class="appcard${cur ? " cur" : ""}">
+          <div><div class="appcard-name">${esc(clientName(c))}</div>${cur ? `<span class="tag s-live">${esc(t("apps.current"))}</span>` : ""}</div>
+          ${c.note ? `<div class="muted small">${esc(c.note)}</div>` : ""}
+          <div class="muted small">${esc(t("client.apps", { n: c.apps }))}</div>
+          <div class="row" style="gap:6px;margin-top:auto">
+            ${cur ? "" : `<button class="btn sm" data-use-client="${esc(c.id)}">${esc(t("apps.use"))}</button>`}
+            <button class="btn sm" data-edit-client="${esc(c.id)}">${esc(t("apps.edit"))}</button>
+            ${state.clients.clients.length > 1 ? `<button class="btn sm" data-del-client="${esc(c.id)}">${esc(t("cr.delete"))}</button>` : ""}
+          </div></article>`;
+      })
+      .join("");
+    return `<div class="head"><div><h1>${esc(t("client.title"))}</h1><div class="muted">${esc(t("client.sub"))}</div></div>
+        <button class="btn primary" id="client-add">${ICON.plus}&nbsp;${esc(t("client.add"))}</button></div>
+      ${form}<div class="appgrid">${cards}</div>
+      <div class="muted small">${esc(t("client.deleteNote"))}</div>`;
+  },
+
+  async settings() {
+    const i = state.info;
+    const pref = localStorage.getItem("langPref") || "system";
+    const themePref = localStorage.getItem("themePref") || "system";
+    const [cli, clients, watch] = await Promise.all([invoke("cli_status"), invoke("mcp_clients"), invoke("get_watch").catch(() => null)]);
+    // Absolute path, so the AI tool finds it whatever its PATH is.
+    const cmd = cli.path || "apprecch";
+    const q = (p) => (/\s/.test(p) ? `"${p}"` : p);
+    const snippets = [
+      ["Claude Code", `claude mcp add apprecch --scope user -- ${q(cmd)} mcp`],
+      ["Codex", `codex mcp add apprecch -- ${q(cmd)} mcp`],
+      ["Gemini CLI", `gemini mcp add -s user apprecch ${q(cmd)} mcp`],
+      [t("mcp.otherTools"), JSON.stringify({ mcpServers: { apprecch: { command: cmd, args: ["mcp"] } } }, null, 2)],
+    ]
+      .map(
+        ([name, code], idx) => `<div><div class="row" style="justify-content:space-between;margin-bottom:6px"><strong>${esc(name)}</strong>
+          <button class="btn sm" data-copy="${idx}">${esc(t("set.copy"))}</button></div><pre class="code" id="snip-${idx}">${esc(code)}</pre></div>`
+      )
+      .join("");
+    return `
+      <div class="head"><div><h1>${esc(t("set.title"))}</h1><div class="muted">${esc(t("set.sub"))}</div></div></div>
+      <div class="grid2">
+        <div class="stack">
+          ${watch ? `<section class="card stack"><h2 style="margin:0">${esc(t("watch.title"))}</h2>
+            <label class="check"><input type="checkbox" id="watch-on" ${watch.enabled ? "checked" : ""}><span>${esc(t("watch.on"))}</span></label>
+            <label class="field"><span>${esc(t("watch.every"))}</span><select id="watch-min">${[15, 30, 60, 180]
+              .map((m) => `<option value="${m}" ${watch.minutes === m ? "selected" : ""}>${esc(t("watch.min", { n: m }))}</option>`)
+              .join("")}</select></label>
+            <div class="muted small">${esc(t("watch.note"))}</div></section>` : ""}
+          <section class="card"><h2>${esc(t("set.theme"))}</h2>
+            <div class="seg" role="radiogroup" aria-label="${esc(t("set.theme"))}" id="theme-pref">${[
+              ["system", t("set.themeSystem")],
+              ["light", t("set.themeLight")],
+              ["dark", t("set.themeDark")],
+            ]
+              .map(([v, n]) => `<button type="button" role="radio" aria-checked="${themePref === v}" data-v="${v}">${esc(n)}</button>`)
+              .join("")}</div>
+          </section>
+          <section class="card"><h2>${esc(t("set.lang"))}</h2>
+            <div class="muted small" id="lang-pref-label">${esc(t("set.uiLang"))}</div>
+            <div class="seg" role="radiogroup" aria-labelledby="lang-pref-label" id="lang-pref">${[["system", t("set.follow")], ...state.languages.map((l) => [l.code, l.name])]
+              .map(([v, n]) => `<button type="button" role="radio" aria-checked="${pref === v}" data-v="${esc(v)}">${esc(n)}</button>`)
+              .join("")}</div>
+          </section>
+          <details class="card fold" data-fold="mcp" ${foldOpen("mcp")}><summary><h2 style="display:inline;margin:0">${esc(t("set.mcp"))}</h2> <span class="muted small">${esc(t("set.optional"))}</span></summary><p class="muted small">${esc(t("set.mcpSub"))}</p>
+            <div class="stack">
+              <div class="${cli.path ? "notice" : "alert warn"} small" style="overflow-wrap:anywhere">${cli.path ? esc(t("mcp.cliFound", { path: cli.path })) : esc(t("mcp.cliMissing"))}
+                ${!cli.path && cli.bundled ? `<button class="btn sm primary" id="cli-install">${esc(t("mcp.cliInstall"))}</button>` : ""}
+                ${!cli.path && !cli.bundled ? `<pre class="code">cargo install --path crates/cli</pre>` : ""}</div>
+              <div><b>${esc(t("mcp.oneClick"))}</b><div class="muted small">${esc(t("mcp.oneClickSub"))}</div></div>
+              <div class="mcp-list">${clients
+                .map(
+                  (c) => `<div class="mcp-row"><div style="min-width:0"><b>${esc(c.name)}</b><div class="muted small mono" style="overflow-wrap:anywhere">${esc(c.path)}</div>${c.error ? `<div class="bad small">${esc(c.error)}</div>` : ""}</div>
+                  ${c.state === "added" ? `<span class="pill s-live">${esc(t("mcp.added"))}</span>` : c.state === "no_cli" || c.state === "unreadable" ? `<span class="pill s-unknown">${esc(t("mcp." + c.state))}</span>` : `<button class="btn sm" data-mcp="${esc(c.id)}">${esc(t(c.state === "no_config" ? "mcp.addNew" : "mcp.add"))}</button>`}</div>
+                  ${state.mcpPlan?.client === c.id ? mcpPlanHtml(state.mcpPlan) : ""}`
+                )
+                .join("")}</div>
+              <details><summary class="small">${esc(t("mcp.manual"))}</summary><div class="stack" style="margin-top:10px">${snippets}</div></details>
+            </div></details>
+        </div>
+        <div class="stack">
+          <section class="card"><h2>${esc(t("set.refresh"))}</h2>
+            <div class="muted small" id="interval-label">${esc(t("set.interval"))}</div>
+            <div class="seg" role="radiogroup" aria-labelledby="interval-label" id="interval">${["15", "30", "60", "off"]
+              .map((v) => `<button type="button" role="radio" aria-checked="${(localStorage.getItem("interval") || "15") === v}" data-v="${v}">${esc(t(v === "off" ? "set.off" : "set.i" + v))}</button>`)
+              .join("")}</div>
+            <p class="muted small">${esc(t("set.refreshNote"))}</p></section>
+          <section class="card"><h2>${esc(t("set.data"))}</h2><p class="muted small" style="margin-top:0">${esc(t("set.dataSub"))}</p>
+            <div class="mono">${esc(i.data_dir)}</div></section>
+          <section class="card stack"><h2>${esc(t("set.about"))}</h2><div class="kv">
+            <span class="muted">${esc(t("set.version"))}</span><span>AppRecch ${esc(i.version)}</span>
+            <span class="muted">${esc(t("set.rules"))}</span><span>${esc(i.rules_version)}</span>
+            <span class="muted">${esc(t("set.license"))}</span><span>CC BY-NC-SA 4.0</span></div>
+            <div class="row" style="align-items:center;gap:10px;margin-top:4px">
+              <button type="button" class="btn" id="upd-check" ${state.upd.busy || state.upd.installing ? "disabled" : ""}>${esc(t(state.upd.busy ? "upd.checking" : "upd.check"))}</button>
+              ${state.upd.info?.available ? `<button type="button" class="btn primary" id="upd-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.install", { v: state.upd.info.version }))}</button>` : ""}
+            </div>
+            ${state.upd.info && !state.upd.info.available ? `<div class="muted small">${esc(t("upd.latest"))}</div>` : ""}
+            ${state.upd.info?.available && state.upd.info.body ? `<div class="notice small" style="white-space:pre-wrap">${esc(state.upd.info.body)}</div>` : ""}
+            ${state.upd.error ? `<div class="notice err small">${esc(state.upd.error)}</div>` : ""}
+          </section>
+        </div>
+      </div>`;
+  },
+};
+
+// ---------- wiring after each render ----------
+let listingsTimer;
+function wire(page) {
+  wireSetup();
+  $("#refresh")?.addEventListener("click", () => refreshStatus(currentApp()));
+  document.querySelectorAll("[data-refresh-store]").forEach((b) =>
+    b.addEventListener("click", () => refreshStatus(currentApp(), [b.dataset.refreshStore]))
+  );
+  $("#add-first")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    startAdd();
+  });
+  // A store chip of another app opens that app's store page.
+  document.querySelectorAll("[data-use-app]").forEach((el) =>
+    el.addEventListener("click", async (ev) => {
+      if (el.dataset.useApp === state.lib.current) return;
+      ev.preventDefault();
+      state.lib = await invoke("set_current_app", { id: el.dataset.useApp });
+      renderSidebar();
+      location.hash = el.getAttribute("href");
+    })
+  );
+
+  document.querySelectorAll("[data-edit-app]").forEach((el) =>
+    el.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const a = state.lib.apps.find((x) => x.id === el.dataset.editApp);
+      state.appEdit = a ? structuredClone(a) : null;
+      if (location.hash !== "#apps") location.hash = "#apps";
+      else render().then(() => $("#app-editor")?.scrollIntoView({ behavior: "smooth" }));
+    })
+  );
+
+  if (page === "dashboard") {
+    $$("[data-dash-filter]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.dashFilter = b.dataset.dashFilter;
+        render();
+      })
+    );
+    $("#promise-ok")?.addEventListener("click", () => {
+      localStorage.setItem("promiseSeen", "1");
+      $("#promise")?.remove();
+    });
+    const app = currentApp();
+    const configured = state.credStatus.some((c) => c.configured);
+    if (app && configured && app.stores.length && !state.statusByApp[app.id] && !state.querying) refreshStatus(app);
+  }
+
+  if (page === "apps") {
+    const saveLib = (lib) => {
+      state.lib = lib;
+      renderSidebar();
+    };
+    $("#app-add")?.addEventListener("click", () => startAdd());
+    wireAddFlow();
+    document.querySelectorAll("[data-refresh-app]").forEach((b) =>
+      b.addEventListener("click", () => refreshStatus(state.lib.apps.find((a) => a.id === b.dataset.refreshApp)))
+    );
+    $("#app-cancel")?.addEventListener("click", () => {
+      state.appEdit = null;
+      render();
+    });
+    // Keep typed values when the editor re-renders (icon change).
+    const syncForm = () => {
+      const f = $("#app-form");
+      if (!f || !state.appEdit) return;
+      const d = new FormData(f);
+      for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url"]) state.appEdit[k] = d.get(k) || "";
+      state.appEdit.store_ids = {};
+      for (const id of STORE_ID_FIELDS) {
+        const v = (d.get("sid_" + id) || "").trim();
+        if (v) state.appEdit.store_ids[id] = v;
+      }
+      state.appEdit.stores = d.getAll("stores");
+      state.appEdit.accounts = {};
+      for (const [k, v] of d.entries()) if (k.startsWith("acc_") && v && v !== "default") state.appEdit.accounts[k.slice(4)] = v;
+    };
+    $("#icon-input")?.addEventListener("change", async (ev) => {
+      const file = ev.target.files[0];
+      if (!file) return;
+      syncForm();
+      try {
+        state.appEdit.icon = await iconFromFile(file);
+      } catch {
+        toast(t("apps.iconBad"));
+      }
+      render();
+    });
+    $("#icon-clear")?.addEventListener("click", () => {
+      syncForm();
+      state.appEdit.icon = null;
+      render();
+    });
+    $("#app-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      syncForm();
+      try {
+        const isNew = !state.appEdit.id;
+        saveLib(await invoke("save_app", { app: state.appEdit }));
+        delete state.statusByApp[state.appEdit.id];
+        state.appEdit = null;
+        toast(t("apps.saved"));
+        if (isNew) location.hash = "#dashboard";
+        else render();
+      } catch (err) {
+        toast(String(err).startsWith("invalid") ? t("apps.invalid") : errText(err));
+      }
+    });
+    document.querySelectorAll("[data-use]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        saveLib(await invoke("set_current_app", { id: b.dataset.use }));
+        render();
+      })
+    );
+    document.querySelectorAll("[data-del-app]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = t("cr.confirmDelete");
+          b.classList.add("danger");
+          return;
+        }
+        saveLib(await invoke("delete_app", { id: b.dataset.delApp }));
+        delete state.statusByApp[b.dataset.delApp];
+        render();
+      })
+    );
+  }
+
+  if (page === "stores") {
+    $$("[data-store-filter]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.storeFilter = b.dataset.storeFilter;
+        render();
+      })
+    );
+    const verify = async (id) => {
+      state.credCheck[id] = "checking";
+      render();
+      try {
+        const [set, account] = id.split("|");
+        state.credCheck[id] = await invoke("verify_credentials", { set, account: account || null });
+      } catch (err) {
+        state.credCheck[id] = err;
+      }
+      render();
+    };
+    document.querySelectorAll("[data-edit]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        state.editing = b.dataset.edit;
+        const [set, account] = state.editing.split("|");
+        state.editPublic = await invoke("credential_public_values", { set, account: account || null }).catch(() => ({}));
+        render().then(() => $("#cred-panel input, #cred-panel textarea")?.focus());
+      })
+    );
+    document.querySelectorAll("[data-verify]").forEach((b) => b.addEventListener("click", () => verify(b.dataset.verify)));
+    document.querySelectorAll("[data-delete]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        // Two clicks instead of a blocking confirm dialog.
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = t("cr.confirmDelete");
+          b.classList.add("danger");
+          return;
+        }
+        try {
+          await invoke("delete_credentials", { set: b.dataset.delete });
+          delete state.credCheck[b.dataset.delete];
+          toast(t("cr.deleted"));
+        } catch (err) {
+          toast(errText(err));
+        }
+        render();
+      })
+    );
+    $("#check-all")?.addEventListener("click", () => {
+      state.credStatus.filter((c) => c.configured).forEach((c) => verify(c.id));
+      state.accounts.filter((a) => a.configured).forEach((a) => verify(a.set + "|" + a.id));
+    });
+    document.querySelectorAll("[data-add-account]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const set = b.dataset.addAccount;
+        try {
+          const a = await invoke("add_account", { set, label: "" });
+          await loadCreds();
+          state.editing = set + "|" + a.id;
+          render().then(() => $("#cred-panel input")?.focus());
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-del-account]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = t("cr.confirmDelete");
+          b.classList.add("danger");
+          return;
+        }
+        const [set, id] = b.dataset.delAccount.split("|");
+        try {
+          await invoke("remove_account", { set, id });
+          delete state.credCheck[b.dataset.delAccount];
+          toast(t("cr.deleted"));
+        } catch (err) {
+          toast(errText(err));
+        }
+        render();
+      })
+    );
+    $("#cred-cancel")?.addEventListener("click", () => {
+      state.editing = null;
+      render();
+    });
+    $("#cred-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const values = Object.fromEntries(new FormData(form).entries());
+      const label = values.__label;
+      delete values.__label;
+      try {
+        if (form.dataset.account && label !== undefined) await invoke("rename_account", { set: form.dataset.set, id: form.dataset.account, label });
+        const btn = form.querySelector("button[type=submit], button:not([type])");
+        if (btn) (btn.disabled = true), (btn.dataset.text = btn.textContent), (btn.textContent = t("cfg.verifying"));
+        const save = (force) => invoke("save_credentials", { set: form.dataset.set, values, account: form.dataset.account || null, force });
+        let how;
+        try {
+          how = await save(false);
+        } catch (err) {
+          const msg = String(err?.message || err);
+          if (msg.startsWith("unreachable") && (await askYes(t("cr.unreachableAsk")))) how = await save(true);
+          else throw msg.startsWith("rejected") ? new Error(t("cr.rejected", { why: msg.replace(/^rejected:\s*/, "") })) : err;
+        } finally {
+          if (btn) (btn.disabled = false), (btn.textContent = btn.dataset.text);
+        }
+        form.reset();
+        const id = form.dataset.account ? form.dataset.set + "|" + form.dataset.account : form.dataset.set;
+        state.editing = null;
+        toast(t(how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
+        await verify(id);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-panel]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.panel = state.panel === b.dataset.panel ? null : b.dataset.panel;
+        render();
+      })
+    );
+    document.querySelectorAll("[data-close]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.panel = null;
+        state.cfg = null;
+        render();
+      })
+    );
+    // Config file: check first (saves nothing), then import on confirm.
+    document.querySelectorAll("[data-cfg-mode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.cfgMode = b.dataset.cfgMode;
+        render();
+      })
+    );
+    $("#cfg-copy")?.addEventListener("click", async () => {
+      const text = $("#cfg-prompt").value;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        $("#cfg-prompt").select();
+        document.execCommand("copy");
+      }
+      toast(t("cfg.copied"));
+    });
+    const pick = async (f) => {
+      if (!f) return;
+      if (f.size > 1048576) return toast(t("cfg.tooBig"));
+      cfgLoad({ name: f.name, size: f.size, content: await f.text() });
+    };
+    $("#cfg-file")?.addEventListener("change", (e) => pick(e.target.files[0]));
+    const drop = $("#cfg-drop");
+    if (drop) {
+      drop.addEventListener("dragover", (e) => (e.preventDefault(), drop.classList.add("over")));
+      drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("over");
+        pick(e.dataTransfer?.files?.[0]);
+      });
+    }
+
+    $("#cfg-recheck")?.addEventListener("click", () => {
+      state.cfg = { ...state.cfg, report: null };
+      toast(t("cfg.recheckHint"));
+      render().then(() => $("#cfg-drop")?.scrollIntoView({ block: "center" }));
+    });
+    $("#cfg-again")?.addEventListener("click", () => {
+      state.cfg = null;
+      render().then(() => $("#cfg-drop")?.scrollIntoView({ block: "center" }));
+    });
+    $$("[data-force]").forEach((b) =>
+      b.addEventListener("click", () => cfgLive([b.dataset.force], true)),
+    );
+    $$("[data-retry]").forEach((b) => b.addEventListener("click", () => cfgLive([], true)));
+    $$("[data-fill]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        await loadCreds();
+        const store = (SET_STORES[b.dataset.fill] || [b.dataset.fill])[0];
+        openCred(store, null);
+      }),
+    );
+    $("#cfg-undo")?.addEventListener("click", async () => {
+      try {
+        await invoke("undo_import");
+        state.cfg = null;
+        state.credCheck = {};
+        await loadCreds();
+        state.lib = await invoke("list_apps");
+        renderSidebar();
+        toast(t("cfg.undone"));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#cfg-finish")?.addEventListener("click", () => {
+      state.cfg = null;
+      state.panel = null;
+      render();
+    });
+    $("#cfg-apply")?.addEventListener("click", async () => {
+      const c = state.cfg;
+      if (!c) return;
+      try {
+        const report = await invoke("import_config", { content: c.content, dryRun: false });
+        if (report.dry_run) {
+          state.cfg = { ...c, report };
+          return render();
+        }
+        state.cfg = null;
+        state.panel = null;
+        state.credCheck = {};
+        state.lib = await invoke("list_apps");
+        renderSidebar();
+        toast(t("cfg.done", { apps: report.apps.length, accounts: report.accounts.length }));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#cfg-template")?.addEventListener("click", async () => {
+      try {
+        const path = await invoke("save_config_template");
+        $("#io-panel")?.insertAdjacentHTML("beforeend", `<div class="notice" role="status">${esc(t("cfg.templateSaved", { path }))}</div>`);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#export-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      if (f.get("p1") !== f.get("p2")) return toast(t("cr.passMismatch"));
+      if (String(f.get("p1")).length < 8) return toast(t("cr.passShort"));
+      try {
+        const r = await invoke("export_credentials", { passphrase: f.get("p1") });
+        e.target.reset();
+        state.panel = null;
+        await render();
+        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))}</div>`);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#cr-import-pick")?.addEventListener("click", () => $("#cr-import-file")?.click());
+    $("#cr-import-file")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      const lbl = $("#cr-import-name");
+      if (lbl) lbl.textContent = f ? f.name : "";
+    });
+    $("#import-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const file = $("#cr-import-file")?.files?.[0];
+      if (!file) return toast(t("cr.importFile"));
+      try {
+        const content = await file.text();
+        const r = await invoke("import_credentials", { content, passphrase: f.get("p1") });
+        e.target.reset();
+        state.panel = null;
+        state.credCheck = {};
+        toast(t("cr.imported", { sets: r.sets.join(", ") }));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+  }
+
+  if (page === "publish") {
+    wireSubmit();
+    const pubApp = currentApp();
+    if (pubApp?.package_dir && (state.pkgDirScan.app !== pubApp.id || state.pkgDirScan.dir !== pubApp.package_dir) && !state.pkgDirScan.busy) {
+      scanAppPackageDir(pubApp, state.pkgs.list.length === 0);
+    }
+    $("#pkg-dir-pick")?.addEventListener("click", async () => {
+      const dlg = window.__TAURI__?.dialog;
+      if (!dlg) return toast(t("need.tauri"));
+      const picked = await dlg.open({ directory: true, multiple: false });
+      const dir = Array.isArray(picked) ? picked[0] : picked;
+      if (!dir || !pubApp) return;
+      try {
+        state.lib = await invoke("save_app", { app: { ...pubApp, package_dir: dir } });
+        renderSidebar();
+        await scanAppPackageDir(currentApp(), true);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#pkg-dir-scan")?.addEventListener("click", () => {
+      if (pubApp) scanAppPackageDir(pubApp, false);
+    });
+    $("#pkg-dir-clear")?.addEventListener("click", async () => {
+      if (!pubApp) return;
+      try {
+        state.lib = await invoke("save_app", { app: { ...pubApp, package_dir: "" } });
+        state.pkgDirScan = { app: pubApp.id, dir: "", items: [], busy: false, error: null };
+        renderSidebar();
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-scan-toggle]").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const item = state.pkgDirScan.items[Number(cb.dataset.scanToggle)];
+        if (!item) return;
+        if (cb.checked) {
+          if (!state.pkgs.list.some((x) => x.path === item.path)) {
+            state.pkgs.list.push({ path: item.path, info: item.info, error: item.error || null });
+          }
+        } else {
+          const idx = state.pkgs.list.findIndex((x) => x.path === item.path);
+          if (idx >= 0) state.pkgs.list.splice(idx, 1);
+        }
+        if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
+        render();
+      })
+    );
+    $("#pkg-pick")?.addEventListener("click", async () => {
+      const dlg = window.__TAURI__?.dialog;
+      if (!dlg) return toast(t("need.tauri"));
+      const picked = await dlg.open({ multiple: true, filters: [{ name: "APK / AAB / HarmonyOS / IPA / MSIX", extensions: ["apk", "aab", "app", "hap", "ipa", "msix", "msixbundle", "appx"] }] });
+      if (picked) addPackages([].concat(picked));
+    });
+    document.querySelectorAll("[data-pkg-del]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.pkgs.list.splice(Number(b.dataset.pkgDel), 1);
+        if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
+        render();
+      })
+    );
+    document.querySelectorAll("[data-pkg-sign]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const x = state.pkgs.list[Number(b.dataset.pkgSign)].info;
+        try {
+          state.lib = await invoke("set_app_signing", { id: state.lib.current, platform: x.platform, fingerprint: x.cert_sha256 });
+          toast(t("pkg.signSaved"));
+        } catch (err) {
+          toast(errText(err));
+        }
+        render();
+      })
+    );
+    document.querySelectorAll("[data-store]").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        cb.checked ? state.selected.set.add(cb.dataset.store) : state.selected.set.delete(cb.dataset.store);
+        syncScannedPkgsToStores(pubApp);
+        if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
+        render();
+      })
+    );
+  }
+
+  if (page === "backup") {
+    wireDests();
+    $("#bk-export-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      if (f.get("p1") !== f.get("p2")) return toast(t("cr.passMismatch"));
+      if (String(f.get("p1")).length < 8) return toast(t("cr.passShort"));
+      try {
+        const r = await invoke("export_credentials", { passphrase: f.get("p1") });
+        e.target.reset();
+        await render();
+        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))}</div>`);
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#bk-import-pick")?.addEventListener("click", () => $("#bk-import-file")?.click());
+    $("#bk-import-file")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      const lbl = $("#bk-import-name");
+      if (lbl) lbl.textContent = f ? f.name : "";
+    });
+    $("#bk-import-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const file = $("#bk-import-file")?.files?.[0];
+      if (!file) return toast(t("cr.importFile"));
+      try {
+        const content = await file.text();
+        const r = await invoke("import_credentials", { content, passphrase: f.get("p1") });
+        e.target.reset();
+        state.credCheck = {};
+        toast(t("cr.imported", { sets: r.sets.join(", ") }));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+  }
+
+  if (page === "signing") {
+    const loadAppleSign = async () => {
+      state.appleSign = { ...state.appleSign, busy: true, error: null };
+      render();
+      try {
+        const data = await invoke("apple_signing_overview");
+        state.appleSign = { ...state.appleSign, loaded: true, busy: false, error: null, data };
+      } catch (err) {
+        state.appleSign = { ...state.appleSign, busy: false, error: errText(err) };
+      }
+      render();
+    };
+    $("#apple-sign-load")?.addEventListener("click", loadAppleSign);
+    document.querySelectorAll("[data-apple-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.appleSign.tab = b.dataset.appleTab;
+        render();
+      })
+    );
+    $("#apple-cert-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.currentTarget);
+      toast(t("sg.appleLoading"));
+      try {
+        const res = await invoke("apple_cert_create", {
+          certType: d.get("cert_type"),
+          commonName: d.get("common_name") || "AppRecch Signing",
+          password: d.get("password") || "",
+        });
+        toast(res.note || t("sg.appleCertCreated"));
+        await loadAppleSign();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-apple-cert-revoke]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!(await askYes(t("sg.appleRevokeConfirm", { name: b.dataset.appleCertName || b.dataset.appleCertRevoke })))) return;
+        try {
+          await invoke("apple_cert_revoke", { certId: b.dataset.appleCertRevoke });
+          await loadAppleSign();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    $("#apple-profile-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.currentTarget);
+      const ptype = d.get("profile_type");
+      const devIds = ptype.includes("DEVELOPMENT") || ptype.includes("ADHOC")
+        ? (state.appleSign.data?.devices || []).filter((x) => x.status === "ENABLED").map((x) => x.id)
+        : [];
+      try {
+        await invoke("apple_profile_create", {
+          name: d.get("name"),
+          profileType: ptype,
+          bundleId: d.get("bundle_id"),
+          certIds: [d.get("cert_id")],
+          deviceIds: devIds,
+        });
+        toast(t("sg.appleProfileSaved"));
+        await loadAppleSign();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-apple-prof-dl]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await invoke("apple_profile_download", { profileId: b.dataset.appleProfDl });
+          toast(t("sg.appleProfileSaved"));
+          render();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-apple-prof-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await invoke("apple_profile_delete", { profileId: b.dataset.appleProfDel });
+          await loadAppleSign();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    $("#apple-dev-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.currentTarget);
+      try {
+        await invoke("apple_device_register", {
+          name: d.get("name"),
+          udid: d.get("udid"),
+          platform: d.get("platform") || "IOS",
+        });
+        await loadAppleSign();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $("#harmony-csr-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.currentTarget);
+      let outDir = "";
+      const dlg = window.__TAURI__?.dialog;
+      if (dlg) {
+        const picked = await dlg.open({ directory: true, multiple: false });
+        outDir = Array.isArray(picked) ? (picked[0] || "") : (picked || "");
+      }
+      try {
+        state.harmonyCsr = await invoke("harmony_generate_csr", {
+          outDir,
+          commonName: d.get("common_name") || "harmony_release",
+          org: d.get("org") || "",
+        });
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    const take = async (name, bytes) => {
+      state.sigPending = { name, bytes };
+      try {
+        state.sigPending.item = await invoke("signing_inspect", { name, bytes, password: null });
+        state.sigPending.askPassword = ["keystore", "pkcs12"].includes(state.sigPending.item.kind);
+      } catch (err) {
+        if (String(err?.message || err).includes("needs_password")) state.sigPending.needsPassword = true;
+        else {
+          state.sigPending = null;
+          return toast(errText(err));
+        }
+      }
+      render().then(() => $("#sig-pending")?.scrollIntoView({ block: "center" }));
+    };
+    state.sigTake = take;
+    $("#sig-file")?.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (f) take(f.name, [...new Uint8Array(await f.arrayBuffer())]);
+    });
+    const drop = $("#sig-drop");
+    drop?.addEventListener("dragover", (e) => (e.preventDefault(), drop.classList.add("over")));
+    drop?.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop?.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) take(f.name, [...new Uint8Array(await f.arrayBuffer())]);
+    });
+    $("#sig-cancel")?.addEventListener("click", () => ((state.sigPending = null), render()));
+    $("#sig-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = new FormData(e.target);
+      const p = state.sigPending;
+      try {
+        state.sigs = await invoke("signing_add", { name: p.name, bytes: p.bytes, password: d.get("password") || null, label: d.get("label") || null });
+        state.sigPending = null;
+        toast(t("sg.added"));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-copy-fp]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.copyFp);
+          toast(t("sg.copied"));
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-copy-text]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.copyText);
+          toast(t("sg.copiedText"));
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-sig-eye]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.sigEye;
+        if (state.sigPw[id] != null) {
+          delete state.sigPw[id];
+          return render();
+        }
+        try {
+          const pw = await invoke("signing_password", { id });
+          if (pw == null) return toast(t("sg.pwMissing"));
+          state.sigPw[id] = pw;
+          render();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-sig-copy-pw]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.sigCopyPw;
+        try {
+          const pw = state.sigPw[id] != null ? state.sigPw[id] : await invoke("signing_password", { id });
+          if (pw == null) return toast(t("sg.pwMissing"));
+          await navigator.clipboard.writeText(pw);
+          toast(t("sg.pwCopied"));
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    document.querySelectorAll("[data-sig-edit-pw]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.sigEditPw;
+        if (state.sigPw[id] == null) {
+          const pw = await invoke("signing_password", { id }).catch(() => null);
+          if (pw != null) state.sigPw[id] = pw;
+        }
+        state.sigPwEdit = id;
+        render().then(() => $("#sig-pw-form input")?.focus());
+      })
+    );
+    $("#sig-pw-cancel")?.addEventListener("click", () => ((state.sigPwEdit = null), render()));
+    $("#sig-pw-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = e.target.dataset.sigPwSave;
+      const password = new FormData(e.target).get("password") || "";
+      try {
+        state.sigs = await invoke("signing_set_password", { id, password });
+        state.sigPw[id] = password;
+        state.sigPwEdit = null;
+        toast(t("sg.pwSaved"));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-sig-rename]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const tr = b.closest("tr");
+        const r = state.sigs.find((x) => x.id === b.dataset.sigRename);
+        const th = tr.querySelector("th");
+        th.innerHTML = `<form class="row" style="gap:6px" id="sig-rn"><input type="text" value="${esc(r.label)}" maxlength="60" aria-label="${esc(t("sg.label"))}" required><button class="btn sm primary">${esc(t("apps.save"))}</button></form>`;
+        const f = $("#sig-rn", th);
+        f.querySelector("input").focus();
+        f.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          try {
+            state.sigs = await invoke("signing_rename", { id: r.id, label: f.querySelector("input").value });
+            render();
+          } catch (err) {
+            toast(errText(err));
+          }
+        });
+      })
+    );
+    document.querySelectorAll("[data-sig-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = t("cr.confirmDelete");
+          b.classList.add("danger");
+          return;
+        }
+        try {
+          state.sigs = await invoke("signing_remove", { id: b.dataset.sigDel });
+          toast(t("cr.deleted"));
+          render();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+  }
+
+  if (page === "listings") {
+    $$("[data-li-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.listingsTab = b.dataset.liTab;
+        render();
+      }),
+    );
+    if (state.listingsTab === "copy") {
+      wireMeta();
+      $("#short-desc")?.addEventListener("input", (e) => {
+        setDesc(e.target.value);
+        clearTimeout(listingsTimer);
+        listingsTimer = setTimeout(async () => {
+          const html = await pages.listings();
+          const tmp = document.createElement("div");
+          tmp.innerHTML = html;
+          if ($("#li-rows") && $("#li-rows", tmp)) $("#li-rows").innerHTML = $("#li-rows", tmp).innerHTML;
+        }, 120);
+      });
+    } else {
+      wireMedia();
+    }
+  }
+
+  if (page === "clients") {
+    $("#client-add")?.addEventListener("click", () => {
+      state.clientEdit = { id: "", name: "", note: "" };
+      render().then(() => $("#client-form input[name=name]")?.focus());
+    });
+    $("#client-cancel")?.addEventListener("click", () => ((state.clientEdit = null), render()));
+    document.querySelectorAll("[data-edit-client]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const c = state.clients.clients.find((x) => x.id === b.dataset.editClient);
+        state.clientEdit = { id: c.id, name: c.name, note: c.note };
+        render().then(() => $("#client-form input[name=name]")?.focus());
+      })
+    );
+    document.querySelectorAll("[data-use-client]").forEach((b) => b.addEventListener("click", () => switchClient(b.dataset.useClient)));
+    document.querySelectorAll("[data-del-client]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = t("client.confirmDelete");
+          b.classList.add("danger");
+          return;
+        }
+        try {
+          const wasCurrent = b.dataset.delClient === state.clients.current;
+          state.clients = await invoke("remove_client", { id: b.dataset.delClient });
+          if (wasCurrent) await switchClient(state.clients.current);
+          else (renderSidebar(), render());
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    $("#client-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.target);
+      const e = state.clientEdit;
+      try {
+        if (e.id) {
+          state.clients = await invoke("update_client", { id: e.id, name: d.get("name") || "", note: d.get("note") || "" });
+          state.clientEdit = null;
+          renderSidebar();
+          render();
+        } else {
+          state.clients = await invoke("add_client", { name: d.get("name") || "", note: d.get("note") || "" });
+          state.clientEdit = null;
+          toast(t("client.added"));
+          location.hash = "#dashboard";
+          await switchClient(state.clients.current);
+        }
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+  }
+
+  if (page === "settings") {
+    $("#upd-check")?.addEventListener("click", async () => {
+      state.upd = { busy: true, installing: false, info: null, error: null, pct: 0 };
+      render();
+      try {
+        const info = await invoke("check_update");
+        state.upd = { busy: false, installing: false, info, error: null, pct: 0 };
+      } catch (err) {
+        state.upd = { busy: false, installing: false, info: null, error: errText(err), pct: 0 };
+      }
+      render();
+    });
+    $("#upd-install")?.addEventListener("click", async () => {
+      state.upd = { ...state.upd, installing: true, error: null, pct: 0 };
+      render();
+      let unlisten = null;
+      try {
+        if (window.__TAURI__?.event?.listen) {
+          unlisten = await window.__TAURI__.event.listen("update-progress", (ev) => {
+            const { downloaded, total } = ev.payload || {};
+            if (total && total > 0) {
+              const pct = Math.min(100, Math.round((downloaded / total) * 100));
+              if (pct !== state.upd.pct) {
+                state.upd.pct = pct;
+                const btn = $("#upd-install");
+                if (btn) btn.textContent = t("upd.installing", { pct });
+              }
+            }
+          });
+        }
+        await invoke("install_update");
+      } catch (err) {
+        state.upd = { ...state.upd, installing: false, error: errText(err) };
+        render();
+      } finally {
+        if (unlisten) unlisten();
+      }
+    });
+    const saveWatch = () =>
+      invoke("set_watch", { enabled: $("#watch-on").checked, minutes: Number($("#watch-min").value), lang: state.lang || "zh-CN" })
+        .then(() => toast(t("watch.saved")))
+        .catch((e) => toast(errText(e)));
+    $("#watch-on")?.addEventListener("change", saveWatch);
+    $("#watch-min")?.addEventListener("change", saveWatch);
+    $("#theme-pref")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-v]");
+      if (b) {
+        setThemePref(b.dataset.v);
+        render();
+      }
+    });
+    $("#lang-pref")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-v]");
+      if (b) setLangPref(b.dataset.v);
+    });
+    $("#interval")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-v]");
+      if (!b) return;
+      localStorage.setItem("interval", b.dataset.v);
+      render();
+    });
+    $("#cli-install")?.addEventListener("click", async () => {
+      try {
+        toast(t("mcp.cliInstalled", { path: await invoke("install_cli") }));
+      } catch (err) {
+        toast(errText(err));
+      }
+      render();
+    });
+    document.querySelectorAll("[data-mcp]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        try {
+          state.mcpPlan = await invoke("mcp_plan", { client: b.dataset.mcp });
+        } catch (err) {
+          return toast(errText(err));
+        }
+        render();
+      })
+    );
+    $("#mcp-cancel")?.addEventListener("click", () => ((state.mcpPlan = null), render()));
+    $("#mcp-apply")?.addEventListener("click", async () => {
+      const p = state.mcpPlan;
+      try {
+        const backup = await invoke("mcp_apply", { client: p.client, before: p.before });
+        toast(backup ? t("mcp.doneBackup", { name: p.name, path: backup }) : t("mcp.done", { name: p.name }));
+        state.mcpPlan = null;
+      } catch (err) {
+        toast(errText(err));
+      }
+      render();
+    });
+    document.querySelectorAll("[data-copy]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const text = $(`#snip-${b.dataset.copy}`).textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          toast(t("set.copied"));
+        } catch {
+          toast(text);
+        }
+      })
+    );
+  }
+}
+
+// ---------- router ----------
+async function render() {
+  const [page, param] = (location.hash || "#dashboard").slice(1).split("/");
+  const fn = pages[page] || pages.dashboard;
+  const navPage = page === "publish" || page === "detail" ? "dashboard" : page;
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === navPage));
+  const main = $("#main");
+  try {
+    main.innerHTML = await fn(param);
+    wire(page);
+    updateNavBadges();
+  } catch (e) {
+    main.innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;
+  }
+}
+
+// A failing button must never look like nothing happened.
+window.addEventListener("error", (e) => toast(t("err.ui") + " · " + (e.message || e.error)));
+window.addEventListener("unhandledrejection", (e) => toast(t("err.ui") + " · " + errText(e.reason?.message ? e.reason.message : e.reason)));
+
+async function boot() {
+  applyTheme();
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if ((localStorage.getItem("themePref") || "system") === "system") applyTheme();
+    });
+  }
+  $("#theme-toggle")?.addEventListener("click", () => {
+    setThemePref(resolvedTheme() === "dark" ? "light" : "dark");
+    if ((location.hash || "").startsWith("#settings")) render();
+  });
+  state.languages = await fetchJson("locales/index.json");
+  await loadLang(preferredLang());
+  applyTheme();
+  try {
+    state.clients = await invoke("list_clients");
+    let cache;
+    [state.info, state.stores, state.lib, cache, state.listable] = await Promise.all([
+      invoke("app_info"),
+      invoke("list_stores"),
+      invoke("list_apps"),
+      invoke("cached_status"),
+      invoke("listable_stores"),
+    ]);
+    for (const [id, c] of Object.entries(cache || {})) state.statusByApp[id] = fromCache(c);
+    await loadCreds();
+    renderSidebar();
+    if ($("#brand-ver")) $("#brand-ver").textContent = "v" + state.info.version;
+    $("#foot-version").textContent = t("foot.version", { v: state.info.version });
+    updateNavBadges();
+  } catch (e) {
+    $("#main").innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;
+    return;
+  }
+  window.addEventListener("hashchange", render);
+  await render();
+  // Each launch shows the cached state at once, then asks the stores again.
+  refreshStatus(currentApp());
+}
+
+boot();

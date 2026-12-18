@@ -1,0 +1,24 @@
+/target
+**/*.rs.bk
+.DS_Store
+node_modules/
+# never commit credentials or signing material
+*.keystore
+*.jks
+*.p12
+!crates/core/src/testdata/signing-test.jks
+!crates/core/src/testdata/signing-test.p12
+*.p8
+*.mobileprovision
+*.cer
+*.p7b
+.env
+crates/desktop/gen/
+# internal AI agent instructions & tool configs
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.cursor/
+.antigravity/
+

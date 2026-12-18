@@ -1,0 +1,108 @@
+<div align="center">
+
+# AppRecch
+
+**14개 이상의 글로벌 및 중국 앱 스토어에 한 번에 배포하는 로컬 우선 Rust 앱 — Mac이나 Apple Transporter 없이 Windows / Linux에서 iOS `.ipa` 직접 업로드.**
+
+[![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
+![Rust 1.92+](https://img.shields.io/badge/Rust-1.92%2B-orange?logo=rust)
+![Tauri 2](https://img.shields.io/badge/Tauri-2.0-24C8DB?logo=tauri)
+![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
+![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+
+[English](README.md) · [简体中文](README.zh-CN.md) · **한국어** · [Português (BR)](README.pt-BR.md)
+
+<br />
+
+<img src="docs/assets/hero-ko.jpg" alt="AppRecch — 로컬 우선 크로스 스토어 앱 배포 도구" width="900" />
+
+</div>
+
+<br />
+
+AppRecch는 Rust와 Tauri 2로 제작된 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 빌드 폴더를 한 번 지정하면 `.apk`, `.aab`, `.app`(HarmonyOS), `.ipa`, `.msix` 패키지를 Huawei(Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, App Store, Mac App Store, Google Play, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, RuStore로 단일 파이프라인에서 배포할 수 있습니다.
+
+---
+
+## 주요 기능
+
+- **Xcode · Transporter 없이 App Store `.ipa` 직접 업로드 (Windows / macOS / Linux 지원)**: Apple Build Uploads REST API를 통해 App Store Connect에 직접 청크 업로드하고, 클라우드 처리 상태 추적, 초안 버전 업데이트, 빌드 연결 및 심사 제출까지 한 번에 처리합니다.
+- **실시간 바이트 단위 진행률을 제공하는 3단계 파이프라인 배포 마법사**:
+  1. **패키지 및 스토어 선택**: 앱별 고정 빌드 폴더를 스캔해 대상 스토어와 양방향으로 자동 매칭하며, 이미 심사 중인 스토어는 표시 후 기본 선택에서 제외합니다.
+  2. **사전 점검 및 설정**: 스토어별 규칙(패키지명, 버전 코드, 서명 지문, 짧은 설명, 미디어 규격)을 사전 점검하고, Xiaomi 배포 시 다른 스토어의 개인정보 처리방침 URL을 자동 재사용합니다.
+  3. **미리보기 및 파이프라인 제출**: 실제 전송 전 모든 API 호출을 읽기 전용으로 미리 확인합니다. 업로드 중 실시간 퍼센트(`0%–100%`)와 `MB/s` 속도를 표시하며, 완료된 스토어는 자동으로 한 줄 영수증 행으로 접히고 영수증 번호가 영구 저장됩니다.
+- **크로스 플랫폼 서명 및 인증서 보관함**: Android(`.jks`, `.keystore`, `.p12`), HarmonyOS(`.p12`, `.cer`, `.p7b`), Apple 인증서 · Bundle ID · 기기 · 프로비저닝 프로파일을 로컬 및 App Store Connect API로 통합 관리합니다.
+- **스토어 문구 및 미디어 동기화**: 라이브 스토어 문구와 스크린샷을 가져와 로컬 자산과 비교하고 규격 검사 및 자동 변환 후 함께 배포합니다.
+- **데스크톱 + CLI + MCP 단일 Rust 코어**: Tauri 2 앱, `--json` 지원 CLI(`apprecch`), AI 코딩 도구용 stdio MCP 서버를 하나의 코어로 제공합니다.
+- **100% 로컬 실행**: 서버를 거치지 않으며 OS 키체인 암호 프롬프트도 띄우지 않습니다. 자격 증명은 로컬 전용 파일(`0600`)에 저장되며 [age](https://age-encryption.org) 암호화 내보내기/가져오기 및 개인 COS/OSS/S3 버킷 백업을 지원합니다.
+- **다국어 UI 기본 지원**: English, 简体中文, 한국어, Português (Brasil) 4개 언어 완벽 동기화.
+
+---
+
+## 지원 스토어
+
+| 스토어 | 플랫폼 | 상태 / 반려 사유 | 업로드 및 제출 | 문구 / 미디어 동기화 | 비고 |
+| --- | --- | :---: | :---: | :---: | --- |
+| **App Store** | iOS | 지원 | 지원 (`.ipa`) | 지원 | Build Uploads API 직전송; 인증서/프로파일 관리 지원 |
+| **Mac App Store** | macOS | 지원 | 지원 (`.ipa` / `.pkg`) | 지원 | App Store Connect API 키 공유 |
+| **Google Play** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Service Account JSON |
+| **Huawei AppGallery (CN)** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Publishing API v2 |
+| **Huawei HarmonyOS** | HarmonyOS | 지원 | 지원 (`.app`) | 지원 | AGC 자격 증명 공유 |
+| **Huawei AppGallery (Global)** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | AGC 자격 증명 공유 |
+| **Honor** | Android | 지원 | 지원 (`.apk`) | 지원 | Honor Publishing API |
+| **Xiaomi** | Android | 추론* | 지원 (`.apk`) | 아이콘 + 개인정보 URL 자동 재사용 | *Xiaomi `/dev/query`는 심사 상태를 반환하지 않아 로컬 기록으로 추론 |
+| **OPPO** | Android | 지원 | 지원 (`.apk`) | 아이콘 및 스크린샷 | OPPO Publishing API |
+| **vivo** | Android | 지원 | 지원 (`.apk`) | 콘솔에서 수동 관리 | vivo Publishing API |
+| **Samsung Galaxy Store** | Android | 지원 | 지원 (`.apk`) | — | Seller Portal API |
+| **Amazon Appstore** | Android | 지원 | 지원 (`.apk`) | — | App Submission API |
+| **Microsoft Store** | Windows | 지원 | 지원 (`.msix` / `.appx`) | — | Store Submission API |
+| **RuStore** | Android | 지원 | 지원 (`.apk`) | — | RuStore Public API |
+| **Tencent MyApp** | Android | 읽기 전용 | — | — | 어댑터 구현 완료, 실계정 검증 대기 |
+| **ONE store / GetApps Global** | Android | — | — | — | 공개 배포 API 없음 |
+
+---
+
+## 빠른 시작
+
+[Rust](https://rustup.rs) 1.92 이상이 필요합니다. macOS는 Xcode CLI 도구(`xcode-select --install`), Linux는 [Tauri 2 사전 요구 사항](https://v2.tauri.app/start/prerequisites/)을 설치하세요.
+
+```bash
+git clone https://github.com/happydigua/AppRecch.git
+cd AppRecch
+
+# 데스크톱 앱 실행
+cargo run -p apprecch-desktop
+
+# CLI 실행
+cargo run -p apprecch-cli -- stores --json
+cargo test --workspace
+```
+
+설치 패키지(`.dmg`, `.msi`, `.AppImage`) 빌드:
+
+```bash
+cargo install tauri-cli --version "^2"
+cd crates/desktop && cargo tauri build
+```
+
+## AI 코딩 도구 연동 (MCP)
+
+```bash
+cargo install --path crates/cli
+claude mcp add apprecch -- apprecch mcp              # Claude Code
+codex mcp add apprecch -- apprecch mcp               # Codex
+gemini mcp add -s user apprecch apprecch mcp         # Gemini CLI
+```
+
+Cursor, Windsurf, Trae, Kiro, CodeBuddy 등에서는 MCP 설정에 다음을 추가하세요:
+
+```json
+{ "mcpServers": { "apprecch": { "command": "apprecch", "args": ["mcp"] } } }
+```
+
+## 피드백 및 라이선스
+
+- **이슈 환영**: 버그 제보, 스토어 정책 변경, 반려 사유 제보, 스토어 추가 요청을 환영합니다. 라이선스를 단순하게 유지하기 위해 외부 PR은 받지 않습니다.
+- **라이선스**: [CC BY-NC-SA 4.0](LICENSE). 개인 · 학습 · 연구 등 비상업적 용도는 무료이며, 기업이 자사 앱을 배포하는 경우를 포함한 모든 상업적 사용에는 별도의 서면 상업 라이선스가 필요합니다. "AppRecch" 이름과 로고는 보호됩니다.

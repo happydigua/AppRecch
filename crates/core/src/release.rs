@@ -1,0 +1,728 @@
+//! Uploading a new version to a store and submitting it for review.
+//!
+//! Every release is two calls: [`plan`] reads the package, checks it
+//! against the app and the store's current version (read-only queries
+//! only), and lists every write call that would be made. [`execute`] makes
+//! those calls, and only for the plan it is given back: the plan carries a
+//! `confirm` code that changes if the package, notes or account change.
+//!
+//! A submission is never retried automatically: duplicate submissions can
+//! trigger store risk controls. A failed step is reported with what was
+//! already sent, and the same package can't be submitted again to the same
+//! store within an hour unless the caller says so.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::adapters::{self, ErrorKind, StoreError};
+use crate::apps::App;
+use crate::creds::Vault;
+use crate::http::Transport;
+use crate::package::{self, PackageInfo};
+
+/// What a release sends to one store.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ReleaseInput {
+    pub store: String,
+    pub package_path: PathBuf,
+    /// What's new in this version (shown in the store).
+    #[serde(default)]
+    pub notes: String,
+    /// Unix time to go live after approval; `None` = as soon as approved.
+    #[serde(default)]
+    pub release_at: Option<u64>,
+    /// Privacy policy URL (Xiaomi sends it with every version).
+    #[serde(default)]
+    pub privacy_url: Option<String>,
+    /// App icon image (Xiaomi's docs list it for every push).
+    #[serde(default)]
+    pub icon: Option<PathBuf>,
+    /// App screenshots (Xiaomi supports screenshot_1..screenshot_5 alongside APK in /dev/push).
+    #[serde(default)]
+    pub screenshots: Vec<PathBuf>,
+    /// Auto-sync changed local icon/screenshots before submitting (Huawei/Honor) or attach with APK (Xiaomi).
+    #[serde(default)]
+    pub sync_media: bool,
+}
+
+impl PlannedCall {
+    pub fn new(step: &str, method: &str, endpoint: impl Into<String>) -> Self {
+        PlannedCall { step: step.into(), method: method.into(), endpoint: endpoint.into(), params: vec![], file: None }
+    }
+    pub fn param(mut self, k: &str, v: impl ToString) -> Self {
+        self.params.push((k.into(), v.to_string()));
+        self
+    }
+    pub fn file(mut self, info: &PackageInfo) -> Self {
+        self.file = Some((info.file_name.clone(), info.size));
+        self
+    }
+}
+
+/// `2024-01-01T01:01:01+0800` in China time.
+pub fn china_time(unix: u64) -> String {
+    let t = unix as i64 + 8 * 3600;
+    let (days, secs) = (t.div_euclid(86_400), t.rem_euclid(86_400));
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}+0800", secs / 3600, secs % 3600 / 60, secs % 60)
+}
+
+/// One write call a release would make. Secrets never appear here.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PlannedCall {
+    /// Short step id: `upload_url`, `upload`, `bind`, `notes`, `submit`, …
+    pub step: String,
+    pub method: String,
+    /// Host and path, without query parameters.
+    pub endpoint: String,
+    /// Parameters that matter to the developer (package, version, notes…).
+    pub params: Vec<(String, String)>,
+    /// The file sent in this call, if any: name and size.
+    pub file: Option<(String, u64)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Check {
+    pub severity: Severity,
+    /// Stable id for translations: `package_mismatch`, `version_not_higher`, …
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Plan {
+    pub store: String,
+    pub app: String,
+    pub package: Option<PackageInfo>,
+    pub notes: String,
+    pub release_at: Option<u64>,
+    /// The store's current version, when the read-only query worked.
+    pub live_version: Option<String>,
+    pub live_version_code: Option<i64>,
+    pub checks: Vec<Check>,
+    pub calls: Vec<PlannedCall>,
+    /// Local media vs. last-synced state for this store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_diff: Option<crate::metadata::MediaDiff>,
+    /// Pass this back to `execute`; empty when there are errors.
+    pub confirm: String,
+}
+
+impl Plan {
+    pub fn ok(&self) -> bool {
+        !self.checks.iter().any(|c| c.severity == Severity::Error)
+    }
+}
+
+/// What happened when a plan was executed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Outcome {
+    pub store: String,
+    pub ok: bool,
+    /// Steps that completed, in order.
+    pub done: Vec<String>,
+    /// The step that failed and why.
+    pub failed_step: Option<String>,
+    pub error: Option<StoreError>,
+    /// The store's own id for the submission, when it returns one.
+    pub reference: Option<String>,
+    pub at: u64,
+}
+
+/// Stores that can take a new version through their API here.
+pub const RELEASABLE: [&str; 14] = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
+
+fn check(sev: Severity, code: &str, msg: impl Into<String>) -> Check {
+    Check { severity: sev, code: code.into(), message: msg.into() }
+}
+
+/// Reads the package and the store's current state, and lists the calls a
+/// release would make. Sends nothing that changes anything.
+pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInput) -> Plan {
+    let mut p = Plan {
+        store: input.store.clone(),
+        app: app.name.clone(),
+        package: None,
+        notes: input.notes.trim().to_string(),
+        release_at: input.release_at,
+        live_version: None,
+        live_version_code: None,
+        checks: vec![],
+        calls: vec![],
+        media_diff: None,
+        confirm: String::new(),
+    };
+    if !RELEASABLE.contains(&input.store.as_str()) {
+        p.checks.push(check(Severity::Error, "unsupported", format!("{} can't take a new version through its API here yet", input.store)));
+        return p;
+    }
+    let info = match package::parse(&input.package_path) {
+        Ok(i) => i,
+        Err(e) => {
+            p.checks.push(check(Severity::Error, "unreadable", e));
+            return p;
+        }
+    };
+    local_checks(app, &input.store, &info, &mut p.checks);
+    if p.notes.is_empty() {
+        p.checks.push(check(Severity::Warning, "no_notes", "no release notes: the store will show none, or reject versions that need them"));
+    }
+    // Compare local media (icon + screenshots) against last-synced state for this store.
+    let app_meta_dir = crate::metadata::app_dir(&app.id);
+    let mdiff = crate::metadata::diff_media_sync(&app_meta_dir, &input.store);
+    let mut media_calls: Vec<PlannedCall> = vec![];
+    if mdiff.has_local && mdiff.changed {
+        match mdiff.sync_mode.as_str() {
+            "auto" => {
+                if input.sync_media {
+                    let assets = crate::metadata::load_media(&app_meta_dir, false);
+                    let ic = if mdiff.icon_changed { assets.icon.as_ref() } else { None };
+                    let sc = if mdiff.screenshots_changed { assets.screenshots.as_slice() } else { &[] };
+                    if ic.is_some() || !sc.is_empty() {
+                        let filtered = crate::metadata::MediaAssets {
+                            dir: assets.dir.clone(),
+                            icon: ic.cloned(),
+                            screenshots: sc.to_vec(),
+                        };
+                        for c in crate::metadata::check_media(&filtered, &[input.store.clone()]) {
+                            for msg in c.issues_zh {
+                                p.checks.push(check(Severity::Error, "media_spec", msg));
+                            }
+                        }
+                        if p.ok() && input.store != "xiaomi" && input.store != "oppo" {
+                            match adapters::media_calls(vault, &input.store, "zh-CN", ic, sc) {
+                                Ok(mc) => media_calls = mc,
+                                Err(e) => p.checks.push(check(Severity::Warning, "media_plan_failed", e.to_string())),
+                            }
+                        }
+                    }
+                } else {
+                    p.checks.push(check(
+                        Severity::Warning,
+                        "media_unsynced",
+                        "本地图标或截图有更新，尚未同步到该商店（建议勾选「发版前自动同步最新素材」，避免因旧图被拒）",
+                    ));
+                }
+            }
+            "icon_only" => {
+                if mdiff.icon_changed && input.icon.is_none() {
+                    p.checks.push(check(
+                        Severity::Warning,
+                        "media_unsynced",
+                        "本地图标有更新，勾选「发版前自动同步最新素材」将随本次小米发版一并提交",
+                    ));
+                }
+                if mdiff.screenshots_changed {
+                    p.checks.push(check(
+                        Severity::Warning,
+                        "media_console_only",
+                        "本地截图有更新，小米接口暂不支持自动更新截图，请在提交后前往小米后台核对截图",
+                    ));
+                }
+            }
+            _ => {
+                p.checks.push(check(
+                    Severity::Warning,
+                    "media_console_only",
+                    "本地图标或截图有更新，该商店暂不支持接口同步素材，请前往商店后台同步最新图片，避免因旧图被拒",
+                ));
+            }
+        }
+    }
+    if mdiff.has_local {
+        p.media_diff = Some(mdiff);
+    }
+    // Store's current version (read-only).
+    let expected = app.package_for(&input.store).unwrap_or(&info.package).to_string();
+    match adapters::query_with(vault, t, &input.store, &expected, app.store_app_id(&input.store)) {
+        Ok(s) => {
+            p.live_version = s.version_name.clone();
+            p.live_version_code = s.version_code;
+            if let (Some(live), Some(new)) = (s.version_code, info.version_code) {
+                if new <= live {
+                    p.checks.push(check(Severity::Error, "version_not_higher", format!("version code {new} is not higher than the store's {live}")));
+                }
+            }
+            if matches!(s.status, Some(crate::Status::InReview)) {
+                p.checks.push(check(Severity::Warning, "in_review", "a version is in review at this store now; submitting may be refused or replace it"));
+            }
+        }
+        Err(e) if e.kind == ErrorKind::AppNotFound => {
+            p.checks.push(check(Severity::Error, "app_not_found", "the app isn't in this store account yet; create it in the store console first (first releases need console-only details)"));
+        }
+        Err(e) => {
+            if matches!(e.kind, ErrorKind::NotConfigured | ErrorKind::AuthFailed) {
+                p.checks.push(check(Severity::Error, "account_missing", format!("the store account isn't set up or was refused: {e}")));
+            } else {
+                p.checks.push(check(Severity::Warning, "query_failed", format!("couldn't read the store's current version: {e}")));
+            }
+        }
+    }
+    match adapters::release_calls(vault, &input.store, &info, input) {
+        Ok(mut calls) => {
+            if !media_calls.is_empty() {
+                media_calls.append(&mut calls);
+                p.calls = media_calls;
+            } else {
+                p.calls = calls;
+            }
+        }
+        Err(e) => p.checks.push(check(Severity::Error, "plan_failed", e.to_string())),
+    }
+    if p.ok() {
+        p.confirm = confirm_code_with_media(&input.store, &info, &p.notes, input.release_at, input.sync_media);
+    }
+    p.package = Some(info);
+    p
+}
+
+fn local_checks(app: &App, store: &str, info: &PackageInfo, out: &mut Vec<Check>) {
+    use package::Kind::*;
+    let harmony = store == "huawei_harmony";
+    let apple = matches!(store, "app_store" | "mac_app_store");
+    let aab_ok = matches!(store, "huawei_android" | "google_play" | "appgallery_global");
+    let (ok_kind, want) = if harmony {
+        (matches!(info.kind, App), ".app")
+    } else if apple {
+        (matches!(info.kind, Ipa), ".ipa")
+    } else if aab_ok {
+        (matches!(info.kind, Apk | Aab), ".apk or .aab")
+    } else {
+        (matches!(info.kind, Apk), ".apk")
+    };
+    if !ok_kind {
+        out.push(check(Severity::Error, "wrong_kind", format!("{store} takes {want}, not {}", info.file_name)));
+    }
+    match app.package_for(store) {
+        Some(p) if p != info.package => out.push(check(Severity::Error, "package_mismatch", format!("the package is {}, but this app is {p} at {store}", info.package))),
+        None => out.push(check(Severity::Error, "no_package", format!("this app has no package name for {store}"))),
+        _ => {}
+    }
+    if info.version_code.is_none() {
+        out.push(check(Severity::Warning, "no_version_code", "couldn't read the version code"));
+    }
+    let platform_fp = app.signing.get(if harmony { "harmony" } else if apple { "ios" } else { "android" });
+    match (platform_fp, &info.cert_sha256) {
+        (Some(want), Some(got)) if !package::same_fingerprint(want, got) => {
+            out.push(check(Severity::Error, "signature_mismatch", "the package is signed with a different certificate than this app's saved fingerprint; the store will refuse it as an update"))
+        }
+        (_, None) if !harmony => out.push(check(Severity::Warning, "unsigned", "no signing certificate found in the package")),
+        _ => {}
+    }
+    for w in &info.warnings {
+        out.push(check(Severity::Warning, "package", w.clone()));
+    }
+}
+
+/// Changes whenever anything that would be sent changes.
+pub fn confirm_code(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>) -> String {
+    let mut h = Sha256::new();
+    for part in [store, &info.sha256, notes, &release_at.map(|x| x.to_string()).unwrap_or_default()] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    hex::encode(&h.finalize()[..6])
+}
+
+fn confirm_code_with_media(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>, sync_media: bool) -> String {
+    if !sync_media {
+        return confirm_code(store, info, notes, release_at);
+    }
+    let mut h = Sha256::new();
+    for part in [store, &info.sha256, notes, &release_at.map(|x| x.to_string()).unwrap_or_default(), "sync_media=1"] {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    hex::encode(&h.finalize()[..6])
+}
+
+// ---- journal: what was submitted, to refuse accidental duplicates ----
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalEntry {
+    pub store: String,
+    pub app: String,
+    #[serde(default)]
+    pub package: Option<String>,
+    pub file_sha256: String,
+    pub version_name: Option<String>,
+    pub version_code: Option<i64>,
+    pub at: u64,
+    pub ok: bool,
+    pub failed_step: Option<String>,
+    pub done: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+pub fn journal_path() -> PathBuf {
+    crate::clients::active_dir().join("releases.json")
+}
+
+pub fn journal(path: &Path) -> Vec<JournalEntry> {
+    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Most recent successful submission for `(store, app_name / package)` with a known `version_code`.
+pub fn last_submission<'a>(
+    entries: &'a [JournalEntry],
+    store: &str,
+    app_name: Option<&str>,
+    package: &str,
+) -> Option<&'a JournalEntry> {
+    entries.iter().rev().find(|e| {
+        e.ok
+            && e.store == store
+            && e.version_code.is_some()
+            && (e.package.as_deref() == Some(package)
+                || app_name.is_some_and(|n| !n.is_empty() && e.app == n))
+    })
+}
+
+/// Infer Xiaomi's review outcome from local release history and `/dev/query`.
+pub fn infer_xiaomi_status(
+    state: &mut crate::adapters::RemoteState,
+    entries: &[JournalEntry],
+    app_name: Option<&str>,
+) {
+    if state.store != "xiaomi" {
+        return;
+    }
+    let last = last_submission(entries, "xiaomi", app_name, &state.package);
+
+    if state.status == Some(crate::status::Status::InReview) {
+        if let Some(last) = last {
+            if let (Some(sub_code), Some(live_code)) = (last.version_code, state.version_code) {
+                if sub_code > live_code {
+                    let live_ver = match &state.version_name {
+                        Some(vn) if !vn.is_empty() => format!("{vn} ({live_code})"),
+                        _ => format!("({live_code})"),
+                    };
+                    if let Some(vn) = &last.version_name {
+                        if !vn.is_empty() {
+                            state.version_name = Some(vn.clone());
+                        }
+                    }
+                    state.version_code = Some(sub_code);
+                    if state.reason.is_none() {
+                        state.reason = Some(format!("当前线上版本 {live_ver}"));
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    if state.status.is_some() {
+        return;
+    }
+
+    if let Some(last) = last {
+        if let (Some(sub_code), Some(live_code)) = (last.version_code, state.version_code) {
+            let sub_ver = match &last.version_name {
+                Some(vn) if !vn.is_empty() => format!("{vn} ({sub_code})"),
+                _ => format!("({sub_code})"),
+            };
+            if live_code >= sub_code {
+                state.status = Some(crate::status::Status::Live);
+                state.raw_status = format!("推测已上架（上次提交 {sub_ver}，当前允许更新）");
+            } else {
+                state.status = Some(crate::status::Status::Rejected);
+                state.raw_status = format!("疑似被拒或已撤回（上次提交 {sub_ver}，允许重新更新）");
+                state.reason = Some(format!(
+                    "根据本地提交记录推算：上次提交的 {sub_ver} 已结束审核，但线上版本仍为旧版，请前往小米开放平台查看具体原因。"
+                ));
+            }
+            return;
+        }
+    }
+
+    // No pending submission in local history, but Xiaomi reports an existing
+    // online package with updateVersion=true → treat as Live.
+    if state.version_code.is_some() || state.version_name.is_some() {
+        state.status = Some(crate::status::Status::Live);
+    }
+}
+
+fn record(path: &Path, e: JournalEntry) {
+    let mut list = journal(path);
+    list.push(e);
+    let keep = list.len().saturating_sub(500);
+    let list = &list[keep..];
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(t) = serde_json::to_string_pretty(list) {
+        let _ = std::fs::write(path, t);
+    }
+}
+
+/// Makes the calls of a plan. `confirm` must be the plan's code; the
+/// package is read again and must be unchanged. Never retries.
+pub fn execute(
+    vault: &dyn Vault,
+    t: &dyn Transport,
+    app: &App,
+    input: &ReleaseInput,
+    confirm: &str,
+    journal_file: &Path,
+    allow_repeat: bool,
+) -> Result<Outcome, String> {
+    let info = package::parse(&input.package_path)?;
+    let mut checks = vec![];
+    local_checks(app, &input.store, &info, &mut checks);
+    if let Some(c) = checks.iter().find(|c| c.severity == Severity::Error) {
+        return Err(c.message.clone());
+    }
+    let notes = input.notes.trim();
+    if let Some(at) = input.release_at {
+        if at <= crate::cache::now() {
+            return Err("the scheduled release time has passed; preview again".into());
+        }
+    }
+    if confirm.is_empty() || confirm != confirm_code_with_media(&input.store, &info, notes, input.release_at, input.sync_media) {
+        return Err("the package, notes or schedule changed since the preview; preview again".into());
+    }
+    let now = crate::cache::now();
+    if !allow_repeat {
+        if let Some(prev) = journal(journal_file)
+            .iter()
+            .rev()
+            .find(|e| e.store == input.store && e.file_sha256 == info.sha256 && e.failed_step.as_deref() != Some("process") && now.saturating_sub(e.at) < 3600)
+        {
+            return Err(format!(
+                "this package was already sent to {} {} minutes ago; check the store console before sending it again",
+                input.store,
+                now.saturating_sub(prev.at) / 60
+            ));
+        }
+    }
+    let mut done = vec![];
+    let app_meta_dir = crate::metadata::app_dir(&app.id);
+    // Auto-sync changed local media before submitting (Xiaomi & OPPO upload adapted media inside release()).
+    if input.sync_media
+        && input.store != "xiaomi"
+        && input.store != "oppo"
+        && crate::metadata::MEDIA_SUPPORTED.contains(&input.store.as_str())
+    {
+        let mdiff = crate::metadata::diff_media_sync(&app_meta_dir, &input.store);
+        if mdiff.changed {
+            let assets = crate::metadata::load_media(&app_meta_dir, false);
+            let ic = if mdiff.icon_changed { assets.icon.as_ref() } else { None };
+            let sc = if mdiff.screenshots_changed { assets.screenshots.as_slice() } else { &[] };
+            if ic.is_some() || !sc.is_empty() {
+                let pkg = app.package_for(&input.store).unwrap_or(&info.package);
+                let sync_res = crate::metadata::prepare_media_for_store(&app_meta_dir, &input.store, ic, sc)
+                    .and_then(|(ad_ic, ad_sc)| {
+                        adapters::put_media(vault, t, &input.store, pkg, "zh-CN", ad_ic.as_ref(), &ad_sc)
+                    });
+                match sync_res {
+                    Ok(()) => {
+                        done.push("sync_media".into());
+                        crate::metadata::record_media_sync(&app_meta_dir, &input.store, "zh-CN", ic, sc);
+                    }
+                    Err(e) => {
+                        let out = Outcome {
+                            store: input.store.clone(),
+                            ok: false,
+                            failed_step: Some("sync_media".into()),
+                            error: Some(e),
+                            reference: None,
+                            at: now,
+                            done,
+                        };
+                        record(
+                            journal_file,
+                            JournalEntry {
+                                store: out.store.clone(),
+                                app: app.name.clone(),
+                                package: Some(info.package.clone()),
+                                file_sha256: info.sha256.clone(),
+                                version_name: info.version_name.clone(),
+                                version_code: info.version_code,
+                                at: now,
+                                ok: false,
+                                failed_step: out.failed_step.clone(),
+                                done: out.done.clone(),
+                                reference: out.reference.clone(),
+                            },
+                        );
+                        return Ok(out);
+                    }
+                }
+            }
+        }
+    }
+    let r = adapters::release(vault, t, &input.store, &info, &ReleaseInput { notes: notes.to_string(), ..input.clone() }, &mut done);
+    let out = match r {
+        Ok(reference) => {
+            if (input.store == "xiaomi" || input.store == "oppo")
+                && (input.icon.is_some() || !input.screenshots.is_empty())
+            {
+                let assets = crate::metadata::load_media(&app_meta_dir, false);
+                let ic = if input.icon.is_some() { assets.icon.as_ref() } else { None };
+                let sc = if !input.screenshots.is_empty() { assets.screenshots.as_slice() } else { &[] };
+                crate::metadata::record_media_sync(&app_meta_dir, &input.store, "zh-CN", ic, sc);
+            }
+            Outcome { store: input.store.clone(), ok: true, failed_step: None, error: None, reference, at: now, done }
+        }
+        Err((step, e)) => Outcome { store: input.store.clone(), ok: false, failed_step: Some(step), error: Some(e), reference: None, at: now, done },
+    };
+    record(
+        journal_file,
+        JournalEntry {
+            store: out.store.clone(),
+            app: app.name.clone(),
+            package: Some(info.package.clone()),
+            file_sha256: info.sha256.clone(),
+            version_name: info.version_name.clone(),
+            version_code: info.version_code,
+            at: now,
+            ok: out.ok,
+            failed_step: out.failed_step.clone(),
+            done: out.done.clone(),
+            reference: out.reference.clone(),
+        },
+    );
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn china_time_format() {
+        assert_eq!(china_time(0), "1970-01-01T08:00:00+0800");
+        assert_eq!(china_time(1_704_070_861), "2024-01-01T09:01:01+0800");
+    }
+
+    fn apk(dir: &str, code: u32) -> PathBuf {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("apprecch-rel-{dir}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("a.apk");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        z.start_file("AndroidManifest.xml", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(&crate::package::tests::axml("com.acme.ledger", code, "1.0")).unwrap();
+        z.finish().unwrap();
+        p
+    }
+
+    fn app() -> App {
+        App { name: "Ledger".into(), android_package: "com.acme.ledger".into(), stores: vec!["honor".into()], ..Default::default() }
+    }
+
+    fn input(p: PathBuf) -> ReleaseInput {
+        ReleaseInput { store: "honor".into(), package_path: p, notes: "修复问题".into(), release_at: None, privacy_url: None, icon: None, screenshots: vec![], sync_media: false }
+    }
+
+    #[test]
+    fn plan_without_account_gives_no_code() {
+        let t = crate::http::MockTransport::new(|_| panic!("nothing should be sent"));
+        let p = plan(&crate::creds::MemoryVault::default(), &t, &app(), &input(apk("noacc", 5)));
+        assert!(!p.ok());
+        assert!(p.confirm.is_empty());
+        assert!(p.checks.iter().any(|c| c.code == "account_missing"));
+    }
+
+    #[test]
+    fn execute_needs_the_code_and_refuses_a_repeat() {
+        let path = apk("exec", 5);
+        let info = package::parse(&path).unwrap();
+        let t = crate::http::MockTransport::new(|_| panic!("nothing should be sent"));
+        let v = crate::creds::MemoryVault::default();
+        let j = path.with_file_name("releases.json");
+        let _ = std::fs::remove_file(&j);
+        let e = execute(&v, &t, &app(), &input(path.clone()), "000000000000", &j, false).unwrap_err();
+        assert!(e.contains("preview again"));
+        record(&j, JournalEntry {
+            store: "honor".into(), app: "Ledger".into(), package: Some("com.example.ledger".into()), file_sha256: info.sha256.clone(), version_name: None,
+            version_code: Some(5), at: crate::cache::now(), ok: false, failed_step: Some("upload".into()), done: vec![], reference: None,
+        });
+        let code = confirm_code("honor", &info, "修复问题", None);
+        let e = execute(&v, &t, &app(), &input(path), &code, &j, false).unwrap_err();
+        assert!(e.contains("already sent"));
+        assert!(t.requests.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn xiaomi_inference_handles_live_in_review_and_rejected() {
+        use crate::adapters::RemoteState;
+        use crate::status::Status;
+
+        // 1. No local journal yet, but online version exists & updateVersion=true -> Live
+        let mut st = RemoteState {
+            store: "xiaomi".into(),
+            package: "com.example.app".into(),
+            version_name: Some("1.2.8".into()),
+            version_code: Some(12803),
+            status: None,
+            raw_status: "允许提交更新".into(),
+            ..Default::default()
+        };
+        infer_xiaomi_status(&mut st, &[], Some("Demo"));
+        assert_eq!(st.status, Some(Status::Live));
+
+        let entry = JournalEntry {
+            store: "xiaomi".into(),
+            app: "Demo".into(),
+            package: Some("com.example.app".into()),
+            file_sha256: "abc".into(),
+            version_name: Some("1.2.39".into()),
+            version_code: Some(13525),
+            at: 1,
+            ok: true,
+            failed_step: None,
+            done: vec!["submit".into()],
+            reference: None,
+        };
+
+        // 2. updateVersion=false (InReview) with higher local submission -> shows new version + live note
+        let mut st_rev = RemoteState {
+            store: "xiaomi".into(),
+            package: "com.example.app".into(),
+            version_name: Some("1.2.8".into()),
+            version_code: Some(12803),
+            status: Some(Status::InReview),
+            raw_status: "不允许版本更新（一般是有版本正在审核）".into(),
+            ..Default::default()
+        };
+        infer_xiaomi_status(&mut st_rev, &[entry.clone()], Some("Demo"));
+        assert_eq!(st_rev.status, Some(Status::InReview));
+        assert_eq!(st_rev.version_name.as_deref(), Some("1.2.39"));
+        assert_eq!(st_rev.version_code, Some(13525));
+        assert_eq!(st_rev.reason.as_deref(), Some("当前线上版本 1.2.8 (12803)"));
+
+        // 3. updateVersion=true with higher local submission still not live -> Rejected
+        let mut st_rej = RemoteState {
+            store: "xiaomi".into(),
+            package: "com.example.app".into(),
+            version_name: Some("1.2.8".into()),
+            version_code: Some(12803),
+            status: None,
+            raw_status: "允许提交更新".into(),
+            ..Default::default()
+        };
+        infer_xiaomi_status(&mut st_rej, &[entry], Some("Demo"));
+        assert_eq!(st_rej.status, Some(Status::Rejected));
+    }
+}
