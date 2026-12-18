@@ -1,0 +1,73 @@
+<div align="center">
+
+# AppRecch
+
+**iOS-`.ipa` ohne Mac direkt von Windows & Linux in den App Store hochladen — One-Stop-Publishing für 14+ globale & chinesische App-Stores und Mini-Programme.**
+
+[![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
+![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
+![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+
+[🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · **🇩🇪 Deutsch** · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
+
+<br />
+
+<img src="../assets/hero.jpg" alt="AppRecch — Lokaler Multi-Store App-Publisher" width="900" />
+
+</div>
+
+<br />
+
+AppRecch ist ein **100 % lokaler Release-Manager ohne Vermittlungsserver**. Verknüpfen Sie Ihren Build-Ordner und veröffentlichen Sie `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` sowie WeChat-, Alipay- und Douyin-Mini-Programme in einer einzigen Pipeline für **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore und RuStore**.
+
+---
+
+## Highlights
+
+- **iOS-`.ipa` ohne Mac, Xcode oder Apple Transporter hochladen (Windows / Linux / macOS)**: Chunked Upload direkt an App Store Connect inklusive Status-Polling, Versions-Update und Einreichung sowie Verwaltung von Apple-Zertifikaten, Bundle IDs und Provisioning Profiles.
+- **14+ globale & chinesische App-Stores in einem Dashboard**: Live-Status, Review-Fortschritt und Ablehnungsgründe für App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung, Microsoft, Amazon und RuStore.
+- **WeChat-, Alipay- & Douyin-Mini-Programme**: Lokalen Projektordner auswählen, Plattform, AppID und Version (`manifest.json` / `package.json`) automatisch erkennen, per Klick hochladen und direkt zur Review-Konsole springen.
+- **3-Schritte-Release-Pipeline mit lokalen Vorabprüfungen**: Automatisches Scannen neuer Builds, Erkennung laufender Reviews, lokale Prüfung von Paketnamen, Signatur-Fingerabdrücken und Store-Texten sowie Echtzeit-Upload-Fortschritt.
+- **Store-Metadaten, Screenshots & Signaturschlüssel zentral verwalten**: Online- und lokale Texte/Screenshots vergleichen, Größen automatisch anpassen und Android-/HarmonyOS-/Apple-Zertifikate lokal verwalten.
+- **100 % lokal & verschlüsseltes Backup**: Keine Cloud-Server; alle Zugangsdaten bleiben in einer lokalen `0600`-Datei und lassen sich mit `age` verschlüsselt exportieren oder in eigenen COS/OSS/S3-Buckets sichern.
+- **Desktop-App + CLI (`--json`) + MCP-Server**: Nahtlose Integration in CI-Workflows sowie KI-Coding-Tools wie Claude Code, Codex, Gemini CLI und Cursor.
+
+---
+
+## Unterstützte Stores
+
+Ehrliche Unterstützung entlang der offiziellen Store-APIs:
+
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (Nur Lesen) · **WeChat / Alipay / Douyin Mini-Programme**
+
+---
+
+## Schnellstart
+
+Benötigt [Rust](https://rustup.rs) 1.92+ sowie die Tauri-2-Systemabhängigkeiten.
+
+```bash
+git clone https://github.com/happydigua/AppRecch.git
+cd AppRecch
+cargo run -p apprecch-desktop
+cargo test --workspace
+```
+
+---
+
+## KI-Tools verbinden (MCP)
+
+```bash
+cargo install --path crates/cli
+claude mcp add apprecch -- apprecch mcp
+codex mcp add apprecch -- apprecch mcp
+gemini mcp add -s user apprecch apprecch mcp
+```
+
+---
+
+## Lizenz
+
+Veröffentlicht unter [CC BY-NC-SA 4.0](../../LICENSE). Kostenlos für nicht-kommerzielle Nutzung; für jede kommerzielle Nutzung ist eine separate Lizenz erforderlich.

@@ -2,27 +2,25 @@
 
 # AppRecch
 
-**Publique seu app em 14+ lojas globais e chinesas a partir de um único app local em Rust — envie `.ipa` para a App Store pelo Windows e Linux sem Mac e sem Apple Transporter.**
+**Envie iOS `.ipa` para a App Store pelo Windows e Linux sem Mac — publicação unificada para 14+ lojas globais e chinesas e mini programas.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
-![Rust 1.92+](https://img.shields.io/badge/Rust-1.92%2B-orange?logo=rust)
-![Tauri 2](https://img.shields.io/badge/Tauri-2.0-24C8DB?logo=tauri)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 ![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [한국어](README.ko.md) · **Português (BR)**
+[🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · **🇧🇷 Português** · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
 <br />
 
-<img src="docs/assets/hero-pt-BR.jpg" alt="AppRecch — Publicador multi-lojas local-first" width="900" />
+<img src="../assets/hero-pt-BR.jpg" alt="AppRecch — Publicador multi-lojas local-first" width="900" />
 
 </div>
 
 <br />
 
-AppRecch é um gerenciador de lançamentos **100% local e sem servidores intermediários** (Rust + Tauri 2). Aponte para a pasta de builds do seu app e publique pacotes `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` e `.msix` para Huawei (Android, HarmonyOS, Global), Honor, Xiaomi, OPPO, vivo, App Store, Mac App Store, Google Play, Samsung Galaxy Store, Microsoft Store, Amazon Appstore e RuStore em um único fluxo.
+AppRecch é um gerenciador de lançamentos **100% local e sem servidores intermediários**. Aponte para a pasta de builds do seu app e publique pacotes `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` e `.msix` para Huawei (Android, HarmonyOS, Global), Honor, Xiaomi, OPPO, vivo, App Store, Mac App Store, Google Play, Samsung Galaxy Store, Microsoft Store, Amazon Appstore e RuStore em um único fluxo.
 
 ---
 
@@ -105,4 +103,4 @@ No Cursor, Windsurf, Trae, Kiro ou CodeBuddy, adicione à configuração MCP:
 ## Feedback e Licença
 
 - **Issues são bem-vindas**: bugs, mudanças de regras das lojas, motivos de rejeição e pedidos de novas lojas. Este repositório não aceita pull requests externos para manter o licenciamento simples.
-- **Licença**: [CC BY-NC-SA 4.0](LICENSE). Gratuito para uso pessoal, estudo e pesquisa (não comercial). Qualquer uso comercial — incluindo empresas publicando seus próprios apps — requer licença comercial por escrito. O nome e o logotipo "AppRecch" são reservados.
+- **Licença**: [CC BY-NC-SA 4.0](../../LICENSE). Gratuito para uso pessoal, estudo e pesquisa (não comercial). Qualquer uso comercial — incluindo empresas publicando seus próprios apps — requer licença comercial por escrito. O nome e o logotipo "AppRecch" são reservados.

@@ -1,0 +1,73 @@
+<div align="center">
+
+# AppRecch
+
+**Envoyez vos `.ipa` iOS sur l'App Store depuis Windows et Linux sans Mac — publication tout-en-un vers 14+ boutiques mondiales & chinoises et mini-programmes.**
+
+[![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
+![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
+![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+
+[🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · **🇫🇷 Français** · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
+
+<br />
+
+<img src="../assets/hero.jpg" alt="AppRecch — Outil local de publication multi-stores" width="900" />
+
+</div>
+
+<br />
+
+AppRecch est un gestionnaire de publication **100 % local et sans serveur intermédiaire**. Associez votre dossier de build pour déployer `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` ainsi que vos mini-programmes WeChat, Alipay et Douyin vers **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore et RuStore**.
+
+---
+
+## Points forts
+
+- **Envoi direct de `.ipa` iOS depuis Windows / Linux sans Mac ni Apple Transporter** : téléversement par morceaux vers App Store Connect, suivi du traitement, mise à jour de version et soumission, plus gestion des certificats, Bundle IDs et profils Apple.
+- **14+ boutiques mondiales et chinoises dans un tableau de bord unique** : suivi en temps réel des versions en ligne, validations et motifs de refus.
+- **Mini-programmes WeChat, Alipay et Douyin** : détection automatique de la plateforme, de l'AppID et de la version (`manifest.json` / `package.json`) depuis le dossier local, envoi en un clic et accès direct à la console de soumission.
+- **Assistant de publication en 3 étapes + vérifications locales** : détection des nouveaux paquets, exclusion automatique des boutiques déjà en cours de validation, contrôles de signature/métadonnées et progression réelle en temps réel.
+- **Fiches boutique, captures d'écran et certificats centralisés** : synchronisation des textes et visuels avec adaptation aux formats exigés, et coffre local pour clés Android, HarmonyOS et Apple.
+- **100 % local et sauvegarde chiffrée** : zéro serveur tiers ; secrets stockés localement (`0600`) avec export chiffré `age` ou sauvegarde vers votre propre bucket COS / OSS / S3.
+- **Application de bureau + CLI (`--json`) + serveur MCP** : prêt pour Claude Code, Codex, Gemini CLI et Cursor.
+
+---
+
+## Boutiques prises en charge
+
+Prise en charge transparente basée sur les API officielles :
+
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (lecture seule) · **Mini-programmes WeChat / Alipay / Douyin**
+
+---
+
+## Démarrage rapide
+
+Nécessite [Rust](https://rustup.rs) 1.92+ et les prérequis système Tauri 2.
+
+```bash
+git clone https://github.com/happydigua/AppRecch.git
+cd AppRecch
+cargo run -p apprecch-desktop
+cargo test --workspace
+```
+
+---
+
+## Connexion aux outils IA (MCP)
+
+```bash
+cargo install --path crates/cli
+claude mcp add apprecch -- apprecch mcp
+codex mcp add apprecch -- apprecch mcp
+gemini mcp add -s user apprecch apprecch mcp
+```
+
+---
+
+## Licence
+
+Publié sous licence [CC BY-NC-SA 4.0](../../LICENSE). Gratuit pour un usage non commercial ; une licence commerciale distincte est requise pour tout usage commercial.
