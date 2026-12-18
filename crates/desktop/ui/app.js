@@ -44,6 +44,7 @@ const state = {
   listingsTab: "media",
   editPublic: {},
   xiaomiLastOkAt: 0,
+  mp: { loaded: false, items: [], env: null, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} },
 };
 
 // ---------- helpers ----------
@@ -58,11 +59,44 @@ function t(key, vars = {}) {
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
   return s;
 }
+const RAW_ZH_KEYS = {
+  "已上架": "raw.cn.live",
+  "已上线": "raw.cn.live",
+  "上架审核不通过": "raw.cn.publish_rejected",
+  "已下架": "raw.cn.removed",
+  "待上架": "raw.cn.pending_release",
+  "审核中": "raw.cn.in_review",
+  "待审核": "raw.cn.pending_review",
+  "升级审核中": "raw.cn.update_in_review",
+  "更新审核中": "raw.cn.update_in_review",
+  "申请下架": "raw.cn.removal_requested",
+  "草稿": "raw.cn.draft",
+  "升级审核不通过": "raw.cn.update_rejected",
+  "更新审核不通过": "raw.cn.update_rejected",
+  "下架审核不通过": "raw.cn.removal_rejected",
+  "应用被开发者下架": "raw.cn.removed_by_dev",
+  "撤销上架": "raw.cn.release_withdrawn",
+  "预审中": "raw.cn.pre_review",
+  "预审不通过": "raw.cn.pre_review_rejected",
+  "审核通过": "raw.cn.approved",
+  "更新审核通过": "raw.cn.update_approved",
+  "审核不通过": "raw.cn.rejected",
+  "非审核状态": "raw.cn.not_in_review",
+  "编辑中，未提交审核": "raw.cn.editing_unsubmitted",
+  "撤销审核": "raw.cn.review_withdrawn",
+  "已撤销": "raw.cn.withdrawn",
+  "未提交": "raw.cn.not_submitted",
+  "允许提交更新": "raw.cn.update_allowed",
+  "不允许版本更新（一般是有版本正在审核）": "raw.cn.update_blocked_review",
+  "开发者已撤回更新，线上仍是旧版本": "raw.cn.update_withdrawn_old_live",
+};
+
 function formatRawStatus(raw) {
   if (!raw) return "";
-  const mapPart = (part) => {
-    const trimmed = part.trim();
+  const mapToken = (tok) => {
+    const trimmed = tok.trim();
     if (!trimmed) return "";
+    if (RAW_ZH_KEYS[trimmed] && state.strings[RAW_ZH_KEYS[trimmed]]) return state.strings[RAW_ZH_KEYS[trimmed]];
     const stripped = trimmed.replace(/^RELEASE_LIFECYCLE_STATE_/, "");
     if (state.strings["track." + stripped]) return state.strings["track." + stripped];
     if (state.strings["raw." + stripped]) return state.strings["raw." + stripped];
@@ -72,6 +106,17 @@ function formatRawStatus(raw) {
     if (stripped.endsWith("_DELAYED") && state.strings["raw._DELAYED"]) return state.strings["raw._DELAYED"];
     if (stripped.startsWith("UNDER_") && state.strings["raw.UNDER_REVIEW"]) return state.strings["raw.UNDER_REVIEW"];
     if (stripped.startsWith("BETA_") && state.strings["raw._BETA"]) return state.strings["raw._BETA"];
+    return trimmed;
+  };
+  const mapPart = (part) => {
+    const trimmed = part.trim();
+    if (!trimmed) return "";
+    const direct = mapToken(trimmed);
+    if (direct !== trimmed) return direct;
+    if (trimmed.includes("，")) {
+      const sep = zh() ? "，" : ", ";
+      return trimmed.split("，").map(mapToken).filter(Boolean).join(sep);
+    }
     return trimmed;
   };
   return String(raw).split(" · ").map(mapPart).filter(Boolean).join(" · ");
@@ -148,6 +193,34 @@ const SET_STORES = {
 };
 const SET_STORES_FLAT = Object.values(SET_STORES).flat();
 const setForStore = (store) => Object.keys(SET_STORES).find((k) => SET_STORES[k].includes(store));
+const isSetConfigured = (setId) =>
+  !!state.credStatus.find((c) => c.id === setId)?.configured ||
+  state.accounts.some((a) => a.set === setId && a.configured);
+function storeMatchesApp(storeId, app) {
+  if (!app) return false;
+  if (storeId === "app_store") return !!(app.ios_bundle_id || "").trim();
+  if (storeId === "mac_app_store") return !!(app.ios_bundle_id || "").trim() && !app.stores.includes("app_store");
+  if (storeId === "huawei_harmony") return !!(app.harmony_bundle || "").trim();
+  if (storeId === "microsoft") return !!((app.store_ids || {}).microsoft || "").trim();
+  return !!(app.android_package || "").trim();
+}
+function unaddedConfiguredStores(app) {
+  if (!app) return [];
+  return state.stores
+    .filter((s) => s.available && !app.stores.includes(s.id) && isSetConfigured(setForStore(s.id)) && storeMatchesApp(s.id, app))
+    .map((s) => s.id);
+}
+async function enableAppStores(app, storeIds) {
+  if (!app) return;
+  const toAdd = storeIds.filter((id) => !app.stores.includes(id));
+  if (!toAdd.length) return;
+  const next = { ...app, stores: [...app.stores, ...toAdd] };
+  state.lib = await invoke("save_app", { app: next });
+  renderSidebar();
+  const updated = state.lib.apps.find((a) => a.id === app.id) || next;
+  toast(t("dash.addedStores", { stores: toAdd.map((id) => storeName(findStore(id)) || id).join(zh() ? "、" : ", ") }));
+  await refreshStatus(updated, state.statusByApp[updated.id] ? toAdd : null);
+}
 const NO_API_URLS = {
   xiaomi_global: "https://global.developer.mi.com/",
   one_store: "https://dev.onestore.co.kr/",
@@ -341,6 +414,7 @@ async function switchClient(id) {
   state.pkgs = { app: null, list: [] };
   state.pkgDirScan = { app: null, dir: "", items: [], busy: false, error: null };
   state.selected = null;
+  state.mp = { loaded: false, items: [], env: state.mp.env, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} };
   await loadCreds();
   renderSidebar();
   await render();
@@ -378,20 +452,27 @@ async function loadLang(lang) {
   state.strings = { ...state.fallback, ...strings };
   state.lang = lang;
   document.documentElement.lang = lang;
+  document.documentElement.dir = lang.startsWith("ar") ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
   if (state.languages.length && $("#app-switch")?.innerHTML) renderSidebar();
   if (state.info) $("#foot-version").textContent = t("foot.version", { v: state.info.version });
 }
 
 // Picks the best available language from the system's preferred list:
-// exact match first (pt-BR), then the same base language (pt-PT -> pt-BR).
+// exact match first (pt-BR), Traditional vs Simplified Chinese script/region, then base language.
 function systemLang() {
   const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || FALLBACK];
   const codes = state.languages.map((l) => l.code);
   for (const p of prefs) {
-    const exact = codes.find((c) => c.toLowerCase() === p.toLowerCase());
+    const low = p.toLowerCase();
+    const exact = codes.find((c) => c.toLowerCase() === low);
     if (exact) return exact;
-    const base = codes.find((c) => c.split("-")[0] === p.split("-")[0].toLowerCase());
+    if (low.startsWith("zh")) {
+      const isHant = /-(hant|tw|hk|mo)\b/.test(low);
+      const zhTarget = isHant ? "zh-TW" : "zh-CN";
+      if (codes.includes(zhTarget)) return zhTarget;
+    }
+    const base = codes.find((c) => c.split("-")[0] === low.split("-")[0]);
     if (base) return base;
   }
   return FALLBACK;
@@ -452,6 +533,26 @@ const STORE_BRAND = {
   lenovo: { bg: "#E2231A", ch: "L" },
 };
 
+function translateReasonLine(line) {
+  let m;
+  if ((m = line.match(/^当前线上版本\s+(.+)$/))) {
+    return t("reason.liveVersion", { ver: m[1] });
+  }
+  if ((m = line.match(/^已上传构建\s+(.+?)（处理完成，待绑定提审）$/))) {
+    return t("reason.appleBuildValid", { label: m[1] });
+  }
+  if ((m = line.match(/^已上传构建\s+(.+?)（Apple 云端处理中）$/))) {
+    return t("reason.appleBuildProcessing", { label: m[1] });
+  }
+  if ((m = line.match(/^构建\s+(.+?)\s+校验未通过（(.+?)）$/))) {
+    return t("reason.appleBuildInvalid", { label: m[1], state: m[2] });
+  }
+  if ((m = line.match(/^已上传构建\s+(.+)$/))) {
+    return t("reason.appleBuildUploaded", { label: m[1] });
+  }
+  return line;
+}
+
 function formatReason(raw) {
   if (!raw) return "";
   let text = String(raw).trim();
@@ -466,7 +567,7 @@ function formatReason(raw) {
   }
   return text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => translateReasonLine(l.trim()))
     .filter(Boolean)
     .join(" ");
 }
@@ -673,7 +774,9 @@ function renderSidebar() {
 }
 
 function blankApp() {
-  const stores = state.stores.filter((s) => s.available && s.region === "mainland").map((s) => s.id);
+  const stores = state.stores
+    .filter((s) => s.available && (s.region === "mainland" || (s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))))
+    .map((s) => s.id);
   return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", store_ids: {}, stores };
 }
 
@@ -2591,6 +2694,10 @@ const pages = {
     const rejBanner = rej
       ? `<div class="alert"><div><div class="t1">${esc(t("dash.rejected", { store: zh() ? rej.store_zh : rej.store_en, note: rej.state.reason || formatRawStatus(rej.state.raw_status) || "-" }))}</div><div class="muted small">${esc(t("dash.rejectedSub"))}</div></div><a class="btn sm" href="#detail/${esc(rej.store)}">${esc(t("dash.rejectedGo"))}</a></div>`
       : "";
+    const unadded = unaddedConfiguredStores(app);
+    const unaddedBanner = unadded.length
+      ? `<div class="notice row" style="justify-content:space-between;align-items:center"><div>${esc(t("dash.unaddedHint", { stores: unadded.map((id) => storeName(findStore(id)) || id).join(zh() ? "、" : ", ") }))}</div><div class="row" style="gap:6px">${unadded.map((id) => `<button type="button" class="btn sm primary" data-enable-store="${esc(id)}" ${state.querying ? "disabled" : ""}>+ ${esc(storeName(findStore(id)) || id)}</button>`).join("")}${unadded.length > 1 ? `<button type="button" class="btn sm" id="enable-all-stores" ${state.querying ? "disabled" : ""}>${esc(t("dash.enableAll"))}</button>` : ""}</div></div>`
+      : "";
     const body = filteredRows
       .map((r) => {
         const name = zh() ? r.store_zh : r.store_en;
@@ -2638,6 +2745,7 @@ const pages = {
       <div class="muted small">${esc(t("dash.realSub"))} · <span title="${esc(cached ? cached.at.toLocaleString(state.lang) : "")}">${esc(liveWhen(app))}</span></div>
       ${kpiGrid}
       ${rejBanner}
+      ${unaddedBanner}
       ${table}
       <div class="foot"><div>${esc(t("dash.foot"))}</div><a href="#stores">${esc(t("dash.more"))}</a></div>`;
   },
@@ -2831,7 +2939,7 @@ const pages = {
             const x = u.info;
             const name = x?.file_name || u.path.split(/[\\/]/).pop();
             const ts = u.modified_at
-              ? new Date(u.modified_at * 1000).toLocaleString(zh() ? "zh-CN" : undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+              ? new Date(u.modified_at * 1000).toLocaleString(state.lang, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
               : "";
             const verStr = x ? [x.version_name, x.version_code != null ? `(${x.version_code})` : ""].filter(Boolean).join(" ") : "";
             const toggleControl = u.source === "scan"
@@ -3647,6 +3755,175 @@ const pages = {
       <div class="muted small">${esc(t("client.deleteNote"))}</div>`;
   },
 
+  async miniprogram() {
+    if (!state.mp.loaded) {
+      const [items, env] = await Promise.all([
+        invoke("mp_list").catch(() => []),
+        invoke("mp_env").catch(() => null),
+      ]);
+      state.mp.items = items;
+      state.mp.env = env;
+      state.mp.loaded = true;
+      const b = $("#badge-mp");
+      if (b) { b.hidden = !items.length; b.textContent = String(items.length); }
+    }
+    const MP_META = {
+      wechat: { label: t("mp.plat.wechat"), short: zh() ? "微" : "WX", color: "#07C160", keyLabel: t("mp.keyWechat"), keyHint: t("mp.keyWechatHint") },
+      alipay: { label: t("mp.plat.alipay"), short: zh() ? "支" : "AP", color: "#1677FF", keyLabel: t("mp.keyAlipay"), keyHint: t("mp.keyAlipayHint") },
+      douyin: { label: t("mp.plat.douyin"), short: zh() ? "抖" : "DY", color: "#111827", keyLabel: t("mp.keyDouyin"), keyHint: t("mp.keyDouyinHint") },
+    };
+    const env = state.mp.env || {};
+    const envChip = (label, ok, sub) => `<span class="pill ${ok ? "s-live" : "s-unknown"}" title="${esc(sub || "")}">${esc(label)}${sub ? " · " + esc(sub) : ""}</span>`;
+    const envBar = `<div class="banner"><span class="muted small">${esc(t("mp.envLabel"))}</span>
+      ${envChip("Node.js", !!env.node, env.node ? "OK" : t("mp.envMissing"))}
+      ${envChip("miniprogram-ci", !!(env.miniprogram_ci || env.npx), env.miniprogram_ci ? "CLI" : env.npx ? "npx" : t("mp.envMissing"))}
+      ${envChip("minidev", !!(env.minidev || env.npx), env.minidev ? "CLI" : env.npx ? "npx" : t("mp.envMissing"))}
+      ${envChip("tma", !!env.tma, env.tma ? "CLI" : t("mp.envOptional"))}</div>`;
+
+    const ed = state.mp.edit;
+    const ins = state.mp.editInspect;
+    let editor = "";
+    if (ed) {
+      const pm = MP_META[ed.platform] || MP_META.wechat;
+      const hasSavedKey = ed.id ? state.mp.items.find((x) => x.id === ed.id)?.key_configured : false;
+      const detNote = ins?.exists
+        ? `<div class="notice small">${esc(t("mp.detectedSummary", { version: ins.version || "—", source: ins.version_source || "—", dir: ins.upload_dir || ed.project_dir }))}</div>`
+        : ed.project_dir && ins && !ins.exists
+        ? `<div class="alert warn small">${esc(t("mp.dirMissing"))}</div>`
+        : "";
+      editor = `<form class="card stack" id="mp-form">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(ed.id ? t("mp.editTitle") : t("mp.addTitle"))}</h2></div>
+        <div class="field" style="max-width:none">
+          <span>${esc(t("mp.projectDir"))}</span>
+          <div class="row" style="gap:8px">
+            <input type="text" name="project_dir" id="mp-dir-input" value="${esc(ed.project_dir)}" placeholder="/Users/.../my-miniprogram" style="flex:1;min-width:260px" required>
+            <button type="button" class="btn" id="mp-pick-dir">${esc(t("mp.pickDir"))}</button>
+          </div>
+        </div>
+        ${detNote}
+        <div class="grid3">
+          <label class="field"><span>${esc(t("mp.platform"))}</span>
+            <select name="platform" id="mp-plat-select">
+              ${["wechat", "alipay", "douyin"].map((p) => `<option value="${p}" ${ed.platform === p ? "selected" : ""}>${esc(MP_META[p].label)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="field"><span>${esc(t("mp.name"))}</span><input type="text" name="name" value="${esc(ed.name)}" required></label>
+          <label class="field"><span>AppID</span><input type="text" name="app_id" class="mono" value="${esc(ed.app_id)}" placeholder="wx..." spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>${esc(t("mp.uploadDir"))}</span><input type="text" name="upload_dir" class="mono" value="${esc(ed.upload_dir || "")}" placeholder="${esc(t("mp.uploadDirHint"))}" spellcheck="false"></label>
+          ${ed.platform === "wechat" ? `<label class="field"><span>${esc(t("mp.robot"))}</span><input type="text" name="robot" class="mono" value="${esc(ed.robot || 1)}" placeholder="1-30"></label>` : "<div></div>"}
+        </div>
+        ${ed.platform !== "douyin" ? `<label class="field" style="max-width:none">
+          <div class="row" style="justify-content:space-between"><span>${esc(pm.keyLabel)}</span><button type="button" class="btn sm" id="mp-pick-key">${esc(t("mp.pickKeyFile"))}</button></div>
+          <textarea name="private_key" id="mp-key-input" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="${esc(hasSavedKey ? t("cr.keepBlank") : pm.keyHint)}"></textarea>
+        </label>` : `<div class="muted small">${esc(pm.keyHint)}</div>`}
+        <div class="row">
+          <button type="submit" class="btn primary">${esc(t("apps.save"))}</button>
+          <button type="button" class="btn" id="mp-cancel">${esc(t("cr.cancel"))}</button>
+        </div>
+      </form>`;
+    }
+
+    const fmtTime = (sec) => (sec ? new Date(sec * 1000).toLocaleString(state.lang) : "—");
+    const cards = state.mp.items
+      .map((m) => {
+        const pm = MP_META[m.platform] || MP_META.wechat;
+        const det = m.detected || {};
+        const draft = state.mp.drafts[m.id] || {
+          version: det.version || m.last_upload?.version || "1.0.0",
+          desc: "",
+        };
+        const busy = state.mp.busyId === m.id;
+        const res = state.mp.results[m.id];
+        const verBadge = det.version
+          ? `<span class="tag s-live">${esc(t("mp.localVer", { v: det.version }))}${det.version_source ? ` · ${esc(det.version_source)}` : ""}</span>`
+          : `<span class="tag s-unknown">${esc(t("mp.noVerDetected"))}</span>`;
+        const keyBadge =
+          m.platform === "douyin"
+            ? `<span class="tag s-unknown">CLI</span>`
+            : m.key_configured
+            ? `<span class="tag s-live">${esc(t("mp.keyOk"))}</span>`
+            : `<span class="tag s-rejected">${esc(t("mp.keyMissing"))}</span>`;
+        const lastLine = m.last_upload
+          ? `<div class="muted small">${esc(t("mp.lastUpload", { v: m.last_upload.version, time: fmtTime(m.last_upload.uploaded_at), status: m.last_upload.ok ? t("mp.ok") : t("mp.fail") }))}</div>`
+          : "";
+        let resBox = "";
+        if (res) {
+          if (res.qr_data_url) {
+            resBox = `<div class="notice stack" style="gap:10px">
+              <div class="row" style="justify-content:space-between"><b>${esc(t("mp.previewReady"))}</b><button type="button" class="btn sm" data-mp-clear-res="${esc(m.id)}">${esc(t("cr.cancel"))}</button></div>
+              <div class="row" style="align-items:center;gap:14px">
+                <img src="${esc(res.qr_data_url)}" alt="QR" style="width:148px;height:148px;border-radius:8px;background:#fff;padding:6px;border:1px solid var(--line)">
+                <div class="muted small">${esc(t("mp.previewHint"))}</div>
+              </div>
+            </div>`;
+          } else {
+            resBox = `<div class="alert ${res.ok ? "ok" : ""}">
+              <div>
+                <div class="t1">${esc(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"))}</div>
+                <div class="muted small">${esc(res.ok ? t("mp.uploadNextStep") : (res.output || "").split("\n").slice(-2).join(" "))}</div>
+              </div>
+              <div class="row" style="gap:6px">
+                ${res.ok ? `<a href="#" class="btn sm primary ext-link" data-open-url="${esc(res.console_url)}">${esc(t("mp.goAudit"))} ↗</a>` : ""}
+                <button type="button" class="btn sm" data-mp-clear-res="${esc(m.id)}">×</button>
+              </div>
+            </div>
+            ${res.output ? `<details class="fold small"><summary>${esc(t("mp.cliLog"))}</summary><pre class="code" style="margin-top:6px;max-height:220px;overflow:auto">${esc(res.output)}</pre></details>` : ""}`;
+          }
+        }
+        return `<article class="card stack" style="gap:12px" data-mp-card="${esc(m.id)}">
+          <div class="row" style="justify-content:space-between;align-items:flex-start">
+            <div class="row" style="gap:10px;align-items:center">
+              <span class="store-badge lg" style="background:${pm.color}">${esc(pm.short)}</span>
+              <div>
+                <div class="row" style="gap:8px;align-items:center">
+                  <strong style="font-size:15px">${esc(m.name)}</strong>
+                  <span class="muted small">${esc(pm.label)}</span>
+                  ${verBadge}
+                  ${keyBadge}
+                </div>
+                <div class="muted small mono" style="margin-top:2px">${esc(m.app_id || "—")} · ${esc(m.upload_dir || det.upload_dir || m.project_dir)}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:6px">
+              <a href="#" class="btn sm ext-link" data-open-url="${esc(m.console_url)}">${esc(t("mp.openConsole"))} ↗</a>
+              <button type="button" class="btn sm" data-mp-edit="${esc(m.id)}">${esc(t("apps.edit"))}</button>
+              <button type="button" class="btn sm" data-mp-del="${esc(m.id)}">${esc(t("cr.delete"))}</button>
+            </div>
+          </div>
+          ${!det.exists ? `<div class="alert warn small">${esc(t("mp.dirMissing"))}</div>` : ""}
+          <div class="row" style="gap:8px;align-items:center">
+            <input type="text" class="mono" style="width:130px" data-mp-ver="${esc(m.id)}" value="${esc(draft.version)}" placeholder="1.0.0" ${busy ? "disabled" : ""}>
+            <button type="button" class="btn sm" data-mp-bump="${esc(m.id)}" title="${esc(t("mp.bumpTitle"))}" ${busy ? "disabled" : ""}>+0.0.1</button>
+            <input type="text" style="flex:1;min-width:180px" data-mp-desc="${esc(m.id)}" value="${esc(draft.desc)}" placeholder="${esc(t("mp.descPlaceholder"))}" ${busy ? "disabled" : ""}>
+            <button type="button" class="btn primary" data-mp-upload="${esc(m.id)}" ${busy || !det.exists ? "disabled" : ""}>${esc(busy ? t("mp.uploading") : t("mp.uploadBtn"))}</button>
+            ${m.platform === "wechat" ? `<button type="button" class="btn" data-mp-preview="${esc(m.id)}" ${busy || !det.exists ? "disabled" : ""}>${esc(t("mp.previewBtn"))}</button>` : ""}
+          </div>
+          <div class="row muted small" style="justify-content:space-between">
+            <div>${det.modified_at ? esc(t("mp.dirUpdated", { time: fmtTime(det.modified_at) })) : ""}</div>
+            ${lastLine}
+          </div>
+          ${resBox}
+        </article>`;
+      })
+      .join("");
+
+    const empty = !state.mp.items.length && !ed
+      ? `<div class="empty"><div class="empty-ico">${ICON.plus}</div><h1>${esc(t("mp.emptyTitle"))}</h1><p class="muted">${esc(t("mp.emptySub"))}</p><button type="button" class="btn primary" id="mp-add-empty">${esc(t("mp.add"))}</button></div>`
+      : "";
+
+    return `<div class="head"><div><h1>${esc(t("mp.title"))}</h1><div class="muted">${esc(t("mp.sub"))}</div></div>
+        <div class="row">
+          <button type="button" class="btn" id="mp-refresh">${esc(t("mp.refresh"))}</button>
+          <button type="button" class="btn primary" id="mp-add">${ICON.plus}&nbsp;${esc(t("mp.add"))}</button>
+        </div></div>
+      ${envBar}
+      ${editor}
+      ${empty}
+      <div class="stack">${cards}</div>`;
+  },
+
   async settings() {
     const i = state.info;
     const pref = localStorage.getItem("langPref") || "system";
@@ -3773,6 +4050,13 @@ function wire(page) {
         render();
       })
     );
+    $$("[data-enable-store]").forEach((b) =>
+      b.addEventListener("click", () => enableAppStores(currentApp(), [b.dataset.enableStore]))
+    );
+    $("#enable-all-stores")?.addEventListener("click", () => {
+      const a = currentApp();
+      enableAppStores(a, unaddedConfiguredStores(a));
+    });
     $("#promise-ok")?.addEventListener("click", () => {
       localStorage.setItem("promiseSeen", "1");
       $("#promise")?.remove();
@@ -3971,10 +4255,28 @@ function wire(page) {
           if (btn) (btn.disabled = false), (btn.textContent = btn.dataset.text);
         }
         form.reset();
-        const id = form.dataset.account ? form.dataset.set + "|" + form.dataset.account : form.dataset.set;
+        const setId = form.dataset.set;
+        const account = form.dataset.account || null;
+        const id = account ? setId + "|" + account : setId;
         state.editing = null;
         toast(t(how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
+        await loadCreds();
         await verify(id);
+        const cur = currentApp();
+        const toAdd = (SET_STORES[setId] || []).filter(
+          (x) => cur && !cur.stores.includes(x) && findStore(x)?.available && storeMatchesApp(x, cur)
+        );
+        if (cur && toAdd.length) {
+          const names = toAdd.map((x) => storeName(findStore(x)) || x).join(zh() ? "、" : ", ");
+          if (await askYes(t("cr.addToAppAsk", { app: cur.name, stores: names }))) {
+            await enableAppStores(cur, toAdd);
+          }
+        } else {
+          for (const a of state.lib.apps) {
+            const rows = (SET_STORES[setId] || []).filter((x) => a.stores.includes(x) && accountFor(a, setId) === account);
+            if (rows.length) await refreshStatus(a, rows);
+          }
+        }
       } catch (err) {
         toast(errText(err));
       }
@@ -4612,6 +4914,183 @@ function wire(page) {
         toast(errText(err));
       }
     });
+  }
+
+  if (page === "miniprogram") {
+    const openNew = () => {
+      state.mp.edit = { id: "", name: "", platform: "wechat", app_id: "", project_dir: "", upload_dir: "", robot: 1 };
+      state.mp.editInspect = null;
+      render();
+    };
+    const inspectAndFill = async (dir) => {
+      if (!dir || !state.mp.edit) return;
+      state.mp.edit.project_dir = dir;
+      const ins = await invoke("mp_inspect_dir", { dir }).catch(() => null);
+      state.mp.editInspect = ins;
+      if (ins?.exists) {
+        if (ins.platform) state.mp.edit.platform = ins.platform;
+        if (ins.name && !state.mp.edit.name) state.mp.edit.name = ins.name;
+        if (ins.app_id) state.mp.edit.app_id = ins.app_id;
+        if (ins.upload_dir && ins.upload_dir !== dir) state.mp.edit.upload_dir = ins.upload_dir;
+      }
+      render();
+    };
+    $("#mp-add")?.addEventListener("click", openNew);
+    $("#mp-add-empty")?.addEventListener("click", openNew);
+    $("#mp-refresh")?.addEventListener("click", async () => {
+      state.mp.loaded = false;
+      await render();
+      toast(t("mp.refreshed"));
+    });
+    $("#mp-cancel")?.addEventListener("click", () => {
+      state.mp.edit = null;
+      state.mp.editInspect = null;
+      render();
+    });
+    $("#mp-plat-select")?.addEventListener("change", (e) => {
+      if (!state.mp.edit) return;
+      const f = $("#mp-form");
+      if (f) {
+        const d = new FormData(f);
+        state.mp.edit.name = String(d.get("name") || "");
+        state.mp.edit.app_id = String(d.get("app_id") || "");
+        state.mp.edit.project_dir = String(d.get("project_dir") || "");
+        state.mp.edit.upload_dir = String(d.get("upload_dir") || "");
+      }
+      state.mp.edit.platform = e.target.value;
+      render();
+    });
+    $("#mp-pick-dir")?.addEventListener("click", async () => {
+      const dlg = window.__TAURI__?.dialog;
+      if (!dlg?.open) return toast(t("need.tauri"));
+      const picked = await dlg.open({ directory: true, multiple: false });
+      if (typeof picked === "string" && picked) await inspectAndFill(picked);
+    });
+    $("#mp-dir-input")?.addEventListener("change", (e) => inspectAndFill(e.target.value.trim()));
+    $("#mp-pick-key")?.addEventListener("click", async () => {
+      const dlg = window.__TAURI__?.dialog;
+      if (!dlg?.open) return toast(t("need.tauri"));
+      const picked = await dlg.open({ directory: false, multiple: false });
+      if (typeof picked === "string" && picked && $("#mp-key-input")) {
+        $("#mp-key-input").value = picked;
+      }
+    });
+    $("#mp-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = new FormData(e.target);
+      const item = {
+        id: state.mp.edit?.id || "",
+        name: String(d.get("name") || "").trim(),
+        platform: String(d.get("platform") || "wechat"),
+        app_id: String(d.get("app_id") || "").trim(),
+        project_dir: String(d.get("project_dir") || "").trim(),
+        upload_dir: String(d.get("upload_dir") || "").trim(),
+        robot: Math.min(30, Math.max(1, parseInt(String(d.get("robot") || "1"), 10) || 1)),
+      };
+      const privateKey = String(d.get("private_key") || "").trim() || null;
+      try {
+        state.mp.items = await invoke("mp_save", { item, privateKey });
+        state.mp.edit = null;
+        state.mp.editInspect = null;
+        const b = $("#badge-mp");
+        if (b) { b.hidden = !state.mp.items.length; b.textContent = String(state.mp.items.length); }
+        toast(t("apps.saved"));
+        render();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    $$("[data-mp-edit]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const m = state.mp.items.find((x) => x.id === b.dataset.mpEdit);
+        if (!m) return;
+        state.mp.edit = { id: m.id, name: m.name, platform: m.platform, app_id: m.app_id, project_dir: m.project_dir, upload_dir: m.upload_dir || "", robot: m.robot || 1 };
+        state.mp.editInspect = m.detected || null;
+        render();
+      })
+    );
+    $$("[data-mp-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const m = state.mp.items.find((x) => x.id === b.dataset.mpDel);
+        if (!m || !(await askYes(t("mp.delAsk", { name: m.name })))) return;
+        try {
+          state.mp.items = await invoke("mp_delete", { id: m.id });
+          delete state.mp.results[m.id];
+          const bEl = $("#badge-mp");
+          if (bEl) { bEl.hidden = !state.mp.items.length; bEl.textContent = String(state.mp.items.length); }
+          render();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    $$("[data-mp-ver]").forEach((inp) =>
+      inp.addEventListener("input", () => {
+        const id = inp.dataset.mpVer;
+        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), version: inp.value };
+      })
+    );
+    $$("[data-mp-desc]").forEach((inp) =>
+      inp.addEventListener("input", () => {
+        const id = inp.dataset.mpDesc;
+        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), desc: inp.value };
+      })
+    );
+    $$("[data-mp-bump]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const id = b.dataset.mpBump;
+        const inp = $(`[data-mp-ver="${id}"]`);
+        if (!inp) return;
+        const parts = (inp.value.trim() || "1.0.0").split(".");
+        if (parts.length < 3) parts.push("1");
+        else parts[parts.length - 1] = String((parseInt(parts[parts.length - 1], 10) || 0) + 1);
+        inp.value = parts.join(".");
+        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), version: inp.value };
+      })
+    );
+    $$("[data-mp-clear-res]").forEach((b) =>
+      b.addEventListener("click", () => {
+        delete state.mp.results[b.dataset.mpClearRes];
+        render();
+      })
+    );
+    $$("[data-mp-upload]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.mpUpload;
+        const version = $(`[data-mp-ver="${id}"]`)?.value.trim() || "";
+        const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
+        if (!version) return toast(t("mp.needVersion"));
+        state.mp.busyId = id;
+        render();
+        try {
+          const res = await invoke("mp_upload", { id, version, desc });
+          state.mp.results[id] = res;
+          state.mp.items = await invoke("mp_list").catch(() => state.mp.items);
+          toast(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"));
+        } catch (err) {
+          toast(errText(err));
+        }
+        state.mp.busyId = null;
+        render();
+      })
+    );
+    $$("[data-mp-preview]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.mpPreview;
+        const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
+        state.mp.busyId = id;
+        render();
+        try {
+          const res = await invoke("mp_preview", { id, desc });
+          state.mp.results[id] = res;
+          toast(res.ok ? t("mp.previewReady") : t("mp.uploadFail"));
+        } catch (err) {
+          toast(errText(err));
+        }
+        state.mp.busyId = null;
+        render();
+      })
+    );
   }
 
   if (page === "settings") {

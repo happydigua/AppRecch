@@ -1,0 +1,73 @@
+<div align="center">
+
+# AppRecch
+
+**Unggah iOS `.ipa` ke App Store dari Windows & Linux tanpa Mac — publikasi terpadu untuk 14+ toko aplikasi global & Tiongkok serta mini program.**
+
+[![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
+![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
+![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
+![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+
+[🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · **🇮🇩 Bahasa Indonesia**
+
+<br />
+
+<img src="../assets/hero.jpg" alt="AppRecch — Penerbit aplikasi multi-toko lokal" width="900" />
+
+</div>
+
+<br />
+
+AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke folder build Anda dan distribusikan paket `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix`, serta mini program WeChat, Alipay, dan Douyin ke **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, dan RuStore** dalam satu alur.
+
+---
+
+## Keunggulan Utama
+
+- **Unggah iOS `.ipa` dari Windows & Linux tanpa Mac atau Apple Transporter**: unggah langsung ke App Store Connect, pantau pemrosesan, perbarui versi, dan kirim untuk ditinjau; sekaligus kelola sertifikat, Bundle ID, dan profil Apple.
+- **14+ toko aplikasi global & Tiongkok dalam satu dasbor**: pantau versi aktif, status peninjauan, dan alasan penolakan secara real time.
+- **Mini Program WeChat, Alipay & Douyin sekali klik**: deteksi otomatis platform, AppID, dan versi (`manifest.json` / `package.json`) dari folder lokal, unggah kode, lalu buka konsol resmi untuk mengajukan peninjauan.
+- **Alur rilis 3 langkah + pemeriksaan lokal sebelum kirim**: pemindaian paket otomatis, penandaan toko yang sedang ditinjau, validasi tanda tangan & teks lokal, serta progres unggah real time.
+- **Kelola metadata toko, tangkapan layar, dan sertifikat di satu tempat**: sinkronkan teks dan gambar dengan penyesuaian ukuran otomatis, plus brankas lokal sertifikat Android, HarmonyOS, dan Apple.
+- **100% lokal + cadangan terenkripsi**: tanpa server pihak ketiga; kredensial disimpan di file lokal `0600` dengan ekspor terenkripsi `age` atau cadangan ke COS / OSS / S3 milik Anda sendiri.
+- **Desktop + CLI (`--json`) + Server MCP**: siap digunakan bersama Claude Code, Codex, Gemini CLI, dan Cursor.
+
+---
+
+## Toko Aplikasi yang Didukung
+
+Dukungan transparan sesuai batas API resmi masing-masing toko:
+
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (baca saja) · **Mini Program WeChat / Alipay / Douyin**
+
+---
+
+## Mulai Cepat
+
+Memerlukan [Rust](https://rustup.rs) 1.92+ dan dependensi sistem Tauri 2.
+
+```bash
+git clone https://github.com/happydigua/AppRecch.git
+cd AppRecch
+cargo run -p apprecch-desktop
+cargo test --workspace
+```
+
+---
+
+## Integrasi Alat AI (MCP)
+
+```bash
+cargo install --path crates/cli
+claude mcp add apprecch -- apprecch mcp
+codex mcp add apprecch -- apprecch mcp
+gemini mcp add -s user apprecch apprecch mcp
+```
+
+---
+
+## Lisensi
+
+Dilisensikan di bawah [CC BY-NC-SA 4.0](../../LICENSE). Gratis untuk penggunaan non-komersial; penggunaan komersial memerlukan lisensi komersial terpisah.

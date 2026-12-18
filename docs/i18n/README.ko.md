@@ -2,27 +2,25 @@
 
 # AppRecch
 
-**14개 이상의 글로벌 및 중국 앱 스토어에 한 번에 배포하는 로컬 우선 Rust 앱 — Mac이나 Apple Transporter 없이 Windows / Linux에서 iOS `.ipa` 직접 업로드.**
+**Mac 없이 Windows / Linux에서 iOS `.ipa`를 App Store에 직접 업로드 — 14개 이상의 글로벌·중국 앱 스토어와 미니프로그램 원스톱 배포.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
-![Rust 1.92+](https://img.shields.io/badge/Rust-1.92%2B-orange?logo=rust)
-![Tauri 2](https://img.shields.io/badge/Tauri-2.0-24C8DB?logo=tauri)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 ![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · **한국어** · [Português (BR)](README.pt-BR.md)
+[🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · **🇰🇷 한국어** · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
 <br />
 
-<img src="docs/assets/hero-ko.jpg" alt="AppRecch — 로컬 우선 크로스 스토어 앱 배포 도구" width="900" />
+<img src="../assets/hero-ko.jpg" alt="AppRecch — 로컬 우선 크로스 스토어 앱 배포 도구" width="900" />
 
 </div>
 
 <br />
 
-AppRecch는 Rust와 Tauri 2로 제작된 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 빌드 폴더를 한 번 지정하면 `.apk`, `.aab`, `.app`(HarmonyOS), `.ipa`, `.msix` 패키지를 Huawei(Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, App Store, Mac App Store, Google Play, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, RuStore로 단일 파이프라인에서 배포할 수 있습니다.
+AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 빌드 폴더를 한 번 지정하면 `.apk`, `.aab`, `.app`(HarmonyOS), `.ipa`, `.msix` 패키지를 Huawei(Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, App Store, Mac App Store, Google Play, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, RuStore로 단일 파이프라인에서 배포할 수 있습니다.
 
 ---
 
@@ -105,4 +103,4 @@ Cursor, Windsurf, Trae, Kiro, CodeBuddy 등에서는 MCP 설정에 다음을 추
 ## 피드백 및 라이선스
 
 - **이슈 환영**: 버그 제보, 스토어 정책 변경, 반려 사유 제보, 스토어 추가 요청을 환영합니다. 라이선스를 단순하게 유지하기 위해 외부 PR은 받지 않습니다.
-- **라이선스**: [CC BY-NC-SA 4.0](LICENSE). 개인 · 학습 · 연구 등 비상업적 용도는 무료이며, 기업이 자사 앱을 배포하는 경우를 포함한 모든 상업적 사용에는 별도의 서면 상업 라이선스가 필요합니다. "AppRecch" 이름과 로고는 보호됩니다.
+- **라이선스**: [CC BY-NC-SA 4.0](../../LICENSE). 개인 · 학습 · 연구 등 비상업적 용도는 무료이며, 기업이 자사 앱을 배포하는 경우를 포함한 모든 상업적 사용에는 별도의 서면 상업 라이선스가 필요합니다. "AppRecch" 이름과 로고는 보호됩니다.

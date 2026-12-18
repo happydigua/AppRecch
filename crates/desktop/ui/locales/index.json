@@ -1,6 +1,19 @@
 [
   { "code": "en-US", "name": "English" },
-  { "code": "pt-BR", "name": "Português (Brasil)" },
+  { "code": "zh-CN", "name": "简体中文" },
+  { "code": "zh-TW", "name": "繁體中文" },
+  { "code": "ja-JP", "name": "日本語" },
+  { "code": "de-DE", "name": "Deutsch" },
+  { "code": "es-ES", "name": "Español" },
+  { "code": "fr-FR", "name": "Français" },
+  { "code": "it-IT", "name": "Italiano" },
   { "code": "ko-KR", "name": "한국어" },
-  { "code": "zh-CN", "name": "简体中文" }
+  { "code": "pt-BR", "name": "Português (Brasil)" },
+  { "code": "ru-RU", "name": "Русский" },
+  { "code": "tr-TR", "name": "Türkçe" },
+  { "code": "pl-PL", "name": "Polski" },
+  { "code": "cs-CZ", "name": "Čeština" },
+  { "code": "ar-SA", "name": "العربية" },
+  { "code": "vi-VN", "name": "Tiếng Việt" },
+  { "code": "id-ID", "name": "Bahasa Indonesia" }
 ]
