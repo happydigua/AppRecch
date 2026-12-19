@@ -59,6 +59,11 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     let msg = str_of(&j["message"])
         .or_else(|| str_of(&j["errorMsg"]))
         .or_else(|| str_of(&j["resultMessage"]))
+        .or_else(|| str_of(&j["detail"]))
+        .or_else(|| {
+            let trimmed = r.text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.chars().take(240).collect())
+        })
         .unwrap_or_default();
     let e = StoreError::api(code, format!("{what}: {msg}"));
     Err(if r.status == 401 || r.status == 403 {
@@ -66,6 +71,21 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     } else {
         e
     })
+}
+
+/// Samsung `POST /seller/contentUpdate` strictly requires `contentId`,
+/// `defaultLanguageCode`, `paid`, and `publicationType`.
+fn base_update_payload(id: &str, info: &Value) -> Value {
+    let mut payload = json!({
+        "contentId": id,
+        "defaultLanguageCode": str_of(&info["defaultLanguageCode"]).unwrap_or_else(|| "ENG".to_string()),
+        "paid": str_of(&info["paid"]).unwrap_or_else(|| "N".to_string()),
+        "publicationType": str_of(&info["publicationType"]).unwrap_or_else(|| "03".to_string()),
+    });
+    if let Some(title) = str_of(&info["appTitle"]) {
+        payload["appTitle"] = json!(title);
+    }
+    payload
 }
 
 impl Samsung {
@@ -373,11 +393,7 @@ impl Adapter for Samsung {
     fn put_listing(&self, t: &dyn Transport, package: &str, listing: &crate::metadata::Listing) -> Result<()> {
         let h = self.headers(t)?;
         let (id, info) = self.find_content(t, &h, package)?;
-        let def_code = str_of(&info["defaultLanguageCode"]).unwrap_or_else(|| "ENG".to_string());
-        let mut payload = json!({
-            "contentId": id,
-            "defaultLanguageCode": def_code,
-        });
+        let mut payload = base_update_payload(&id, &info);
         if let Some((_k, first)) = listing.iter().next() {
             if let Some(v) = &first.name {
                 payload["appTitle"] = json!(v);
@@ -431,8 +447,15 @@ impl Adapter for Samsung {
         screenshots: &[crate::metadata::MediaFile],
     ) -> Result<()> {
         let h = self.headers(t)?;
-        let (id, _info) = self.find_content(t, &h, package)?;
-        let mut payload = json!({ "contentId": id });
+        let (id, info) = self.find_content(t, &h, package)?;
+        let cur_status = str_of(&info["contentStatus"]).unwrap_or_default();
+        if map_status(&cur_status) == Status::InReview {
+            return Err(StoreError::api(
+                "in_review",
+                format!("三星应用商店当前正在审核中（{cur_status}），审核期间不允许通过接口修改图标或截图，请等待审核完成后再同步。"),
+            ));
+        }
+        let mut payload = base_update_payload(&id, &info);
         if let Some(ic) = icon {
             let mime = if ic.format == "jpeg" { "image/jpeg" } else { "image/png" };
             let key = self.upload_file(t, &h, std::path::Path::new(&ic.path), mime)?;
@@ -479,21 +502,19 @@ impl Adapter for Samsung {
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let h = self.headers(t).map_err(|e| ("auth".into(), e))?;
         done.push("auth".into());
-        let (id, _cur) = self.find_content(t, &h, &info.package).map_err(|e| ("app_id".into(), e))?;
+        let (id, cur) = self.find_content(t, &h, &info.package).map_err(|e| ("app_id".into(), e))?;
         done.push("app_id".into());
         let apk_key = self
             .upload_file(t, &h, &input.package_path, "application/vnd.android.package-archive")
             .map_err(|e| ("upload".into(), e))?;
         done.push("upload".into());
 
-        let payload = json!({
-            "contentId": id,
-            "newFeature": input.notes,
-            "binaryList": [{
-                "gms": "N",
-                "filekey": apk_key,
-            }],
-        });
+        let mut payload = base_update_payload(&id, &cur);
+        payload["newFeature"] = json!(input.notes);
+        payload["binaryList"] = json!([{
+            "gms": "N",
+            "filekey": apk_key,
+        }]);
         let req = Request::post(format!("{API}/seller/contentUpdate"))
             .headers(&h)
             .header("Content-Type", "application/json")

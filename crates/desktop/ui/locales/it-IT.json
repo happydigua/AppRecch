@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "N. copyright software",
   "apps.complianceHint": "Archivio locale per gli store della Cina continentale (la maggior parte delle API non ne consente la scrittura; collegali nella console).",
   "det.copyright": "Copyright software",
-  "det.localTag": "Archivio locale"
+  "det.localTag": "Archivio locale",
+  "err.storeStateLocked": "Questa app è attualmente in revisione o bloccata; icone, screenshot e metadati non possono essere modificati fino al termine della revisione.",
+  "err.appleIconInIpa": "L'icona dell'App Store è inclusa nel pacchetto .ipa. Seleziona gli screenshot per sincronizzare le immagini.",
+  "err.appleNeedDraft": "App Store richiede una bozza modificabile (Prepara per l'invio) prima di caricare gli screenshot."
 }

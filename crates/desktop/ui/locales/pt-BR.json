@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "N.º de registro de software",
   "apps.complianceHint": "Registro local para lojas da China continental (a maioria das APIs não permite gravar esses dados; cadastre uma vez no console).",
   "det.copyright": "Direito autoral de software",
-  "det.localTag": "Registro local"
+  "det.localTag": "Registro local",
+  "err.storeStateLocked": "Este app está em revisão ou bloqueado no momento; ícones, capturas de tela e metadados não podem ser alterados até a conclusão da revisão.",
+  "err.appleIconInIpa": "O ícone da App Store é enviado dentro do pacote .ipa. Marque as capturas de tela para sincronizar.",
+  "err.appleNeedDraft": "A App Store exige uma versão de rascunho editável (Preparar para envio) antes de enviar capturas de tela."
 }

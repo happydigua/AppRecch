@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "ソフトウェア著作権番号",
   "apps.complianceHint": "中国本土ストア向けのローカル記録（多くのストア API は書き込み非対応のため、各管理画面で初回登録してください）。",
   "det.copyright": "ソフトウェア著作権",
-  "det.localTag": "ローカル記録"
+  "det.localTag": "ローカル記録",
+  "err.storeStateLocked": "このアプリは現在審査中または編集不可の状態のため、アイコン・スクリーンショットやアプリ情報を更新できません。審査完了後に再試行してください。",
+  "err.appleIconInIpa": "App Store のアイコンは .ipa パッケージに含まれるため、スクリーンショットの同期を選択してください。",
+  "err.appleNeedDraft": "App Store にスクリーンショットをアップロードするには、編集可能な下書きバージョン（提出準備中）が必要です。"
 }

@@ -1949,3 +1949,38 @@ dialog.img-lightbox img {
 [dir="rtl"] code,
 [dir="rtl"] pre { direction: ltr; unicode-bidi: isolate; }
 
+
+.media-preview-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+.media-prev-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.media-prev-img {
+  height: 148px;
+  width: auto;
+  max-width: 220px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  object-fit: contain;
+  background: var(--surface-2, #f8fafc);
+  cursor: zoom-in;
+  display: block;
+}
+.media-prev-img.is-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.media-prev-meta {
+  font-size: 11px;
+  line-height: 1.25;
+}

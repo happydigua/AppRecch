@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "Software Copyright No.",
   "apps.complianceHint": "Local record for mainland China stores (most store APIs do not support writing these; bind once in each store console).",
   "det.copyright": "Software copyright",
-  "det.localTag": "Local record"
+  "det.localTag": "Local record",
+  "err.storeStateLocked": "This app is currently in review or in a locked state; store metadata and images cannot be modified until review completes.",
+  "err.appleIconInIpa": "App Store icons are bundled inside the .ipa package. Select screenshots to sync store media.",
+  "err.appleNeedDraft": "App Store requires an editable draft version (Prepare for Submission) before uploading screenshots."
 }
