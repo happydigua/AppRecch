@@ -859,6 +859,8 @@
   "rel.phase.uploading": "パッケージを転送中",
   "rel.phase.finalizing": "検証して審査に提出中…",
   "pub.statusInReview": "審査中",
+  "pub.sameVersion": "同じバージョン",
+  "pub.olderVersion": "公開版より古い",
   "pub.copyRef": "受付番号をコピー",
   "pub.refCopied": "受付番号をコピーしました",
   "pub.sentStat": "提出済み {sent} 件 · 準備完了 {ready} 件",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "ビルド {label} をアップロード済み（処理完了・紐付け提出待ち）",
   "reason.appleBuildProcessing": "ビルド {label} をアップロード済み（Apple クラウド処理中）",
   "reason.appleBuildInvalid": "ビルド {label} の検証に失敗しました（{state}）",
-  "reason.appleBuildUploaded": "ビルド {label} をアップロード済み"
+  "reason.appleBuildUploaded": "ビルド {label} をアップロード済み",
+  "apps.icpNumber": "APP ICP 届出番号",
+  "apps.icpEntity": "届出主体",
+  "apps.copyrightNumber": "ソフトウェア著作権番号",
+  "apps.complianceHint": "中国本土ストア向けのローカル記録（多くのストア API は書き込み非対応のため、各管理画面で初回登録してください）。",
+  "det.copyright": "ソフトウェア著作権",
+  "det.localTag": "ローカル記録"
 }

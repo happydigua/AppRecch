@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Trasferimento pacchetto",
   "rel.phase.finalizing": "Verifica e invio…",
   "pub.statusInReview": "In revisione",
+  "pub.sameVersion": "Stessa versione",
+  "pub.olderVersion": "Precedente a quella pubblicata",
   "pub.copyRef": "Copia ricevuta",
   "pub.refCopied": "Ricevuta copiata",
   "pub.sentStat": "{sent} inviati · {ready} pronti",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Build {label} caricata (elaborata, pronta da collegare e inviare)",
   "reason.appleBuildProcessing": "Build {label} caricata (in elaborazione nel cloud Apple)",
   "reason.appleBuildInvalid": "La build {label} non ha superato la convalida ({state})",
-  "reason.appleBuildUploaded": "Build {label} caricata"
+  "reason.appleBuildUploaded": "Build {label} caricata",
+  "apps.icpNumber": "N. registrazione ICP",
+  "apps.icpEntity": "Ente registrato ICP",
+  "apps.copyrightNumber": "N. copyright software",
+  "apps.complianceHint": "Archivio locale per gli store della Cina continentale (la maggior parte delle API non ne consente la scrittura; collegali nella console).",
+  "det.copyright": "Copyright software",
+  "det.localTag": "Archivio locale"
 }

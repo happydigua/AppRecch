@@ -859,6 +859,8 @@
   "rel.phase.uploading": "傳輸安裝檔",
   "rel.phase.finalizing": "雲端驗證並送審中…",
   "pub.statusInReview": "已有在審版本",
+  "pub.sameVersion": "已是同版本",
+  "pub.olderVersion": "低於線上版本",
   "pub.copyRef": "複製回執",
   "pub.refCopied": "已複製商店回執",
   "pub.sentStat": "{sent} 家已提交 · {ready} 家待提交",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "已上傳建置 {label}（處理完成，待綁定送審）",
   "reason.appleBuildProcessing": "已上傳建置 {label}（Apple 雲端處理中）",
   "reason.appleBuildInvalid": "建置 {label} 驗證未通過（{state}）",
-  "reason.appleBuildUploaded": "已上傳建置 {label}"
+  "reason.appleBuildUploaded": "已上傳建置 {label}",
+  "apps.icpNumber": "APP ICP 備案號",
+  "apps.icpEntity": "備案主體",
+  "apps.copyrightNumber": "軟著登記號",
+  "apps.complianceHint": "用於中國大陸商店本機留檔與核對（多數商店開放介面不支援寫入，需在商店網頁後台首次綁定）。",
+  "det.copyright": "軟體著作權號",
+  "det.localTag": "本機留檔"
 }

@@ -1926,8 +1926,16 @@ dialog.img-lightbox img {
   color: var(--amber, #b45309);
   border: 1px solid color-mix(in srgb, var(--amber, #d97706) 35%, transparent);
 }
+.pub-match-tag.same {
+  background: var(--surface-2, #f1f5f9);
+  color: var(--muted, #64748b);
+  border: 1px solid var(--line);
+}
 .pub-store-opt.is-in-review {
   border-color: color-mix(in srgb, var(--amber, #d97706) 38%, var(--line));
+}
+.pub-store-opt.is-same-ver {
+  opacity: 0.72;
 }
 .pub-dir-info .tag { white-space: nowrap; flex: none; }
 

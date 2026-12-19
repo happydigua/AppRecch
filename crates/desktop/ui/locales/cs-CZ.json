@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Přenášení balíčku",
   "rel.phase.finalizing": "Ověřování a odesílání…",
   "pub.statusInReview": "Ve schvalování",
+  "pub.sameVersion": "Stejná verze",
+  "pub.olderVersion": "Starší než vydaná",
   "pub.copyRef": "Kopírovat potvrzení",
   "pub.refCopied": "Potvrzení zkopírováno",
   "pub.sentStat": "Odesláno: {sent} · Připraveno: {ready}",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Nahrané sestavení {label} (zpracováno, připraveno k připojení a odeslání)",
   "reason.appleBuildProcessing": "Nahrané sestavení {label} (zpracovává se v cloudu Apple)",
   "reason.appleBuildInvalid": "Sestavení {label} neprošlo ověřením ({state})",
-  "reason.appleBuildUploaded": "Nahrané sestavení {label}"
+  "reason.appleBuildUploaded": "Nahrané sestavení {label}",
+  "apps.icpNumber": "Číslo ICP registrace",
+  "apps.icpEntity": "Registrovaný subjekt ICP",
+  "apps.copyrightNumber": "Číslo autorského práva SW",
+  "apps.complianceHint": "Místní záznam pro obchody v pevninské Číně (většina API nepodporuje zápis; zadejte jednou v konzoli obchodu).",
+  "det.copyright": "Autorské právo SW",
+  "det.localTag": "Místní záznam"
 }

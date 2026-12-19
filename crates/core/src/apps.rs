@@ -46,6 +46,15 @@ pub struct App {
     /// Fixed local folder holding build packages (APK/AAB/APP/HAP/IPA) for auto-scanning.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub package_dir: String,
+    /// China mainland MIIT APP ICP filing number (local record for reference across stores).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icp_number: String,
+    /// China mainland MIIT APP ICP filing entity name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icp_entity: String,
+    /// Software copyright registration number (软著登记号).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copyright_number: String,
 }
 
 /// Stores that take an app id of their own, in the order the UI shows them.

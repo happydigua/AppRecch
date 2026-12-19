@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Đang truyền tải gói",
   "rel.phase.finalizing": "Đang xác minh & gửi duyệt…",
   "pub.statusInReview": "Đang xét duyệt",
+  "pub.sameVersion": "Cùng phiên bản",
+  "pub.olderVersion": "Cũ hơn bản đang phát hành",
   "pub.copyRef": "Sao chép biên nhận",
   "pub.refCopied": "Đã sao chép biên nhận",
   "pub.sentStat": "{sent} đã gửi · {ready} sẵn sàng",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Đã tải lên bản build {label} (đã xử lý, sẵn sàng gắn & gửi duyệt)",
   "reason.appleBuildProcessing": "Đã tải lên bản build {label} (đang xử lý trên đám mây Apple)",
   "reason.appleBuildInvalid": "Bản build {label} không đạt xác thực ({state})",
-  "reason.appleBuildUploaded": "Đã tải lên bản build {label}"
+  "reason.appleBuildUploaded": "Đã tải lên bản build {label}",
+  "apps.icpNumber": "Số đăng ký ICP ứng dụng",
+  "apps.icpEntity": "Đơn vị đăng ký ICP",
+  "apps.copyrightNumber": "Số bản quyền phần mềm",
+  "apps.complianceHint": "Lưu cục bộ để đối chiếu cho các kho ứng dụng Trung Quốc đại lục (hầu hết API không hỗ trợ ghi; hãy liên kết một lần trong trang quản trị).",
+  "det.copyright": "Bản quyền phần mềm",
+  "det.localTag": "Lưu cục bộ"
 }

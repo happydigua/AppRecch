@@ -389,6 +389,7 @@ fn apply_one(
             accounts: Default::default(),
             privacy_url: a.privacy_url.trim().to_string(),
             package_dir: String::new(),
+            ..Default::default()
         };
         for field in apps::validate(&app) {
             if field != "stores" {

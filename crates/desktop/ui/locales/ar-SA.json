@@ -859,6 +859,8 @@
   "rel.phase.uploading": "جارٍ نقل الحزمة",
   "rel.phase.finalizing": "جارٍ التحقق والإرسال…",
   "pub.statusInReview": "قيد المراجعة",
+  "pub.sameVersion": "نفس الإصدار",
+  "pub.olderVersion": "أقدم من المنشور",
   "pub.copyRef": "نسخ الإيصال",
   "pub.refCopied": "تم نسخ الإيصال",
   "pub.sentStat": "تم الإرسال {sent} · جاهز {ready}",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "تم رفع البناء {label} (تمت معالجته، جاهز للربط والإرسال)",
   "reason.appleBuildProcessing": "تم رفع البناء {label} (قيد المعالجة في سحابة Apple)",
   "reason.appleBuildInvalid": "فشل التحقق من البناء {label} ({state})",
-  "reason.appleBuildUploaded": "تم رفع البناء {label}"
+  "reason.appleBuildUploaded": "تم رفع البناء {label}",
+  "apps.icpNumber": "رقم تسجيل ICP للتطبيق",
+  "apps.icpEntity": "الجهة المسجّلة ICP",
+  "apps.copyrightNumber": "رقم حقوق نشر البرنامج",
+  "apps.complianceHint": "سجل محلي لمتاجر الصين القارية (معظم واجهات API لا تدعم الكتابة؛ قم بالربط مرة واحدة في لوحة المتجر).",
+  "det.copyright": "حقوق نشر البرنامج",
+  "det.localTag": "سجل محلي"
 }

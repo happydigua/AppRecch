@@ -777,7 +777,7 @@ function blankApp() {
   const stores = state.stores
     .filter((s) => s.available && (s.region === "mainland" || (s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))))
     .map((s) => s.id);
-  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", store_ids: {}, stores };
+  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", store_ids: {}, stores };
 }
 
 // Resize a picked image to a 128px PNG data URL so apps.json stays small.
@@ -2336,6 +2336,63 @@ function noAppCard() {
   return setupCard();
 }
 
+// Compare a store's live/pending version against a candidate package.
+// Returns "same" | "older" | "newer" | null (only for live/pending stores).
+function storeVersionRelation(st, pkg) {
+  if (!st || !pkg) return null;
+  if (st.status !== "live" && st.status !== "pending") return null;
+  if (st.version_code != null && pkg.version_code != null) {
+    const a = Number(pkg.version_code);
+    const b = Number(st.version_code);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      return a === b ? "same" : a < b ? "older" : "newer";
+    }
+  }
+  const nv = (v) => String(v || "").trim().replace(/^v/i, "");
+  const pv = nv(pkg.version_name);
+  const sv = nv(st.version_name);
+  if (!pv || !sv) return null;
+  if (pv === sv) return "same";
+  if (/^\d+(\.\d+)*$/.test(pv) && /^\d+(\.\d+)*$/.test(sv)) {
+    const pa = pv.split(".").map(Number);
+    const sa = sv.split(".").map(Number);
+    const len = Math.max(pa.length, sa.length);
+    for (let i = 0; i < len; i++) {
+      const d = (pa[i] || 0) - (sa[i] || 0);
+      if (d !== 0) return d < 0 ? "older" : "newer";
+    }
+    return "same";
+  }
+  return null;
+}
+
+function autoSkipStoresByPkg(app, candidatePkgs) {
+  if (!app || !candidatePkgs?.length) return;
+  const statusMap = Object.fromEntries((state.statusByApp[app.id]?.rows || []).map((row) => [row.store, row.state]));
+  if (!state.selected || state.selected.app !== app.id) {
+    const initStores = app.stores.filter((id) => statusMap[id]?.status !== "in_review");
+    state.selected = { app: app.id, set: new Set(initStores), manual: new Set() };
+  }
+  if (!state.selected.manual) state.selected.manual = new Set();
+  const r = state.rel?.app === app.id ? state.rel : null;
+  for (const id of app.stores) {
+    if (state.selected.manual.has(id)) continue;
+    const st = statusMap[id];
+    const inReview = st?.status === "in_review" || !!r?.out?.[id]?.ok;
+    if (inReview) {
+      state.selected.set.delete(id);
+      continue;
+    }
+    const pkg = pkgFor(id, candidatePkgs);
+    const rel = storeVersionRelation(st, pkg);
+    if (rel === "same" || rel === "older") {
+      state.selected.set.delete(id);
+    } else if (rel === "newer") {
+      state.selected.set.add(id);
+    }
+  }
+}
+
 // Install packages: dropped onto the window or picked in a file dialog.
 async function addPackages(paths) {
   const fresh = paths.filter((p) => !state.pkgs.list.some((x) => x.path === p));
@@ -2343,15 +2400,25 @@ async function addPackages(paths) {
   toast(t("pkg.reading"));
   try {
     state.pkgs.list.push(...(await invoke("inspect_packages", { paths: fresh })));
+    const app = currentApp();
+    if (app) autoSkipStoresByPkg(app, state.pkgs.list.filter((p) => p.info).map((p) => p.info));
   } catch (err) {
     toast(errText(err));
   }
   if ((location.hash || "").startsWith("#publish")) render();
 }
-function syncScannedPkgsToStores(app) {
+function syncScannedPkgsToStores(app, { autoSkip = false } = {}) {
   if (!app) return;
   const items = state.pkgDirScan?.app === app.id ? state.pkgDirScan.items || [] : [];
   if (!items.length) return;
+  const valid = items.filter((x) => x.info && !x.error);
+  if (autoSkip) {
+    const candidateInfos = [
+      ...state.pkgs.list.filter((p) => p.info).map((p) => p.info),
+      ...valid.map((x) => x.info),
+    ];
+    autoSkipStoresByPkg(app, candidateInfos);
+  }
   const selStores = state.selected?.app === app.id
     ? [...state.selected.set]
     : app.stores.filter((id) => {
@@ -2365,7 +2432,6 @@ function syncScannedPkgsToStores(app) {
     return selStores.some((s) => !!pkgFor(s, [p.info]));
   });
   // 2. For each selected store that still has no matching package, pick the best scanned match
-  const valid = items.filter((x) => x.info && !x.error);
   const expectedByPlat = {
     android: (app.android_package || "").trim(),
     harmony: (app.harmony_bundle || "").trim(),
@@ -2399,7 +2465,7 @@ async function scanAppPackageDir(app, autoPick = false) {
     state.pkgDirScan = { app: app.id, dir: app.package_dir, items, busy: false, error: null };
     if (autoPick && items.length) {
       if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
-      syncScannedPkgsToStores(app);
+      syncScannedPkgsToStores(app, { autoSkip: true });
     }
   } catch (err) {
     state.pkgDirScan = { app: app.id, dir: app.package_dir, items: [], busy: false, error: errText(err) };
@@ -2802,6 +2868,12 @@ const pages = {
           <div class="muted small">${esc(t("apps.pkgHint"))}</div>
           <label class="field"><span>${esc(t("apps.privacyUrl"))}</span><input type="url" name="privacy_url" value="${esc(e.privacy_url || "")}" placeholder="https://" spellcheck="false" autocomplete="off"></label>
           <div class="muted small">${esc(t("apps.privacyHint"))}</div>
+          <div class="grid3">
+            <label class="field"><span>${esc(t("apps.icpNumber"))}</span><input type="text" name="icp_number" value="${esc(e.icp_number || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(t("apps.icpEntity"))}</span><input type="text" name="icp_entity" value="${esc(e.icp_entity || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(t("apps.copyrightNumber"))}</span><input type="text" name="copyright_number" value="${esc(e.copyright_number || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="muted small">${esc(t("apps.complianceHint"))}</div>
           <div class="grid3">${STORE_ID_FIELDS.map(
             (id) => `<label class="field"><span>${esc(t("apps.storeId." + id))}</span><input type="text" name="sid_${id}" value="${esc((e.store_ids || {})[id] || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>`
           ).join("")}</div>
@@ -2834,11 +2906,14 @@ const pages = {
     if (!app) return noAppCard();
     const r = ensureRelState(app);
     const statusMap = Object.fromEntries((state.statusByApp[app.id]?.rows || []).map((row) => [row.store, row.state]));
+    if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
     if (!state.selected || state.selected.app !== app.id) {
       const initStores = app.stores.filter((id) => statusMap[id]?.status !== "in_review");
-      state.selected = { app: app.id, set: new Set(initStores.length ? initStores : app.stores) };
+      state.selected = { app: app.id, set: new Set(initStores), manual: new Set() };
+      const initGood = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
+      if (initGood.length) autoSkipStoresByPkg(app, initGood);
     }
-    if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
+    if (!state.selected.manual) state.selected.manual = new Set();
     const sel = state.selected.set;
     if (!state.sigs.length) state.sigs = await invoke("signing_list").catch(() => []);
     const diffs = await invoke("media_diffs", { app: app.id }).catch(() => []);
@@ -3005,6 +3080,7 @@ const pages = {
         </div>`;
       }
 
+      const scannedGood = scan.items.filter((x) => x.info && !x.error).map((x) => x.info);
       const storeTiles = app.stores
         .map((id) => findStore(id))
         .filter(Boolean)
@@ -3013,22 +3089,30 @@ const pages = {
           const st = statusMap[s.id];
           const inReview = st?.status === "in_review" || !!r.out?.[s.id]?.ok;
           const liveVer = st?.version_name ? `v${st.version_name}` : "";
-          const matched = good.length ? !!pkgFor(s.id, good) : null;
+          const matchedPkg = good.length ? pkgFor(s.id, good) : null;
+          const matched = good.length ? !!matchedPkg : null;
+          const refPkg = matchedPkg || pkgFor(s.id, scannedGood);
+          const verRel = !inReview ? storeVersionRelation(st, refPkg) : null;
+          const isSameOrOlder = verRel === "same" || verRel === "older";
           const reviewBadge = inReview
             ? `<span class="pub-match-tag review">${esc(t("pub.statusInReview"))}</span>`
             : "";
-          const matchBadge = !inReview && checked && matched !== null
+          const verBadge = !inReview && isSameOrOlder && (!checked || matched)
+            ? `<span class="pub-match-tag same">${esc(verRel === "older" ? t("pub.olderVersion") : t("pub.sameVersion"))}</span>`
+            : "";
+          const matchBadge = !inReview && !verBadge && checked && matched !== null
             ? `<span class="pub-match-tag ${matched ? "ok" : "miss"}">${esc(matched ? t("pub.matched") : t("pub.unmatched"))}</span>`
             : "";
           const subLine = [platformOf(s.id), liveVer].filter(Boolean).join(" · ");
-          return `<label class="pub-store-opt ${inReview ? "is-in-review" : ""}">
+          const optCls = inReview ? "is-in-review" : isSameOrOlder && !checked ? "is-same-ver" : "";
+          return `<label class="pub-store-opt ${optCls}">
             <input type="checkbox" data-store="${esc(s.id)}" ${checked ? "checked" : ""}>
             ${storeBadge(s.id, "sm")}
             <span class="pub-store-meta">
               <span class="pub-store-name">${esc(storeName(s))}</span>
               <span class="pub-store-sub">${esc(subLine)}</span>
             </span>
-            ${reviewBadge}${matchBadge}
+            ${reviewBadge}${verBadge}${matchBadge}
           </label>`;
         })
         .join("");
@@ -3183,11 +3267,19 @@ const pages = {
       .join("");
     const credSetId = Object.entries(SET_STORES).find(([, list]) => list.includes(s.id))?.[0];
     const d = row?.state?.detail;
+    const isCnStore = s.region === "mainland" || s.id === "samsung";
+    const localIcp = isCnStore ? (app.icp_number || "").trim() : "";
+    const localEntity = isCnStore ? (app.icp_entity || "").trim() : "";
+    const localCopyright = isCnStore ? (app.copyright_number || "").trim() : "";
+    const icpVal = d?.icp_number || (localIcp ? `${localIcp} (${t("det.localTag")})` : "");
+    const entityVal = d?.icp_entity || (localEntity ? `${localEntity} (${t("det.localTag")})` : "");
+    const copyrightVal = localCopyright ? `${localCopyright} (${t("det.localTag")})` : "";
     let detailSection = "";
     if (row?.state && d) {
       const metaFields = [
-        [t("det.icp"), d.icp_number, true],
-        [t("det.icpEntity"), d.icp_entity, false],
+        [t("det.icp"), icpVal, true],
+        [t("det.icpEntity"), entityVal, false],
+        [t("det.copyright"), copyrightVal, true],
         [t("det.category"), d.category, false],
         [t("det.ageRating"), d.age_rating, false],
         [t("det.developer"), d.developer_name, false],
@@ -3232,11 +3324,20 @@ const pages = {
         </div>
       </section>`;
     } else if (row?.state) {
+      const localMeta = [
+        [t("det.icp"), icpVal, true],
+        [t("det.icpEntity"), entityVal, false],
+        [t("det.copyright"), copyrightVal, true],
+      ].filter(([, v]) => v);
+      const localMetaKv = localMeta.length
+        ? `<div class="kv">${localMeta.map(([k, v, mono]) => `<span class="muted">${esc(k)}</span><span class="${mono ? "mono" : "wrap"}">${esc(v)}</span>`).join("")}</div>`
+        : "";
       detailSection = `<section class="card stack">
         <div class="row" style="justify-content:space-between;align-items:center">
           <h2 style="margin:0">${esc(t("det.infoTitle"))}</h2>
           <a class="btn sm" href="#listings">${esc(t("det.syncLink"))}</a>
         </div>
+        ${localMetaKv}
         <div class="muted small">${esc(t("det.noDetail"))}</div>
       </section>`;
     }
@@ -4085,7 +4186,7 @@ function wire(page) {
       const f = $("#app-form");
       if (!f || !state.appEdit) return;
       const d = new FormData(f);
-      for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url"]) state.appEdit[k] = d.get(k) || "";
+      for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url", "icp_number", "icp_entity", "copyright_number"]) state.appEdit[k] = d.get(k) || "";
       state.appEdit.store_ids = {};
       for (const id of STORE_ID_FIELDS) {
         const v = (d.get("sid_" + id) || "").trim();
@@ -4481,6 +4582,7 @@ function wire(page) {
           const idx = state.pkgs.list.findIndex((x) => x.path === item.path);
           if (idx >= 0) state.pkgs.list.splice(idx, 1);
         }
+        if (pubApp) autoSkipStoresByPkg(pubApp, state.pkgs.list.filter((p) => p.info).map((p) => p.info));
         if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
         render();
       })
@@ -4512,6 +4614,8 @@ function wire(page) {
     );
     document.querySelectorAll("[data-store]").forEach((cb) =>
       cb.addEventListener("change", () => {
+        if (!state.selected.manual) state.selected.manual = new Set();
+        state.selected.manual.add(cb.dataset.store);
         cb.checked ? state.selected.set.add(cb.dataset.store) : state.selected.set.delete(cb.dataset.store);
         syncScannedPkgsToStores(pubApp);
         if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;

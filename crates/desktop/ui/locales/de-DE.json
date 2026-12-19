@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Paket wird übertragen",
   "rel.phase.finalizing": "Prüfe & reiche ein…",
   "pub.statusInReview": "In Prüfung",
+  "pub.sameVersion": "Gleiche Version",
+  "pub.olderVersion": "Älter als live",
   "pub.copyRef": "Quittung kopieren",
   "pub.refCopied": "Quittung kopiert",
   "pub.sentStat": "{sent} eingereicht · {ready} bereit",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Build {label} hochgeladen (verarbeitet, bereit zum Zuordnen & Einreichen)",
   "reason.appleBuildProcessing": "Build {label} hochgeladen (Verarbeitung in der Apple-Cloud)",
   "reason.appleBuildInvalid": "Validierung von Build {label} fehlgeschlagen ({state})",
-  "reason.appleBuildUploaded": "Build {label} hochgeladen"
+  "reason.appleBuildUploaded": "Build {label} hochgeladen",
+  "apps.icpNumber": "APP-ICP-Registrierungsnr.",
+  "apps.icpEntity": "ICP-Antragsteller",
+  "apps.copyrightNumber": "Software-Urheberrechtsnr.",
+  "apps.complianceHint": "Lokaler Nachweis für Stores in Festlandchina (die meisten Store-APIs unterstützen kein Schreiben; einmalig in der Konsole hinterlegen).",
+  "det.copyright": "Software-Urheberrecht",
+  "det.localTag": "Lokal gespeichert"
 }
