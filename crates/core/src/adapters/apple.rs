@@ -839,6 +839,28 @@ impl Adapter for Apple {
                 .to_string()
         };
 
+        // Clear existing screenshots in this display set before uploading replacements
+        // so stale/cropped screenshots do not accumulate alongside the new ones.
+        if let Ok(existing_shots) = self.get(
+            t,
+            Request::get(format!("{API}/appScreenshotSets/{set_id}/appScreenshots")).query("limit", "50"),
+            "list appScreenshots",
+        ) {
+            if let Some(arr) = existing_shots["data"].as_array() {
+                for old in arr {
+                    if let Some(old_id) = old["id"].as_str() {
+                        let tok = self.token()?;
+                        let dreq = Request::with_method(
+                            crate::http::Method::Delete,
+                            format!("{API}/appScreenshots/{old_id}"),
+                        )
+                        .header("Authorization", &format!("Bearer {tok}"));
+                        let _ = ok(&send(t, &dreq)?, "delete appScreenshot");
+                    }
+                }
+            }
+        }
+
         for sc in screenshots {
             let bytes = std::fs::read(&sc.path).map_err(|e| StoreError::new(ErrorKind::Local, e.to_string()))?;
             let md5 = hex::encode(md5::Md5::digest(&bytes));

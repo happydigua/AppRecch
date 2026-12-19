@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "Numer praw autorskich",
   "apps.complianceHint": "Lokalny zapis dla sklepów w Chinach kontynentalnych (większość API nie obsługuje zapisu; powiąż raz w konsoli sklepu).",
   "det.copyright": "Prawa autorskie",
-  "det.localTag": "Zapis lokalny"
+  "det.localTag": "Zapis lokalny",
+  "err.storeStateLocked": "Ta aplikacja jest obecnie w trakcie weryfikacji lub zablokowana; ikon, zrzutów ekranu i danych nie można zmieniać do zakończenia przeglądu.",
+  "err.appleIconInIpa": "Ikona App Store jest dołączona do pakietu .ipa. Zaznacz zrzuty ekranu, aby zsynchronizować grafiki.",
+  "err.appleNeedDraft": "App Store wymaga edytowalnej wersji roboczej (Przygotuj do przesłania) przed przesłaniem zrzutów ekranu."
 }

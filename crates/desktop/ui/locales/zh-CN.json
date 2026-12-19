@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "软著登记号",
   "apps.complianceHint": "用于中国大陆商店本地留档与核对（多数商店开放接口不支持写入，需在商店网页后台首次绑定）。",
   "det.copyright": "软件著作权号",
-  "det.localTag": "本地留档"
+  "det.localTag": "本地留档",
+  "err.storeStateLocked": "当前应用正在审核中或处于不可修改状态，暂不允许更新图标、截图或应用资料，请等待审核完成后再试。",
+  "err.appleIconInIpa": "App Store 图标随 .ipa 包提审，请勾选同步截图以更新商店主图。",
+  "err.appleNeedDraft": "App Store 需要存在「准备提交（Prepare for Submission）」状态的草稿版本才能上传截图。"
 }

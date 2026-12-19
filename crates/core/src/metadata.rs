@@ -329,6 +329,10 @@ pub struct MediaPushPlan {
     pub notes: Vec<String>,
     pub calls: Vec<PlannedCall>,
     pub confirm: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_icon: Option<MediaFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview_screenshots: Vec<MediaFile>,
 }
 
 fn media_dir(app_dir: &Path) -> PathBuf {
@@ -1023,6 +1027,46 @@ pub fn plan_media_push(
     } else {
         String::new()
     };
+    let attach_preview = |m: &mut MediaFile| {
+        if m.data_url.is_some() {
+            return;
+        }
+        if let Ok(bytes) = std::fs::read(&m.path) {
+            if bytes.len() <= 10 * 1024 * 1024 {
+                use base64::Engine;
+                let mime = match m.format.as_str() {
+                    "jpeg" => "image/jpeg",
+                    "webp" => "image/webp",
+                    _ => "image/png",
+                };
+                m.data_url = Some(format!(
+                    "data:{mime};base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(&bytes)
+                ));
+            }
+        }
+    };
+    let (preview_icon, preview_screenshots) = if problems.is_empty() {
+        let icon_for_store = if matches!(store, "app_store" | "mac_app_store") {
+            None
+        } else {
+            icon
+        };
+        match prepare_media_for_store(dir, store, icon_for_store, screenshots) {
+            Ok((mut pi, mut ps)) => {
+                if let Some(ref mut ic) = pi {
+                    attach_preview(ic);
+                }
+                for sc in &mut ps {
+                    attach_preview(sc);
+                }
+                (pi, ps)
+            }
+            Err(_) => (None, vec![]),
+        }
+    } else {
+        (None, vec![])
+    };
     Ok(MediaPushPlan {
         store: store.into(),
         lang: lang.into(),
@@ -1031,6 +1075,8 @@ pub fn plan_media_push(
         notes,
         calls,
         confirm,
+        preview_icon,
+        preview_screenshots,
     })
 }
 

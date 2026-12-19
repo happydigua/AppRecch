@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "Số bản quyền phần mềm",
   "apps.complianceHint": "Lưu cục bộ để đối chiếu cho các kho ứng dụng Trung Quốc đại lục (hầu hết API không hỗ trợ ghi; hãy liên kết một lần trong trang quản trị).",
   "det.copyright": "Bản quyền phần mềm",
-  "det.localTag": "Lưu cục bộ"
+  "det.localTag": "Lưu cục bộ",
+  "err.storeStateLocked": "Ứng dụng hiện đang được xét duyệt hoặc bị khóa chỉnh sửa; không thể cập nhật biểu tượng, ảnh chụp màn hình hay thông tin cho đến khi duyệt xong.",
+  "err.appleIconInIpa": "Biểu tượng App Store được đóng gói sẵn trong tệp .ipa. Vui lòng chọn đồng bộ ảnh chụp màn hình.",
+  "err.appleNeedDraft": "App Store yêu cầu có bản nháp đang chỉnh sửa (Chuẩn bị gửi) trước khi tải lên ảnh chụp màn hình."
 }

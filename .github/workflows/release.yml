@@ -61,15 +61,20 @@ jobs:
           releaseBody: |
             ## AppRecch ${{ github.ref_name }}
 
-            **Publish your app to 14+ global & Chinese app stores from one local Rust app — ship iOS `.ipa` from Windows & Linux without a Mac or Apple Transporter.**
+            **一款本地运行的 Rust 应用发布工具，支持一键发布至 14+ 国内外应用商店（App Store、Google Play、华为/鸿蒙、小米、OPPO、vivo、三星等）——Windows/Linux 无需 Mac 或 Apple Transporter 即可直传 iOS `.ipa`。**
 
-            ### Downloads
-            - **macOS (Apple Silicon / M1–M4)**: `*_aarch64.dmg`
-            - **macOS (Intel)**: `*_x64.dmg`
-            - **Windows (x64)**: `*_x64-setup.exe` / `*_x64_en-US.msi`
-            - **Linux (x64)**: `*_amd64.AppImage` / `*_amd64.deb`
+            ### 安装包下载
+            - **macOS（Apple Silicon / M1–M4）**：`*_aarch64.dmg`
+            - **macOS（Intel 芯片）**：`*_x64.dmg`
+            - **Windows（x64）**：`*_x64-setup.exe` / `*_x64_en-US.msi`
+            - **Linux（x64）**：`*_amd64.AppImage` / `*_amd64.deb`
 
-            > **Note on unsigned binaries**: This community release is not yet code-signed/notarized. On macOS, if Gatekeeper warns about an unidentified developer, right-click the app → Open, or run `xattr -cr /Applications/AppRecch.app`.
+            > **关于未签名提示**：当前社区版暂未进行商业代码签名/公证。在 macOS 上若系统提示「无法验证开发者」或「已损坏」，请右键应用 → 打开，或在终端执行：
+            > `xattr -cr /Applications/AppRecch.app`
+
+            ---
+
+            **English**: Local-first Rust app publisher for 14+ global & Chinese app stores — ship iOS `.ipa` from Windows & Linux without a Mac or Apple Transporter. On macOS, if Gatekeeper warns about an unsigned binary, right-click the app → Open or run `xattr -cr /Applications/AppRecch.app`.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

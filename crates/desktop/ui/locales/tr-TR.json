@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "Yazılım Telif Hakkı No",
   "apps.complianceHint": "Çin anakarası mağazaları için yerel kayıt (çoğu mağaza API'si yazmayı desteklemez; konsoldan bir kez tanımlayın).",
   "det.copyright": "Yazılım telif hakkı",
-  "det.localTag": "Yerel kayıt"
+  "det.localTag": "Yerel kayıt",
+  "err.storeStateLocked": "Bu uygulama şu anda incelemede veya kilitli durumda; inceleme tamamlanana kadar simge, ekran görüntüsü ve bilgiler güncellenemez.",
+  "err.appleIconInIpa": "App Store simgesi .ipa paketi içinde gönderilir. Mağaza görsellerini güncellemek için ekran görüntülerini seçin.",
+  "err.appleNeedDraft": "App Store'a ekran görüntüsü yüklemek için düzenlenebilir bir taslak sürüm (Gönderime Hazırla) gereklidir."
 }

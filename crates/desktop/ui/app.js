@@ -165,12 +165,31 @@ function promiseCard(dismissible) {
     </ul></section>`;
 }
 
+function localizeApiError(msg) {
+  const s = String(msg || "").trim();
+  if (!s) return "";
+  if (/204144649|the app current state can not allow modify/i.test(s)) {
+    return `${t("err.storeStateLocked")} [204144649]`;
+  }
+  if (/\[in_review\]|当前有版本正在审核|当前正在审核中|doesn't allow an update now/i.test(s)) {
+    return t("err.storeStateLocked");
+  }
+  if (/App Store 图标随 \.ipa 包提审/.test(s)) {
+    return t("err.appleIconInIpa");
+  }
+  if (/PREPARE_FOR_SUBMISSION/.test(s) && /草稿版本|draft/i.test(s)) {
+    return t("err.appleNeedDraft");
+  }
+  return s;
+}
+
 function errText(e) {
   if (!e) return "";
-  if (typeof e === "string") return e;
+  if (typeof e === "string") return localizeApiError(e);
   const kind = t("err." + e.kind);
   // "not configured" carries the internal account id as detail: not for people.
-  const detail = e.kind === "not_configured" ? "" : e.detail;
+  const rawDetail = e.kind === "not_configured" ? "" : e.detail;
+  const detail = rawDetail ? localizeApiError(rawDetail) : "";
   return `${kind}${e.code ? ` [${e.code}]` : ""}${detail ? ` · ${detail}` : ""}`;
 }
 
@@ -1380,11 +1399,32 @@ function mediaCard(app) {
       if (mm.busy[s]) inner = `<div class="row small"><span class="spin"></span>${esc(t("media.pushing"))}</div>`;
       else if (o) inner = `<div class="alert ${o.ok ? "ok" : "warn"} small">${esc(o.msg)}</div>`;
       else if (p) {
+        const prevItems = [];
+        if (p.preview_icon?.data_url) {
+          const ic = p.preview_icon;
+          const cap = `${sname(s)} · ${t("media.iconTitle")} (${ic.width}×${ic.height})`;
+          prevItems.push(`<div class="media-prev-card is-icon">
+            <img class="media-prev-img is-icon" src="${esc(ic.data_url)}" alt="" data-zoom-img="${esc(ic.data_url)}" data-zoom-cap="${esc(cap)}">
+            <div class="media-prev-meta mono">${ic.width}×${ic.height}</div>
+            <div class="media-prev-meta muted">${esc(fmtSize(ic.size))}</div>
+          </div>`);
+        }
+        (p.preview_screenshots || []).forEach((sc, idx) => {
+          if (!sc?.data_url) return;
+          const cap = `${sname(s)} · #${idx + 1} (${sc.width}×${sc.height})`;
+          prevItems.push(`<div class="media-prev-card">
+            <img class="media-prev-img" src="${esc(sc.data_url)}" alt="" data-zoom-img="${esc(sc.data_url)}" data-zoom-cap="${esc(cap)}">
+            <div class="media-prev-meta mono">${sc.width}×${sc.height}</div>
+            <div class="media-prev-meta muted">${esc(fmtSize(sc.size))}</div>
+          </div>`);
+        });
+        const previewStrip = prevItems.length
+          ? `<div class="media-preview-strip">${prevItems.join("")}</div>`
+          : "";
         inner = `${(p.problems || []).map((x) => `<div class="bad small">✗ ${esc(x)}</div>`).join("")}
           ${(p.warnings || []).map((x) => `<div class="warnc small">! ${esc(x)}</div>`).join("")}
           ${(p.notes || []).map((x) => `<div class="muted small">↻ ${esc(x)}</div>`).join("")}
-          ${p.calls.length ? `<details><summary class="small">${esc(t("rel.calls", { n: p.calls.length }))}</summary>
-            <table class="small rel-calls"><tbody>${p.calls.map((c) => `<tr><td class="mono">${esc(c.method)}</td><td class="mono small wrap">${esc(c.endpoint)}${c.file ? `<div>📦 ${esc(c.file[0])} · ${esc(fmtSize(c.file[1]))}</div>` : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
+          ${previewStrip}`;
       }
       return `<div class="rel-store"><div class="rel-h"><span class="store-cell">${storeBadge(s, "sm")}<b>${esc(sname(s))}</b></span></div>${inner}</div>`;
     })

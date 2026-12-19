@@ -963,5 +963,8 @@
   "apps.copyrightNumber": "軟著登記號",
   "apps.complianceHint": "用於中國大陸商店本機留檔與核對（多數商店開放介面不支援寫入，需在商店網頁後台首次綁定）。",
   "det.copyright": "軟體著作權號",
-  "det.localTag": "本機留檔"
+  "det.localTag": "本機留檔",
+  "err.storeStateLocked": "目前應用程式正在審核中或處於不可修改狀態，暫不允許更新圖示、截圖或應用資料，請等待審核完成後再試。",
+  "err.appleIconInIpa": "App Store 圖示隨 .ipa 套件提交審核，請勾選同步截圖以更新商店主圖。",
+  "err.appleNeedDraft": "App Store 需要存在「準備提交（Prepare for Submission）」狀態的草稿版本才能上傳截圖。"
 }
