@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Transferindo pacote",
   "rel.phase.finalizing": "Validando e enviando…",
   "pub.statusInReview": "Versão em revisão",
+  "pub.sameVersion": "Mesma versão",
+  "pub.olderVersion": "Anterior à publicada",
   "pub.copyRef": "Copiar recibo",
   "pub.refCopied": "Recibo copiado",
   "pub.sentStat": "{sent} enviadas · {ready} prontas",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Build {label} enviado (processado, pronto para vincular e enviar)",
   "reason.appleBuildProcessing": "Build {label} enviado (processando na nuvem da Apple)",
   "reason.appleBuildInvalid": "Build {label} falhou na validação ({state})",
-  "reason.appleBuildUploaded": "Build {label} enviado"
+  "reason.appleBuildUploaded": "Build {label} enviado",
+  "apps.icpNumber": "N.º de registro ICP",
+  "apps.icpEntity": "Entidade ICP",
+  "apps.copyrightNumber": "N.º de registro de software",
+  "apps.complianceHint": "Registro local para lojas da China continental (a maioria das APIs não permite gravar esses dados; cadastre uma vez no console).",
+  "det.copyright": "Direito autoral de software",
+  "det.localTag": "Registro local"
 }

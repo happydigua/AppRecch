@@ -665,6 +665,31 @@ pub fn prepare_icon_for_store(app_dir: &Path, store: &str, icon: &MediaFile) -> 
     write_adapted_file(&out_dir, "icon", ext, &bytes)
 }
 
+/// Scales a screenshot to exact `(tw, th)` without cropping text or UI when aspect ratios differ
+/// (e.g. 9:16 Android -> 19.5:9 App Store 1290x2796): fits proportionally and extends the edge pixels.
+fn fit_screenshot_no_crop(img: &image::DynamicImage, tw: u32, th: u32) -> image::DynamicImage {
+    let src_ar = img.width() as f64 / img.height().max(1) as f64;
+    let dst_ar = tw as f64 / th.max(1) as f64;
+    if (src_ar / dst_ar - 1.0).abs() <= 0.03 {
+        return img.resize_to_fill(tw, th, image::imageops::FilterType::Lanczos3);
+    }
+    let fitted = img
+        .resize(tw, th, image::imageops::FilterType::Lanczos3)
+        .to_rgba8();
+    let (fw, fh) = fitted.dimensions();
+    let ox = (tw.saturating_sub(fw)) / 2;
+    let oy = (th.saturating_sub(fh)) / 2;
+    let mut canvas = image::RgbaImage::new(tw, th);
+    for y in 0..th {
+        let sy = y.saturating_sub(oy).min(fh.saturating_sub(1));
+        for x in 0..tw {
+            let sx = x.saturating_sub(ox).min(fw.saturating_sub(1));
+            canvas.put_pixel(x, y, *fitted.get_pixel(sx, sy));
+        }
+    }
+    image::DynamicImage::ImageRgba8(canvas)
+}
+
 /// Adapts a screenshot for `store` without mutating the master asset.
 pub fn prepare_screenshot_for_store(app_dir: &Path, store: &str, sc: &MediaFile) -> Result<MediaFile, String> {
     let Some((target_dims, max_bytes)) = screenshot_target_for_store(store, &sc.orientation) else {
@@ -690,7 +715,7 @@ pub fn prepare_screenshot_for_store(app_dir: &Path, store: &str, sc: &MediaFile)
     let img = image::load_from_memory(&raw).map_err(|e| format!("解码截图 {} 失败：{e}", sc.name))?;
     let processed = match target_dims {
         Some((tw, th)) if img.width() != tw || img.height() != th => {
-            img.resize_to_fill(tw, th, image::imageops::FilterType::Lanczos3)
+            fit_screenshot_no_crop(&img, tw, th)
         }
         _ => img,
     };

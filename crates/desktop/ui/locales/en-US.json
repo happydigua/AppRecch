@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Transferring package",
   "rel.phase.finalizing": "Verifying & submitting…",
   "pub.statusInReview": "In Review",
+  "pub.sameVersion": "Same version",
+  "pub.olderVersion": "Older than live",
   "pub.copyRef": "Copy receipt",
   "pub.refCopied": "Receipt copied",
   "pub.sentStat": "{sent} submitted · {ready} ready",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Uploaded build {label} (processed, ready to attach & submit)",
   "reason.appleBuildProcessing": "Uploaded build {label} (processing in Apple cloud)",
   "reason.appleBuildInvalid": "Build {label} failed validation ({state})",
-  "reason.appleBuildUploaded": "Uploaded build {label}"
+  "reason.appleBuildUploaded": "Uploaded build {label}",
+  "apps.icpNumber": "APP ICP Filing No.",
+  "apps.icpEntity": "ICP Filing Entity",
+  "apps.copyrightNumber": "Software Copyright No.",
+  "apps.complianceHint": "Local record for mainland China stores (most store APIs do not support writing these; bind once in each store console).",
+  "det.copyright": "Software copyright",
+  "det.localTag": "Local record"
 }

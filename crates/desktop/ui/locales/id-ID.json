@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Mengirim paket",
   "rel.phase.finalizing": "Memverifikasi & mengirim…",
   "pub.statusInReview": "Sedang ditinjau",
+  "pub.sameVersion": "Versi sama",
+  "pub.olderVersion": "Lebih lama dari versi live",
   "pub.copyRef": "Salin tanda terima",
   "pub.refCopied": "Tanda terima disalin",
   "pub.sentStat": "{sent} terkirim · {ready} siap",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Build terunggah {label} (selesai diproses, siap ditautkan & dikirim)",
   "reason.appleBuildProcessing": "Build terunggah {label} (sedang diproses di awan Apple)",
   "reason.appleBuildInvalid": "Build {label} gagal validasi ({state})",
-  "reason.appleBuildUploaded": "Build terunggah {label}"
+  "reason.appleBuildUploaded": "Build terunggah {label}",
+  "apps.icpNumber": "No. Pendaftaran ICP",
+  "apps.icpEntity": "Entitas ICP",
+  "apps.copyrightNumber": "No. Hak Cipta Perangkat Lunak",
+  "apps.complianceHint": "Catatan lokal untuk toko Tiongkok daratan (sebagian besar API toko tidak mendukung penulisan; tautkan sekali di konsol toko).",
+  "det.copyright": "Hak cipta perangkat lunak",
+  "det.localTag": "Catatan lokal"
 }

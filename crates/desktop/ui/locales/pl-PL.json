@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Przesyłanie pakietu",
   "rel.phase.finalizing": "Weryfikowanie i zgłaszanie…",
   "pub.statusInReview": "W weryfikacji",
+  "pub.sameVersion": "Ta sama wersja",
+  "pub.olderVersion": "Starsza niż opublikowana",
   "pub.copyRef": "Kopiuj potwierdzenie",
   "pub.refCopied": "Skopiowano potwierdzenie",
   "pub.sentStat": "Przesłano: {sent} · Gotowe: {ready}",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Przesłana kompilacja {label} (przetworzona, gotowa do powiązania i wysłania)",
   "reason.appleBuildProcessing": "Przesłana kompilacja {label} (przetwarzana w chmurze Apple)",
   "reason.appleBuildInvalid": "Kompilacja {label} nie przeszła walidacji ({state})",
-  "reason.appleBuildUploaded": "Przesłana kompilacja {label}"
+  "reason.appleBuildUploaded": "Przesłana kompilacja {label}",
+  "apps.icpNumber": "Numer zgłoszenia ICP",
+  "apps.icpEntity": "Podmiot zgłaszający ICP",
+  "apps.copyrightNumber": "Numer praw autorskich",
+  "apps.complianceHint": "Lokalny zapis dla sklepów w Chinach kontynentalnych (większość API nie obsługuje zapisu; powiąż raz w konsoli sklepu).",
+  "det.copyright": "Prawa autorskie",
+  "det.localTag": "Zapis lokalny"
 }

@@ -234,27 +234,70 @@ impl Adapter for Samsung {
             } else {
                 None
             };
-            let icon_url = str_of(&info["appIconUrl"]).or_else(|| str_of(&info["iconUrl"]));
-            let screenshots: Vec<String> = info["screenshotList"]
-                .as_array()
-                .or_else(|| info["screenshots"].as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|x| str_of(x).or_else(|| str_of(&x["screenshotUrl"])).or_else(|| str_of(&x["url"])))
-                .collect();
+            let icon_url = str_of(&info["icon"])
+                .or_else(|| str_of(&info["appIconUrl"]))
+                .or_else(|| str_of(&info["iconUrl"]));
+            let extract_shots = |arr: Option<&Vec<Value>>| -> Vec<String> {
+                arr.into_iter()
+                    .flatten()
+                    .filter_map(|x| {
+                        str_of(&x["screenshotPath"])
+                            .or_else(|| str_of(x))
+                            .or_else(|| str_of(&x["screenshotUrl"]))
+                            .or_else(|| str_of(&x["url"]))
+                    })
+                    .collect()
+            };
+            let mut screenshots = extract_shots(
+                info["screenshots"]
+                    .as_array()
+                    .or_else(|| info["screenshotList"].as_array()),
+            );
+            if screenshots.is_empty() {
+                if let Some(langs) = info["addLanguage"].as_array() {
+                    for l in langs {
+                        let s = extract_shots(l["screenshots"].as_array());
+                        if !s.is_empty() {
+                            screenshots = s;
+                            break;
+                        }
+                    }
+                }
+            }
+            let miit = if info["miitData"].is_object() {
+                Some(&info["miitData"])
+            } else {
+                info["addLanguage"].as_array().and_then(|langs| {
+                    langs
+                        .iter()
+                        .find_map(|l| l["miitDataLang"].is_object().then_some(&l["miitDataLang"]))
+                })
+            };
+            let icp_number = miit.and_then(|m| str_of(&m["miitNum"]));
+            let icp_entity = miit.and_then(|m| str_of(&m["miitCmpnyNm"]));
+            let age_rating = str_of(&info["ageLimit"]).map(|a| {
+                if a.chars().all(|c| c.is_ascii_digit()) {
+                    format!("{a}+")
+                } else {
+                    a
+                }
+            });
             let detail = StoreDetail {
                 icon_url,
                 screenshots,
-                description: str_of(&info["appDescription"]).or_else(|| str_of(&info["description"])),
+                short_description: str_of(&info["shortDescription"]),
+                description: str_of(&info["longDescription"])
+                    .or_else(|| str_of(&info["appDescription"]))
+                    .or_else(|| str_of(&info["description"])),
                 release_notes: str_of(&info["newFeature"]),
+                privacy_url: str_of(&info["privacyPolicyUrl"]),
+                icp_number,
+                icp_entity,
                 support_email: str_of(&info["supportEmail"]),
-                website: str_of(&info["supportSiteUrl"]),
+                website: str_of(&info["supportSiteUrl"]).or_else(|| str_of(&info["openSourceUrl"])),
+                age_rating,
                 ..Default::default()
             };
-            let has_detail = detail.icon_url.is_some()
-                || !detail.screenshots.is_empty()
-                || detail.description.is_some()
-                || detail.release_notes.is_some();
             return Ok(RemoteState {
                 app_id: Some(id),
                 app_name: str_of(&info["appTitle"]),
@@ -263,7 +306,7 @@ impl Adapter for Samsung {
                 status: (!raw.is_empty()).then_some(status),
                 raw_status: raw,
                 reason,
-                detail: has_detail.then_some(detail),
+                detail: (!detail.is_empty()).then_some(detail),
                 ..Default::default()
             });
         }
@@ -283,8 +326,10 @@ impl Adapter for Samsung {
         };
         let txt = crate::metadata::Text {
             name: str_of(&info["appTitle"]),
-            short_description: None,
-            description: str_of(&info["appDescription"]).or_else(|| str_of(&info["description"])),
+            short_description: str_of(&info["shortDescription"]),
+            description: str_of(&info["longDescription"])
+                .or_else(|| str_of(&info["appDescription"]))
+                .or_else(|| str_of(&info["description"])),
             release_notes: str_of(&info["newFeature"]),
         };
         if !txt.is_empty() {
@@ -337,8 +382,11 @@ impl Adapter for Samsung {
             if let Some(v) = &first.name {
                 payload["appTitle"] = json!(v);
             }
+            if let Some(v) = &first.short_description {
+                payload["shortDescription"] = json!(v);
+            }
             if let Some(v) = &first.description {
-                payload["appDescription"] = json!(v);
+                payload["longDescription"] = json!(v);
             }
             if let Some(v) = &first.release_notes {
                 payload["newFeature"] = json!(v);
@@ -388,14 +436,14 @@ impl Adapter for Samsung {
         if let Some(ic) = icon {
             let mime = if ic.format == "jpeg" { "image/jpeg" } else { "image/png" };
             let key = self.upload_file(t, &h, std::path::Path::new(&ic.path), mime)?;
-            payload["appIconFileKey"] = json!(key);
+            payload["iconKey"] = json!(key);
         }
         if !screenshots.is_empty() {
             let mut list = vec![];
             for sc in screenshots.iter().take(8) {
                 let mime = if sc.format == "jpeg" { "image/jpeg" } else { "image/png" };
                 let key = self.upload_file(t, &h, std::path::Path::new(&sc.path), mime)?;
-                list.push(json!({ "fileKey": key }));
+                list.push(json!({ "screenshotKey": key, "reuseYn": false }));
             }
             payload["screenshots"] = json!(list);
         }

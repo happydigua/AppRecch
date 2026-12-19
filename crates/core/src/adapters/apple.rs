@@ -40,7 +40,7 @@ pub fn map_state(s: &str) -> Status {
     }
 }
 
-/// Apple's error body: `{"errors":[{status, code, title, detail}]}`.
+/// Apple's error body: `{"errors":[{status, code, title, detail, meta?: {associatedErrors?: {...}}}]}`.
 fn ok(r: &Response, what: &str) -> Result<Value> {
     if (200..300).contains(&r.status) && r.text.trim().is_empty() {
         return Ok(Value::Null);
@@ -51,9 +51,30 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     }
     let e0 = &j["errors"][0];
     let code = str_of(&e0["code"]).unwrap_or_else(|| r.status.to_string());
-    let detail = str_of(&e0["detail"])
+    let mut detail = str_of(&e0["detail"])
         .or_else(|| str_of(&e0["title"]))
         .unwrap_or_default();
+    if let Some(assoc_map) = e0["meta"]["associatedErrors"].as_object() {
+        let mut reasons: Vec<String> = Vec::new();
+        for errs in assoc_map.values() {
+            if let Some(arr) = errs.as_array() {
+                for ae in arr {
+                    if let Some(msg) = str_of(&ae["detail"]).or_else(|| str_of(&ae["title"])) {
+                        if !reasons.contains(&msg) {
+                            reasons.push(msg);
+                        }
+                    }
+                }
+            }
+        }
+        if !reasons.is_empty() {
+            if detail.is_empty() {
+                detail = reasons.join("; ");
+            } else {
+                detail = format!("{detail} ({})", reasons.join("; "));
+            }
+        }
+    }
     let e = StoreError::api(code, format!("{what}: {detail}"));
     Err(if r.status == 401 || r.status == 403 {
         auth_failed(e)
@@ -1016,6 +1037,31 @@ impl Adapter for Apple {
         };
         done.push("draft".into());
 
+        // Auto-declare standard non-exempt encryption = false when the uploaded build
+        // has no ITSAppUsesNonExemptEncryption value yet, avoiding reviewSubmission rejection.
+        if let Ok(bj) = self.get(
+            t,
+            Request::get(format!("{API}/builds/{build_id}"))
+                .query("fields[builds]", "usesNonExemptEncryption"),
+            "check build encryption",
+        ) {
+            if bj["data"]["attributes"]["usesNonExemptEncryption"].is_null() {
+                let _ = self.send_json(
+                    t,
+                    crate::http::Method::Patch,
+                    format!("{API}/builds/{build_id}"),
+                    json!({
+                        "data": {
+                            "type": "builds",
+                            "id": build_id,
+                            "attributes": { "usesNonExemptEncryption": false }
+                        }
+                    }),
+                    "set export compliance",
+                );
+            }
+        }
+
         let bind_body = json!({
             "data": { "type": "builds", "id": build_id }
         });
@@ -1296,6 +1342,10 @@ mod tests {
                 MockTransport::ok(r#"{"data":[]}"#)
             } else if req.url.ends_with("/appStoreVersions") && req.method == crate::http::Method::Post {
                 MockTransport::ok(r#"{"data":{"type":"appStoreVersions","id":"v-1"}}"#)
+            } else if req.url.ends_with("/builds/b-new") && req.method == crate::http::Method::Get {
+                MockTransport::ok(r#"{"data":{"type":"builds","id":"b-new","attributes":{"usesNonExemptEncryption":null}}}"#)
+            } else if req.url.ends_with("/builds/b-new") && req.method == crate::http::Method::Patch {
+                MockTransport::ok(r#"{"data":{"type":"builds","id":"b-new","attributes":{"usesNonExemptEncryption":false}}}"#)
             } else if req.url.ends_with("/appStoreVersions/v-1/relationships/build") {
                 MockTransport::ok("")
             } else if req.url.ends_with("/appStoreVersions/v-1/appStoreVersionLocalizations") {

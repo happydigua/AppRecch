@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Paket aktarılıyor",
   "rel.phase.finalizing": "Doğrulanıyor ve gönderiliyor…",
   "pub.statusInReview": "İncelemede",
+  "pub.sameVersion": "Aynı sürüm",
+  "pub.olderVersion": "Yayındaki sürümden eski",
   "pub.copyRef": "Makbuzu kopyala",
   "pub.refCopied": "Makbuz kopyalandı",
   "pub.sentStat": "{sent} gönderildi · {ready} hazır",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Yüklenen derleme {label} (işlendi, bağlayıp göndermeye hazır)",
   "reason.appleBuildProcessing": "Yüklenen derleme {label} (Apple bulutunda işleniyor)",
   "reason.appleBuildInvalid": "{label} derlemesi doğrulamadan geçemedi ({state})",
-  "reason.appleBuildUploaded": "Yüklenen derleme {label}"
+  "reason.appleBuildUploaded": "Yüklenen derleme {label}",
+  "apps.icpNumber": "APP ICP Kayıt No",
+  "apps.icpEntity": "ICP Kayıt Kuruluşu",
+  "apps.copyrightNumber": "Yazılım Telif Hakkı No",
+  "apps.complianceHint": "Çin anakarası mağazaları için yerel kayıt (çoğu mağaza API'si yazmayı desteklemez; konsoldan bir kez tanımlayın).",
+  "det.copyright": "Yazılım telif hakkı",
+  "det.localTag": "Yerel kayıt"
 }

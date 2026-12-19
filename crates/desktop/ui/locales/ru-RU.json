@@ -859,6 +859,8 @@
   "rel.phase.uploading": "Передача пакета",
   "rel.phase.finalizing": "Проверка и отправка…",
   "pub.statusInReview": "На проверке",
+  "pub.sameVersion": "Та же версия",
+  "pub.olderVersion": "Ниже опубликованной",
   "pub.copyRef": "Копировать квитанцию",
   "pub.refCopied": "Квитанция скопирована",
   "pub.sentStat": "Отправлено: {sent} · Готово: {ready}",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "Сборка {label} загружена (обработана, готова к привязке и отправке)",
   "reason.appleBuildProcessing": "Сборка {label} загружена (обрабатывается в облаке Apple)",
   "reason.appleBuildInvalid": "Сборка {label} не прошла проверку ({state})",
-  "reason.appleBuildUploaded": "Сборка {label} загружена"
+  "reason.appleBuildUploaded": "Сборка {label} загружена",
+  "apps.icpNumber": "Номер регистрации ICP",
+  "apps.icpEntity": "Организация ICP",
+  "apps.copyrightNumber": "Номер авторского права ПО",
+  "apps.complianceHint": "Локальная запись для магазинов материкового Китая (большинство API не поддерживают запись; укажите один раз в консоли).",
+  "det.copyright": "Авторское право ПО",
+  "det.localTag": "Локально"
 }

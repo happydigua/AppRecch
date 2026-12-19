@@ -859,6 +859,8 @@
   "rel.phase.uploading": "传输安装包",
   "rel.phase.finalizing": "云端校验并提交审核…",
   "pub.statusInReview": "已有在审版本",
+  "pub.sameVersion": "已是同版本",
+  "pub.olderVersion": "低于线上版本",
   "pub.copyRef": "复制回执",
   "pub.refCopied": "已复制商店回执",
   "pub.sentStat": "{sent} 家已提交 · {ready} 家待提交",
@@ -955,5 +957,11 @@
   "reason.appleBuildValid": "已上传构建 {label}（处理完成，待绑定提审）",
   "reason.appleBuildProcessing": "已上传构建 {label}（Apple 云端处理中）",
   "reason.appleBuildInvalid": "构建 {label} 校验未通过（{state}）",
-  "reason.appleBuildUploaded": "已上传构建 {label}"
+  "reason.appleBuildUploaded": "已上传构建 {label}",
+  "apps.icpNumber": "APP ICP 备案号",
+  "apps.icpEntity": "备案主体",
+  "apps.copyrightNumber": "软著登记号",
+  "apps.complianceHint": "用于中国大陆商店本地留档与核对（多数商店开放接口不支持写入，需在商店网页后台首次绑定）。",
+  "det.copyright": "软件著作权号",
+  "det.localTag": "本地留档"
 }
