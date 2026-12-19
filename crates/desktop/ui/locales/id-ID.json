@@ -966,5 +966,11 @@
   "det.localTag": "Catatan lokal",
   "err.storeStateLocked": "Aplikasi ini sedang ditinjau atau terkunci; ikon, tangkapan layar, dan metadata tidak dapat diubah hingga peninjauan selesai.",
   "err.appleIconInIpa": "Ikon App Store disertakan dalam paket .ipa. Pilih tangkapan layar untuk menyinkronkan media toko.",
-  "err.appleNeedDraft": "App Store memerlukan versi draf yang dapat diedit (Siapkan untuk Pengiriman) sebelum mengunggah tangkapan layar."
+  "err.appleNeedDraft": "App Store memerlukan versi draf yang dapat diedit (Siapkan untuk Pengiriman) sebelum mengunggah tangkapan layar.",
+  "upd.bannerTag": "Pembaruan tersedia",
+  "upd.bannerMsg": "AppRecch v{v} tersedia (saat ini v{cur}). Perbarui untuk mendapatkan perbaikan dan peningkatan terbaru.",
+  "upd.bannerInstall": "Perbarui sekarang",
+  "upd.bannerLater": "Ingatkan nanti",
+  "err.updatePlatformMissing": "Manifes rilis terbaru belum menyertakan paket untuk sistem/arsitektur Anda. Coba lagi nanti atau unduh dari GitHub Releases.",
+  "err.updateManifestMissing": "Tidak dapat mengambil manifes pembaruan yang valid (kendala jaringan atau rilis masih dipublikasikan). Coba lagi nanti atau cek GitHub Releases."
 }

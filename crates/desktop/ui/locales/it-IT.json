@@ -966,5 +966,11 @@
   "det.localTag": "Archivio locale",
   "err.storeStateLocked": "Questa app è attualmente in revisione o bloccata; icone, screenshot e metadati non possono essere modificati fino al termine della revisione.",
   "err.appleIconInIpa": "L'icona dell'App Store è inclusa nel pacchetto .ipa. Seleziona gli screenshot per sincronizzare le immagini.",
-  "err.appleNeedDraft": "App Store richiede una bozza modificabile (Prepara per l'invio) prima di caricare gli screenshot."
+  "err.appleNeedDraft": "App Store richiede una bozza modificabile (Prepara per l'invio) prima di caricare gli screenshot.",
+  "upd.bannerTag": "Aggiornamento",
+  "upd.bannerMsg": "AppRecch v{v} è disponibile (attuale v{cur}). Aggiorna per ottenere le ultime correzioni e miglioramenti.",
+  "upd.bannerInstall": "Aggiorna ora",
+  "upd.bannerLater": "Più tardi",
+  "err.updatePlatformMissing": "Il manifest dell'ultima release non include ancora un pacchetto per il tuo sistema/architettura. Riprova più tardi o scarica da GitHub Releases.",
+  "err.updateManifestMissing": "Impossibile recuperare un manifest di aggiornamento valido (errore di rete o pubblicazione in corso). Riprova più tardi o controlla GitHub Releases."
 }

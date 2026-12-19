@@ -966,5 +966,11 @@
   "det.localTag": "Yerel kayıt",
   "err.storeStateLocked": "Bu uygulama şu anda incelemede veya kilitli durumda; inceleme tamamlanana kadar simge, ekran görüntüsü ve bilgiler güncellenemez.",
   "err.appleIconInIpa": "App Store simgesi .ipa paketi içinde gönderilir. Mağaza görsellerini güncellemek için ekran görüntülerini seçin.",
-  "err.appleNeedDraft": "App Store'a ekran görüntüsü yüklemek için düzenlenebilir bir taslak sürüm (Gönderime Hazırla) gereklidir."
+  "err.appleNeedDraft": "App Store'a ekran görüntüsü yüklemek için düzenlenebilir bir taslak sürüm (Gönderime Hazırla) gereklidir.",
+  "upd.bannerTag": "Yeni sürüm",
+  "upd.bannerMsg": "AppRecch v{v} yayınlandı (mevcut v{cur}). En son düzeltmeler ve iyileştirmeler için güncelleyin.",
+  "upd.bannerInstall": "Şimdi güncelle",
+  "upd.bannerLater": "Sonra hatırlat",
+  "err.updatePlatformMissing": "Son sürüm bildiriminde sisteminiz/mimariniz için paket henüz bulunmuyor. Daha sonra tekrar deneyin veya GitHub Releases üzerinden indirin.",
+  "err.updateManifestMissing": "Geçerli bir güncelleme bildirimi alınamadı (ağ hatası veya sürüm hâlâ yayınlanıyor olabilir). Daha sonra tekrar deneyin veya GitHub Releases sayfasını kontrol edin."
 }

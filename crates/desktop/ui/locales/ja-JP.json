@@ -966,5 +966,11 @@
   "det.localTag": "ローカル記録",
   "err.storeStateLocked": "このアプリは現在審査中または編集不可の状態のため、アイコン・スクリーンショットやアプリ情報を更新できません。審査完了後に再試行してください。",
   "err.appleIconInIpa": "App Store のアイコンは .ipa パッケージに含まれるため、スクリーンショットの同期を選択してください。",
-  "err.appleNeedDraft": "App Store にスクリーンショットをアップロードするには、編集可能な下書きバージョン（提出準備中）が必要です。"
+  "err.appleNeedDraft": "App Store にスクリーンショットをアップロードするには、編集可能な下書きバージョン（提出準備中）が必要です。",
+  "upd.bannerTag": "アップデートあり",
+  "upd.bannerMsg": "AppRecch v{v} が公開されました（現在 v{cur}）。最新の修正と改善を適用するため更新をおすすめします。",
+  "upd.bannerInstall": "今すぐ更新",
+  "upd.bannerLater": "後で通知",
+  "err.updatePlatformMissing": "最新リリースの更新マニフェストに現在のOS/アーキテクチャ用パッケージがありません。しばらくしてから再試行するか GitHub Releases からダウンロードしてください。",
+  "err.updateManifestMissing": "有効な更新マニフェストを取得できませんでした（通信エラーまたはリリース構築中）。しばらくしてから再試行するか GitHub Releases をご確認ください。"
 }

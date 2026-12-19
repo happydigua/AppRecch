@@ -966,5 +966,11 @@
   "det.localTag": "Lokal gespeichert",
   "err.storeStateLocked": "Diese App befindet sich derzeit in Prüfung oder in einem gesperrten Zustand. Symbole, Screenshots und Metadaten können erst nach Abschluss der Prüfung geändert werden.",
   "err.appleIconInIpa": "App-Store-Symbole sind im .ipa-Paket enthalten. Bitte wähle Screenshots zur Synchronisierung aus.",
-  "err.appleNeedDraft": "Für den Screenshot-Upload im App Store ist eine bearbeitbare Entwurfsversion (Zur Einreichung vorbereiten) erforderlich."
+  "err.appleNeedDraft": "Für den Screenshot-Upload im App Store ist eine bearbeitbare Entwurfsversion (Zur Einreichung vorbereiten) erforderlich.",
+  "upd.bannerTag": "Update verfügbar",
+  "upd.bannerMsg": "AppRecch v{v} ist verfügbar (aktuell v{cur}). Aktualisieren Sie für die neuesten Korrekturen und Verbesserungen.",
+  "upd.bannerInstall": "Jetzt aktualisieren",
+  "upd.bannerLater": "Später erinnern",
+  "err.updatePlatformMissing": "Das aktuelle Release-Manifest enthält noch kein Paket für Ihr System/Ihre Architektur. Versuchen Sie es später erneut oder laden Sie es über GitHub Releases herunter.",
+  "err.updateManifestMissing": "Es konnte kein gültiges Update-Manifest geladen werden (Netzwerkfehler oder Release wird noch veröffentlicht). Bitte später erneut versuchen oder GitHub Releases prüfen."
 }

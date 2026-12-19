@@ -18,7 +18,7 @@ const state = {
   destEdit: null, // destination being added or edited
   destRun: null, // id of the destination the backup form is open for
   destDel: null, // id waiting for a second click to delete
-  upd: { busy: false, installing: false, info: null, error: null, pct: 0 },
+  upd: { busy: false, installing: false, info: null, error: null, pct: 0, dismissed: false },
   // real data
   credSets: [],
   credStatus: [],
@@ -179,6 +179,12 @@ function localizeApiError(msg) {
   }
   if (/PREPARE_FOR_SUBMISSION/.test(s) && /草稿版本|draft/i.test(s)) {
     return t("err.appleNeedDraft");
+  }
+  if (/None of the fallback platforms .* were found in the response/i.test(s)) {
+    return t("err.updatePlatformMissing");
+  }
+  if (/Could not fetch a valid release JSON from the remote/i.test(s)) {
+    return t("err.updateManifestMissing");
   }
   return s;
 }
@@ -5238,43 +5244,8 @@ function wire(page) {
   }
 
   if (page === "settings") {
-    $("#upd-check")?.addEventListener("click", async () => {
-      state.upd = { busy: true, installing: false, info: null, error: null, pct: 0 };
-      render();
-      try {
-        const info = await invoke("check_update");
-        state.upd = { busy: false, installing: false, info, error: null, pct: 0 };
-      } catch (err) {
-        state.upd = { busy: false, installing: false, info: null, error: errText(err), pct: 0 };
-      }
-      render();
-    });
-    $("#upd-install")?.addEventListener("click", async () => {
-      state.upd = { ...state.upd, installing: true, error: null, pct: 0 };
-      render();
-      let unlisten = null;
-      try {
-        if (window.__TAURI__?.event?.listen) {
-          unlisten = await window.__TAURI__.event.listen("update-progress", (ev) => {
-            const { downloaded, total } = ev.payload || {};
-            if (total && total > 0) {
-              const pct = Math.min(100, Math.round((downloaded / total) * 100));
-              if (pct !== state.upd.pct) {
-                state.upd.pct = pct;
-                const btn = $("#upd-install");
-                if (btn) btn.textContent = t("upd.installing", { pct });
-              }
-            }
-          });
-        }
-        await invoke("install_update");
-      } catch (err) {
-        state.upd = { ...state.upd, installing: false, error: errText(err) };
-        render();
-      } finally {
-        if (unlisten) unlisten();
-      }
-    });
+    $("#upd-check")?.addEventListener("click", () => checkForUpdate(false));
+    $("#upd-install")?.addEventListener("click", () => installAvailableUpdate());
     const saveWatch = () =>
       invoke("set_watch", { enabled: $("#watch-on").checked, minutes: Number($("#watch-min").value), lang: state.lang || "zh-CN" })
         .then(() => toast(t("watch.saved")))
@@ -5342,6 +5313,94 @@ function wire(page) {
   }
 }
 
+// ---------- updater ----------
+function updateBannerHtml() {
+  const info = state.upd.info;
+  if (!info?.available || state.upd.dismissed) return "";
+  const cur = info.current_version || state.info?.version || "";
+  return `<div class="upd-banner" id="upd-banner" role="status">
+    <div class="upd-banner-text">
+      <span class="upd-badge">${esc(t("upd.bannerTag"))}</span>
+      <span>${esc(t("upd.bannerMsg", { v: info.version, cur }))}</span>
+    </div>
+    <div class="upd-banner-actions">
+      <button type="button" class="btn primary small" id="upd-banner-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.bannerInstall"))}</button>
+      <button type="button" class="btn small" id="upd-banner-later" ${state.upd.installing ? "disabled" : ""}>${esc(t("upd.bannerLater"))}</button>
+    </div>
+  </div>`;
+}
+
+function wireUpdateBanner() {
+  $("#upd-banner-install")?.addEventListener("click", () => installAvailableUpdate());
+  $("#upd-banner-later")?.addEventListener("click", () => {
+    state.upd.dismissed = true;
+    $("#upd-banner")?.remove();
+  });
+}
+
+async function checkForUpdate(silent = false) {
+  if (state.upd.busy || state.upd.installing) return;
+  if (!silent) {
+    state.upd = { busy: true, installing: false, info: null, error: null, pct: 0, dismissed: false };
+    render();
+  } else {
+    state.upd.busy = true;
+  }
+  try {
+    const info = await invoke("check_update");
+    if (info?.available) {
+      state.upd = { busy: false, installing: false, info, error: null, pct: 0, dismissed: false };
+      render();
+    } else if (!silent) {
+      state.upd = { busy: false, installing: false, info, error: null, pct: 0, dismissed: false };
+      render();
+    } else {
+      state.upd.busy = false;
+      state.upd.info = info;
+    }
+  } catch (err) {
+    if (!silent) {
+      state.upd = { busy: false, installing: false, info: null, error: errText(err), pct: 0, dismissed: false };
+      render();
+    } else {
+      state.upd.busy = false;
+    }
+  }
+}
+
+async function installAvailableUpdate() {
+  if (state.upd.installing) return;
+  state.upd = { ...state.upd, installing: true, error: null, pct: 0 };
+  render();
+  let unlisten = null;
+  try {
+    if (window.__TAURI__?.event?.listen) {
+      unlisten = await window.__TAURI__.event.listen("update-progress", (ev) => {
+        const { downloaded, total } = ev.payload || {};
+        if (total && total > 0) {
+          const pct = Math.min(100, Math.round((downloaded / total) * 100));
+          if (pct !== state.upd.pct) {
+            state.upd.pct = pct;
+            const label = t("upd.installing", { pct });
+            const btn = $("#upd-install");
+            if (btn) btn.textContent = label;
+            const bannerBtn = $("#upd-banner-install");
+            if (bannerBtn) bannerBtn.textContent = label;
+          }
+        }
+      });
+    }
+    await invoke("install_update");
+  } catch (err) {
+    const msg = errText(err);
+    state.upd = { ...state.upd, installing: false, error: msg };
+    render();
+    toast(msg);
+  } finally {
+    if (unlisten) unlisten();
+  }
+}
+
 // ---------- router ----------
 async function render() {
   const [page, param] = (location.hash || "#dashboard").slice(1).split("/");
@@ -5350,7 +5409,8 @@ async function render() {
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === navPage));
   const main = $("#main");
   try {
-    main.innerHTML = await fn(param);
+    main.innerHTML = updateBannerHtml() + (await fn(param));
+    wireUpdateBanner();
     wire(page);
     updateNavBadges();
   } catch (e) {
@@ -5400,6 +5460,8 @@ async function boot() {
   await render();
   // Each launch shows the cached state at once, then asks the stores again.
   refreshStatus(currentApp());
+  // Check for a newer AppRecch release on every app launch.
+  setTimeout(() => checkForUpdate(true), 1500);
 }
 
 boot();

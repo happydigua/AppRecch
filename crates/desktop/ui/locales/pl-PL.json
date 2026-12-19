@@ -966,5 +966,11 @@
   "det.localTag": "Zapis lokalny",
   "err.storeStateLocked": "Ta aplikacja jest obecnie w trakcie weryfikacji lub zablokowana; ikon, zrzutów ekranu i danych nie można zmieniać do zakończenia przeglądu.",
   "err.appleIconInIpa": "Ikona App Store jest dołączona do pakietu .ipa. Zaznacz zrzuty ekranu, aby zsynchronizować grafiki.",
-  "err.appleNeedDraft": "App Store wymaga edytowalnej wersji roboczej (Przygotuj do przesłania) przed przesłaniem zrzutów ekranu."
+  "err.appleNeedDraft": "App Store wymaga edytowalnej wersji roboczej (Przygotuj do przesłania) przed przesłaniem zrzutów ekranu.",
+  "upd.bannerTag": "Nowa wersja",
+  "upd.bannerMsg": "Dostępna jest wersja AppRecch v{v} (obecna v{cur}). Zaktualizuj, aby uzyskać najnowsze poprawki i ulepszenia.",
+  "upd.bannerInstall": "Aktualizuj teraz",
+  "upd.bannerLater": "Przypomnij później",
+  "err.updatePlatformMissing": "Manifest najnowszego wydania nie zawiera jeszcze pakietu dla Twojego systemu/architektury. Spróbuj ponownie później lub pobierz z GitHub Releases.",
+  "err.updateManifestMissing": "Nie udało się pobrać prawidłowego manifestu aktualizacji (błąd sieci lub wydanie jest w trakcie publikacji). Spróbuj później lub sprawdź GitHub Releases."
 }

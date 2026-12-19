@@ -10,33 +10,42 @@ permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build:
+    name: Build (${{ matrix.updater_platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: windows-latest
-            args: ""
+          - os: macos-latest
+            rust_target: aarch64-apple-darwin
+            updater_platform: darwin-aarch64
+            macos_arch_suffix: aarch64
+          - os: macos-latest
+            rust_target: x86_64-apple-darwin
+            updater_platform: darwin-x86_64
+            macos_arch_suffix: x64
+          - os: ubuntu-22.04
+            rust_target: ""
+            updater_platform: linux-x86_64
+            macos_arch_suffix: ""
+          - os: windows-latest
+            rust_target: ""
+            updater_platform: windows-x86_64
+            macos_arch_suffix: ""
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.rust_target }}
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -47,19 +56,234 @@ jobs:
             libssl-dev \
             pkg-config
 
-      - name: Build and upload Tauri installers
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Tauri bundle & updater artifacts
+        shell: bash
+        working-directory: crates/desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not configured. Updater signatures (.sig) and latest.json require it."
+            exit 1
+          fi
+          TARGET_ARGS=""
+          if [ -n "${{ matrix.rust_target }}" ]; then
+            TARGET_ARGS="--target ${{ matrix.rust_target }}"
+          fi
+          npx --yes @tauri-apps/cli@^2 build $TARGET_ARGS
+
+      - name: Collect installers & updater metadata
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          UPDATER_PLATFORM: ${{ matrix.updater_platform }}
+          MACOS_ARCH_SUFFIX: ${{ matrix.macos_arch_suffix }}
+        run: |
+          PYTHON=$(command -v python3 || command -v python)
+          "$PYTHON" - <<'PY'
+          import glob
+          import json
+          import os
+          import shutil
+          from pathlib import Path
+
+          rust_target = os.environ.get("RUST_TARGET", "").strip()
+          platform = os.environ["UPDATER_PLATFORM"]
+          macos_suffix = os.environ.get("MACOS_ARCH_SUFFIX", "").strip()
+
+          bundle_dir = Path("target") / (rust_target if rust_target else "") / "release" / "bundle"
+          if not bundle_dir.exists():
+              raise SystemExit(f"Bundle directory not found: {bundle_dir}")
+
+          out_dir = Path("release-assets") / platform
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          def copy_file(src: Path, dst_name: str | None = None) -> Path:
+              dst = out_dir / (dst_name or src.name)
+              shutil.copy2(src, dst)
+              print(f"Collected: {src} -> {dst}")
+              return dst
+
+          updater_file = None
+          updater_sig_path = None
+
+          if platform.startswith("darwin-"):
+              for dmg in sorted(bundle_dir.glob("dmg/*.dmg")):
+                  copy_file(dmg)
+              tar_candidates = sorted(bundle_dir.glob("macos/*.app.tar.gz"))
+              if not tar_candidates:
+                  raise SystemExit("No macOS updater .app.tar.gz found")
+              tar_src = tar_candidates[0]
+              sig_src = Path(str(tar_src) + ".sig")
+              if not sig_src.exists():
+                  raise SystemExit(f"Missing updater signature: {sig_src}")
+              # Rename arm64 vs x64 updater tarballs so they never overwrite each other on GitHub Release.
+              base = tar_src.name.removesuffix(".app.tar.gz")
+              unique_tar_name = f"{base}_{macos_suffix}.app.tar.gz"
+              updater_file = copy_file(tar_src, unique_tar_name).name
+              updater_sig_path = copy_file(sig_src, unique_tar_name + ".sig")
+
+          elif platform == "windows-x86_64":
+              for pattern in ("nsis/*-setup.exe", "nsis/*.exe", "msi/*.msi"):
+                  for f in sorted(bundle_dir.glob(pattern)):
+                      if not (out_dir / f.name).exists():
+                          copy_file(f)
+              sig_candidates = (
+                  sorted(bundle_dir.glob("nsis/*-setup.exe.sig"))
+                  or sorted(bundle_dir.glob("nsis/*.exe.sig"))
+                  or sorted(bundle_dir.glob("msi/*.msi.sig"))
+                  or sorted(bundle_dir.glob("nsis/*.zip.sig"))
+                  or sorted(bundle_dir.glob("msi/*.zip.sig"))
+              )
+              if not sig_candidates:
+                  raise SystemExit("No Windows updater .sig found under nsis/ or msi/")
+              sig_src = sig_candidates[0]
+              art_src = Path(str(sig_src).removesuffix(".sig"))
+              if not art_src.exists():
+                  raise SystemExit(f"Updater artifact missing for signature: {art_src}")
+              updater_file = copy_file(art_src).name
+              updater_sig_path = copy_file(sig_src)
+
+          elif platform == "linux-x86_64":
+              for pattern in ("appimage/*.AppImage", "deb/*.deb", "rpm/*.rpm"):
+                  for f in sorted(bundle_dir.glob(pattern)):
+                      if not (out_dir / f.name).exists():
+                          copy_file(f)
+              sig_candidates = (
+                  sorted(bundle_dir.glob("appimage/*.AppImage.sig"))
+                  or sorted(bundle_dir.glob("appimage/*.AppImage.tar.gz.sig"))
+              )
+              if not sig_candidates:
+                  raise SystemExit("No Linux updater .sig found under appimage/")
+              sig_src = sig_candidates[0]
+              art_src = Path(str(sig_src).removesuffix(".sig"))
+              if not art_src.exists():
+                  raise SystemExit(f"Updater artifact missing for signature: {art_src}")
+              updater_file = copy_file(art_src).name
+              updater_sig_path = copy_file(sig_src)
+
+          else:
+              raise SystemExit(f"Unsupported updater platform: {platform}")
+
+          sig_text = updater_sig_path.read_text(encoding="utf-8").strip()
+          if not sig_text:
+              raise SystemExit(f"Empty signature in {updater_sig_path}")
+
+          meta = {
+              "platform": platform,
+              "file": updater_file,
+              "signature": sig_text,
+          }
+          meta_path = out_dir / f"updater-meta-{platform}.json"
+          meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+          print(f"Wrote {meta_path}")
+          PY
+
+      - name: Upload platform release artifact
+        uses: actions/upload-artifact@v4
         with:
-          projectPath: crates/desktop
-          includeUpdaterJson: true
-          tagName: ${{ github.ref_name }}
-          releaseName: "AppRecch ${{ github.ref_name }}"
-          releaseBody: |
-            ## AppRecch ${{ github.ref_name }}
+          name: release-${{ matrix.updater_platform }}
+          path: release-assets/${{ matrix.updater_platform }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release & Unified latest.json
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: downloaded-assets
+          merge-multiple: true
+
+      - name: Generate unified 4-platform latest.json
+        id: manifest
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import shutil
+          import urllib.parse
+          from pathlib import Path
+
+          conf = json.loads(Path("crates/desktop/tauri.conf.json").read_text(encoding="utf-8"))
+          version = conf["version"].lstrip("v")
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          tag = ref_name if ref_type == "tag" and ref_name else f"v{version}"
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          src_dir = Path("downloaded-assets")
+          pub_dir = Path("publish-assets")
+          pub_dir.mkdir(parents=True, exist_ok=True)
+
+          required_platforms = [
+              "darwin-aarch64",
+              "darwin-x86_64",
+              "windows-x86_64",
+              "linux-x86_64",
+          ]
+          platforms = {}
+
+          for item in sorted(src_dir.iterdir()):
+              if not item.is_file():
+                  continue
+              if item.name.startswith("updater-meta-") and item.name.endswith(".json"):
+                  meta = json.loads(item.read_text(encoding="utf-8"))
+                  plat = meta["platform"]
+                  filename = meta["file"]
+                  sig = meta["signature"].strip()
+                  if not sig:
+                      raise SystemExit(f"Empty signature for {plat}")
+                  url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(filename)}"
+                  platforms[plat] = {
+                      "signature": sig,
+                      "url": url,
+                  }
+              else:
+                  shutil.copy2(item, pub_dir / item.name)
+
+          missing = [p for p in required_platforms if p not in platforms]
+          if missing:
+              raise SystemExit(f"Missing updater platforms in latest.json: {missing}")
+
+          pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          manifest = {
+              "version": version,
+              "notes": f"AppRecch {tag} 已发布，包含 macOS（Apple Silicon / Intel）、Windows 与 Linux 全平台更新。",
+              "pub_date": pub_date,
+              "platforms": {p: platforms[p] for p in required_platforms},
+          }
+          latest_path = pub_dir / "latest.json"
+          latest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          print("Generated latest.json:")
+          print(latest_path.read_text(encoding="utf-8"))
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tag={tag}\n")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.manifest.outputs.tag }}
+          name: "AppRecch ${{ steps.manifest.outputs.tag }}"
+          draft: false
+          prerelease: false
+          files: publish-assets/*
+          body: |
+            ## AppRecch ${{ steps.manifest.outputs.tag }}
 
             **一款本地运行的 Rust 应用发布工具，支持一键发布至 14+ 国内外应用商店（App Store、Google Play、华为/鸿蒙、小米、OPPO、vivo、三星等）——Windows/Linux 无需 Mac 或 Apple Transporter 即可直传 iOS `.ipa`。**
 
@@ -75,6 +299,3 @@ jobs:
             ---
 
             **English**: Local-first Rust app publisher for 14+ global & Chinese app stores — ship iOS `.ipa` from Windows & Linux without a Mac or Apple Transporter. On macOS, if Gatekeeper warns about an unsigned binary, right-click the app → Open or run `xattr -cr /Applications/AppRecch.app`.
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}

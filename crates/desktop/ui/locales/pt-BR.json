@@ -966,5 +966,11 @@
   "det.localTag": "Registro local",
   "err.storeStateLocked": "Este app está em revisão ou bloqueado no momento; ícones, capturas de tela e metadados não podem ser alterados até a conclusão da revisão.",
   "err.appleIconInIpa": "O ícone da App Store é enviado dentro do pacote .ipa. Marque as capturas de tela para sincronizar.",
-  "err.appleNeedDraft": "A App Store exige uma versão de rascunho editável (Preparar para envio) antes de enviar capturas de tela."
+  "err.appleNeedDraft": "A App Store exige uma versão de rascunho editável (Preparar para envio) antes de enviar capturas de tela.",
+  "upd.bannerTag": "Nova versão",
+  "upd.bannerMsg": "AppRecch v{v} está disponível (atual v{cur}). Atualize para receber as correções e melhorias mais recentes.",
+  "upd.bannerInstall": "Atualizar agora",
+  "upd.bannerLater": "Lembrar depois",
+  "err.updatePlatformMissing": "O manifesto da versão mais recente ainda não inclui um pacote para seu sistema/arquitetura. Tente novamente mais tarde ou baixe em GitHub Releases.",
+  "err.updateManifestMissing": "Não foi possível obter um manifesto de atualização válido (erro de rede ou publicação em andamento). Tente novamente mais tarde ou confira GitHub Releases."
 }

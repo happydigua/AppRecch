@@ -966,5 +966,11 @@
   "det.localTag": "Místní záznam",
   "err.storeStateLocked": "Tato aplikace právě probíhá schvalováním nebo je uzamčena; ikony, snímky obrazovky ani údaje nelze měnit do dokončení kontroly.",
   "err.appleIconInIpa": "Ikona pro App Store je součástí balíčku .ipa. Pro synchronizaci obrázků zaškrtněte snímky obrazovky.",
-  "err.appleNeedDraft": "App Store před nahráním snímků vyžaduje upravitelný koncept verze (Připravit k odeslání)."
+  "err.appleNeedDraft": "App Store před nahráním snímků vyžaduje upravitelný koncept verze (Připravit k odeslání).",
+  "upd.bannerTag": "Nová verze",
+  "upd.bannerMsg": "Je dostupná verze AppRecch v{v} (aktuální v{cur}). Aktualizujte pro nejnovější opravy a vylepšení.",
+  "upd.bannerInstall": "Aktualizovat nyní",
+  "upd.bannerLater": "Připomenout později",
+  "err.updatePlatformMissing": "Manifest nejnovějšího vydání zatím neobsahuje balíček pro váš systém/architekturu. Zkuste to později nebo stáhněte z GitHub Releases.",
+  "err.updateManifestMissing": "Nepodařilo se načíst platný manifest aktualizace (chyba sítě nebo vydání se stále publikuje). Zkuste to později nebo zkontrolujte GitHub Releases."
 }
