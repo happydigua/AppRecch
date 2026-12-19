@@ -966,5 +966,11 @@
   "det.localTag": "本機留檔",
   "err.storeStateLocked": "目前應用程式正在審核中或處於不可修改狀態，暫不允許更新圖示、截圖或應用資料，請等待審核完成後再試。",
   "err.appleIconInIpa": "App Store 圖示隨 .ipa 套件提交審核，請勾選同步截圖以更新商店主圖。",
-  "err.appleNeedDraft": "App Store 需要存在「準備提交（Prepare for Submission）」狀態的草稿版本才能上傳截圖。"
+  "err.appleNeedDraft": "App Store 需要存在「準備提交（Prepare for Submission）」狀態的草稿版本才能上傳截圖。",
+  "upd.bannerTag": "發現新版本",
+  "upd.bannerMsg": "AppRecch v{v} 已發布（目前 v{cur}），建議更新以取得最新修復與改進。",
+  "upd.bannerInstall": "立即更新",
+  "upd.bannerLater": "稍後提醒",
+  "err.updatePlatformMissing": "最新版本的更新清單缺少目前系統/架構安裝包，請稍後重試或前往 GitHub Releases 手動下載。",
+  "err.updateManifestMissing": "無法取得有效的版本更新清單（可能網路異常或新版正在建置發布中），請稍後重試或前往 GitHub Releases 查看。"
 }

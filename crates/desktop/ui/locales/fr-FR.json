@@ -966,5 +966,11 @@
   "det.localTag": "Archive locale",
   "err.storeStateLocked": "Cette app est actuellement en cours de vérification ou verrouillée ; les icônes, captures et métadonnées ne peuvent pas être modifiées avant la fin de la révision.",
   "err.appleIconInIpa": "L'icône App Store est incluse dans le fichier .ipa. Cochez les captures d'écran pour synchroniser les visuels.",
-  "err.appleNeedDraft": "L'App Store exige une version brouillon modifiable (Préparer pour soumission) pour téléverser des captures."
+  "err.appleNeedDraft": "L'App Store exige une version brouillon modifiable (Préparer pour soumission) pour téléverser des captures.",
+  "upd.bannerTag": "Mise à jour",
+  "upd.bannerMsg": "AppRecch v{v} est disponible (actuelle v{cur}). Mettez à jour pour profiter des derniers correctifs et améliorations.",
+  "upd.bannerInstall": "Mettre à jour",
+  "upd.bannerLater": "Plus tard",
+  "err.updatePlatformMissing": "Le manifeste de la dernière version ne contient pas encore de paquet pour votre système/architecture. Réessayez plus tard ou téléchargez depuis GitHub Releases.",
+  "err.updateManifestMissing": "Impossible de récupérer un manifeste de mise à jour valide (problème réseau ou publication en cours). Réessayez plus tard ou consultez GitHub Releases."
 }

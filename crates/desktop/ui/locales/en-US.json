@@ -966,5 +966,11 @@
   "det.localTag": "Local record",
   "err.storeStateLocked": "This app is currently in review or in a locked state; store metadata and images cannot be modified until review completes.",
   "err.appleIconInIpa": "App Store icons are bundled inside the .ipa package. Select screenshots to sync store media.",
-  "err.appleNeedDraft": "App Store requires an editable draft version (Prepare for Submission) before uploading screenshots."
+  "err.appleNeedDraft": "App Store requires an editable draft version (Prepare for Submission) before uploading screenshots.",
+  "upd.bannerTag": "Update available",
+  "upd.bannerMsg": "AppRecch v{v} is available (you have v{cur}). Update for the latest fixes and improvements.",
+  "upd.bannerInstall": "Update now",
+  "upd.bannerLater": "Remind later",
+  "err.updatePlatformMissing": "The latest release manifest does not include a package for your OS/architecture yet. Try again later or download from GitHub Releases.",
+  "err.updateManifestMissing": "Could not fetch a valid update manifest (network issue or release still publishing). Try again later or check GitHub Releases."
 }

@@ -966,5 +966,11 @@
   "det.localTag": "本地留档",
   "err.storeStateLocked": "当前应用正在审核中或处于不可修改状态，暂不允许更新图标、截图或应用资料，请等待审核完成后再试。",
   "err.appleIconInIpa": "App Store 图标随 .ipa 包提审，请勾选同步截图以更新商店主图。",
-  "err.appleNeedDraft": "App Store 需要存在「准备提交（Prepare for Submission）」状态的草稿版本才能上传截图。"
+  "err.appleNeedDraft": "App Store 需要存在「准备提交（Prepare for Submission）」状态的草稿版本才能上传截图。",
+  "upd.bannerTag": "发现新版本",
+  "upd.bannerMsg": "AppRecch v{v} 已发布（当前 v{cur}），建议更新以获取最新修复与改进。",
+  "upd.bannerInstall": "立即更新",
+  "upd.bannerLater": "稍后提醒",
+  "err.updatePlatformMissing": "最新版本的更新清单缺少当前系统/架构安装包，请稍后重试或前往 GitHub Releases 手动下载。",
+  "err.updateManifestMissing": "无法获取有效的版本更新清单（可能网络异常或新版正在构建发布中），请稍后重试或前往 GitHub Releases 查看。"
 }

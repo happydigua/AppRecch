@@ -966,5 +966,11 @@
   "det.localTag": "Lưu cục bộ",
   "err.storeStateLocked": "Ứng dụng hiện đang được xét duyệt hoặc bị khóa chỉnh sửa; không thể cập nhật biểu tượng, ảnh chụp màn hình hay thông tin cho đến khi duyệt xong.",
   "err.appleIconInIpa": "Biểu tượng App Store được đóng gói sẵn trong tệp .ipa. Vui lòng chọn đồng bộ ảnh chụp màn hình.",
-  "err.appleNeedDraft": "App Store yêu cầu có bản nháp đang chỉnh sửa (Chuẩn bị gửi) trước khi tải lên ảnh chụp màn hình."
+  "err.appleNeedDraft": "App Store yêu cầu có bản nháp đang chỉnh sửa (Chuẩn bị gửi) trước khi tải lên ảnh chụp màn hình.",
+  "upd.bannerTag": "Có bản mới",
+  "upd.bannerMsg": "AppRecch v{v} đã phát hành (hiện tại v{cur}). Hãy cập nhật để nhận các bản sửa lỗi và cải tiến mới nhất.",
+  "upd.bannerInstall": "Cập nhật ngay",
+  "upd.bannerLater": "Nhắc lại sau",
+  "err.updatePlatformMissing": "Tệp manifest của bản phát hành mới nhất chưa có gói cài đặt cho hệ điều hành/kiến trúc hiện tại. Vui lòng thử lại sau hoặc tải từ GitHub Releases.",
+  "err.updateManifestMissing": "Không thể tải tệp manifest cập nhật hợp lệ (lỗi mạng hoặc bản phát hành đang được xuất bản). Vui lòng thử lại sau hoặc kiểm tra GitHub Releases."
 }

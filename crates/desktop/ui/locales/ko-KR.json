@@ -966,5 +966,11 @@
   "det.localTag": "로컬 보관",
   "err.storeStateLocked": "현재 앱이 심사 중이거나 수정할 수 없는 상태여서 아이콘, 스크린샷 및 앱 정보를 업데이트할 수 없습니다. 심사 완료 후 다시 시도하세요.",
   "err.appleIconInIpa": "App Store 아이콘은 .ipa 패키지에 포함되어 제출됩니다. 스토어 이미지를 업데이트하려면 스크린샷 동기화를 선택하세요.",
-  "err.appleNeedDraft": "App Store에 스크린샷을 업로드하려면 편집 가능한 초안 버전(제출 준비 중)이 필요합니다."
+  "err.appleNeedDraft": "App Store에 스크린샷을 업로드하려면 편집 가능한 초안 버전(제출 준비 중)이 필요합니다.",
+  "upd.bannerTag": "새 버전",
+  "upd.bannerMsg": "AppRecch v{v} 버전이 출시되었습니다(현재 v{cur}). 최신 수정 사항과 개선을 위해 업데이트를 권장합니다.",
+  "upd.bannerInstall": "지금 업데이트",
+  "upd.bannerLater": "나중에 알림",
+  "err.updatePlatformMissing": "최신 릴리스 매니페스트에 현재 OS/아키텍처용 패키지가 없습니다. 잠시 후 다시 시도하거나 GitHub Releases에서 직접 다운로드해 주세요.",
+  "err.updateManifestMissing": "유효한 업데이트 매니페스트를 가져올 수 없습니다(네트워크 오류 또는 릴리스 게시 중). 잠시 후 다시 시도하거나 GitHub Releases를 확인해 주세요."
 }
