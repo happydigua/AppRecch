@@ -148,6 +148,17 @@ pub fn all() -> Vec<Store> {
             available: true,
         },
         Store {
+            id: "meizu",
+            name_zh: "魅族应用商店",
+            name_en: "Meizu App Store",
+            region: Region::Mainland,
+            credential_kind: "client_id + secret",
+            capabilities: caps(Yes, No, Yes, No, No, No),
+            note_zh: "仅支持 64 位包；首发需在后台创建；接口拿不到拒审原因",
+            note_en: "64-bit APK only; create first release in console; API has no rejection reasons",
+            available: true,
+        },
+        Store {
             id: "app_store",
             name_zh: "App Store",
             name_en: "App Store",

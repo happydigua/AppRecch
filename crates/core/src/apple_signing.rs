@@ -403,6 +403,67 @@ pub fn register_device(
     })
 }
 
+pub fn register_bundle_id(
+    vault: &dyn Vault,
+    t: &dyn Transport,
+    name: &str,
+    identifier: &str,
+    platform: &str,
+) -> Result<AppleBundleId, String> {
+    let v = load_apple_creds(vault)?;
+    let name = name.trim();
+    let identifier = identifier.trim();
+    if name.is_empty() {
+        return Err("请填写 Bundle ID 名称".into());
+    }
+    if identifier.is_empty() {
+        return Err("请填写 Bundle ID 标识符（例如 com.example.app）".into());
+    }
+    let plat = if platform.trim().is_empty() {
+        "IOS"
+    } else {
+        platform.trim()
+    };
+    let res = send_json(
+        t,
+        &v,
+        Method::Post,
+        format!("{API}/bundleIds"),
+        Some(json!({
+            "data": {
+                "type": "bundleIds",
+                "attributes": {
+                    "name": name,
+                    "identifier": identifier,
+                    "platform": plat,
+                }
+            }
+        })),
+        "create bundleId",
+    )?;
+    let d = &res["data"];
+    let a = &d["attributes"];
+    Ok(AppleBundleId {
+        id: str_of(&d["id"]).unwrap_or_default(),
+        name: str_of(&a["name"]).unwrap_or_else(|| name.into()),
+        identifier: str_of(&a["identifier"]).unwrap_or_else(|| identifier.into()),
+        platform: str_of(&a["platform"]).unwrap_or_else(|| plat.into()),
+    })
+}
+
+pub fn delete_bundle_id(vault: &dyn Vault, t: &dyn Transport, bundle_id: &str) -> Result<(), String> {
+    let v = load_apple_creds(vault)?;
+    send_json(
+        t,
+        &v,
+        Method::Delete,
+        format!("{API}/bundleIds/{bundle_id}"),
+        None,
+        "delete bundleId",
+    )?;
+    Ok(())
+}
+
 pub fn create_profile(
     vault: &dyn Vault,
     t: &dyn Transport,
@@ -554,6 +615,23 @@ mod tests {
         assert_eq!(ov.profiles.len(), 1);
         assert_eq!(ov.devices.len(), 1);
         assert_eq!(ov.bundle_ids.len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn registers_bundle_id_on_asc() {
+        let d = std::env::temp_dir().join(format!("apprecch-asc-bid-{}", std::process::id()));
+        let v = test_vault(&d);
+        let t = MockTransport::new(|req| {
+            assert_eq!(req.method, Method::Post);
+            assert!(req.url.ends_with("/bundleIds"));
+            MockTransport::ok(
+                r#"{"data":{"id":"b2","attributes":{"name":"New App","identifier":"com.example.newapp","platform":"IOS"}}}"#,
+            )
+        });
+        let bid = register_bundle_id(&v, &t, "New App", "com.example.newapp", "IOS").unwrap();
+        assert_eq!(bid.id, "b2");
+        assert_eq!(bid.identifier, "com.example.newapp");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -55,6 +55,7 @@
                       "oppo",
                       "vivo",
                       "tencent",
+                      "meizu",
                       "app_store",
                       "google_play",
                       "appgallery_global",
@@ -68,7 +69,7 @@
                     ]
                   },
                   "uniqueItems": true,
-                  "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
+                  "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; meizu = Meizu App Store; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
                 },
                 "store_ids": {
                   "type": "object",
@@ -629,6 +630,88 @@
                 "required": [
                   "user_id",
                   "access_secret"
+                ],
+                "additionalProperties": false
+              },
+              "meizu": {
+                "type": "object",
+                "title": "Meizu Open Platform",
+                "description": "魅族开放平台 — Meizu Open Platform → Console → Open API: request access, then copy client_id / client_secret / 魅族开放平台 → 控制台 → 开放接口，申请开通后拿到 client_id / client_secret",
+                "properties": {
+                  "client_id": {
+                    "description": "Client ID / client_id.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "client_secret": {
+                    "description": "Client secret / client_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "env": {
+                            "type": "string",
+                            "description": "Read from this environment variable when importing."
+                          }
+                        },
+                        "required": [
+                          "env"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "client_id",
+                  "client_secret"
                 ],
                 "additionalProperties": false
               },
@@ -1321,6 +1404,7 @@
                 "oppo",
                 "vivo",
                 "tencent",
+                "meizu",
                 "app_store",
                 "google_play",
                 "appgallery_global",
@@ -1334,7 +1418,7 @@
               ]
             },
             "uniqueItems": true,
-            "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
+            "description": "Stores this app ships to. huawei_harmony = Huawei HarmonyOS; huawei_android = Huawei Android; honor = Honor; xiaomi = Xiaomi; oppo = OPPO; vivo = vivo; tencent = Tencent MyApp; meizu = Meizu App Store; app_store = App Store; google_play = Google Play; appgallery_global = Huawei AppGallery (global); mac_app_store = Mac App Store; samsung = Samsung Galaxy Store; microsoft = Microsoft Store; amazon = Amazon Appstore; rustore = RuStore; getapps = Xiaomi GetApps (global) (no public API); onestore = ONE store (no public API)"
           },
           "store_ids": {
             "type": "object",
@@ -1895,6 +1979,88 @@
           "required": [
             "user_id",
             "access_secret"
+          ],
+          "additionalProperties": false
+        },
+        "meizu": {
+          "type": "object",
+          "title": "Meizu Open Platform",
+          "description": "魅族开放平台 — Meizu Open Platform → Console → Open API: request access, then copy client_id / client_secret / 魅族开放平台 → 控制台 → 开放接口，申请开通后拿到 client_id / client_secret",
+          "properties": {
+            "client_id": {
+              "description": "Client ID / client_id.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "client_secret": {
+              "description": "Client secret / client_secret. Secret: prefer {\"env\": …} or {\"file\": …}.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The value itself. For secrets this puts the secret in the file: delete the file after importing."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string",
+                      "description": "Read from this environment variable when importing."
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "Read from this file when importing (trimmed). ~/ and paths relative to the config file work."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "client_id",
+            "client_secret"
           ],
           "additionalProperties": false
         },

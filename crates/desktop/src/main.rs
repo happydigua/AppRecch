@@ -339,6 +339,28 @@ async fn apple_device_register(
 }
 
 #[tauri::command]
+async fn apple_bundle_id_create(
+    name: String,
+    identifier: String,
+    platform: String,
+) -> Result<apprecch_core::apple_signing::AppleBundleId, String> {
+    blocking(move || {
+        let t = apprecch_core::http::UreqTransport::default();
+        apprecch_core::apple_signing::register_bundle_id(&Keychain, &t, &name, &identifier, &platform)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn apple_bundle_id_delete(bundle_id: String) -> Result<(), String> {
+    blocking(move || {
+        let t = apprecch_core::http::UreqTransport::default();
+        apprecch_core::apple_signing::delete_bundle_id(&Keychain, &t, &bundle_id)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn apple_profile_create(
     name: String,
     profile_type: String,
@@ -1404,7 +1426,7 @@ impl ReleaseArgs {
     fn split(self) -> Result<(apps::App, release::ReleaseInput), String> {
         let lib = apps::load(&apps_path())?;
         let app = lib.apps.into_iter().find(|a| a.id == self.app).ok_or("no such app")?;
-        let (icon, screenshots) = if self.sync_media && (self.store == "xiaomi" || self.store == "oppo") {
+        let (icon, screenshots) = if self.sync_media && (self.store == "xiaomi" || self.store == "oppo" || self.store == "meizu") {
             let dir = apprecch_core::metadata::app_dir(&app.id);
             let assets = apprecch_core::metadata::load_media(&dir, false);
             let (ad_ic, ad_sc) = apprecch_core::metadata::prepare_media_for_store(
@@ -1849,6 +1871,8 @@ fn main() {
             apple_cert_create,
             apple_cert_revoke,
             apple_device_register,
+            apple_bundle_id_create,
+            apple_bundle_id_delete,
             apple_profile_create,
             apple_profile_download,
             apple_profile_delete,

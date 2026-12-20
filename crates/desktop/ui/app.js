@@ -33,6 +33,7 @@ const state = {
   listable: [], // stores whose API lists an account's apps
   clients: { clients: [], current: "default" },
   accounts: [], // the current client's extra store accounts
+  sigTab: "android", // "android" | "harmony" | "apple"
   sigs: [], // signing vault rows
   sigPending: null, // a signing file being added
   sigPw: {}, // revealed keystore passwords by id (session-only)
@@ -208,6 +209,7 @@ const SET_STORES = {
   oppo: ["oppo"],
   vivo: ["vivo"],
   tencent: ["tencent"],
+  meizu: ["meizu"],
   apple: ["app_store", "mac_app_store"],
   google_play: ["google_play"],
   huawei_global: ["appgallery_global"],
@@ -1082,7 +1084,7 @@ function cfgOutcome(c) {
 }
 
 // ---------- listing folder & media sync ----------
-const META_READABLE = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "oppo", "vivo", "app_store", "mac_app_store", "google_play", "samsung", "amazon", "microsoft"];
+const META_READABLE = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "oppo", "vivo", "meizu", "app_store", "mac_app_store", "google_play", "samsung", "amazon", "microsoft"];
 const META_WRITABLE = ["huawei_harmony", "huawei_android", "honor"];
 const META_FIELDS = ["name", "short_description", "description", "release_notes"];
 const MEDIA_SYNC_STORES = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "xiaomi", "app_store", "mac_app_store", "google_play", "samsung"];
@@ -1617,7 +1619,7 @@ function wireMedia() {
 
 // ---------- submit to stores ----------
 // Stores whose API takes a new version here. Mirrors core's RELEASABLE.
-const RELEASABLE = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
+const RELEASABLE = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "meizu", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
 
 // The package a store takes, among those added.
 function pkgFor(store, pkgs) {
@@ -3623,178 +3625,256 @@ const pages = {
           <div class="row"><button class="btn primary">${esc(t("sg.save"))}</button><button type="button" class="btn" id="sig-cancel">${esc(t("cr.cancel"))}</button></div>
         </form></section>`;
     }
-    const rows = state.sigs
-      .map((r) => {
-        const d = r.days_left;
-        const exp = r.expires
-          ? `<span class="pill ${d < 0 ? "s-rejected" : d <= 30 ? "s-pending" : "s-live"}">${esc(d < 0 ? t("sg.expired") : t("sg.daysLeft", { n: d }))}</span> <span class="muted small">${esc(r.expires.slice(0, 10))}</span>`
-          : `<span class="muted small">—</span>`;
-        const fp = r.certs?.[0]?.sha256;
-        const alias = r.certs?.[0]?.alias || "";
-        const isKs = r.kind === "keystore" || r.kind === "pkcs12";
-        const shownPw = state.sigPw[r.id];
-        let pwBlock = "";
-        if (isKs) {
-          if (state.sigPwEdit === r.id) {
-            pwBlock = `<form class="sig-pw-row" id="sig-pw-form" data-sig-pw-save="${esc(r.id)}">
-              <input type="text" name="password" value="${esc(shownPw || "")}" placeholder="${esc(t("sg.password"))}" autocomplete="off" required style="min-width:110px;padding:3px 7px;font-size:12px">
-              <button class="btn sm primary">${esc(t("apps.save"))}</button>
-              <button type="button" class="btn sm" id="sig-pw-cancel">${esc(t("cr.cancel"))}</button>
-            </form>`;
-          } else if (r.has_password) {
-            pwBlock = `<div class="sig-pw-row">
-              <span class="muted">${esc(t("sg.pw"))}:</span>
-              <span class="mono sig-pw-val">${shownPw != null ? esc(shownPw) : "••••••••"}</span>
-              <button type="button" class="icon-btn" data-sig-eye="${esc(r.id)}" title="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}" aria-label="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}">${shownPw != null ? ICON.eyeOff : ICON.eye}</button>
-              <button type="button" class="icon-btn" data-sig-copy-pw="${esc(r.id)}" title="${esc(t("sg.pwCopy"))}" aria-label="${esc(t("sg.pwCopy"))}">${ICON.copy}</button>
-              <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwEdit"))}</button>
-            </div>`;
-          } else {
-            pwBlock = `<div class="sig-pw-row"><span class="muted">${esc(t("sg.pwMissing"))}</span>
-              <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwSet"))}</button></div>`;
+    const sigPlatform = (r) => {
+      const fn = (r.file_name || "").toLowerCase();
+      const lbl = (r.label || "").toLowerCase();
+      const subj = (r.certs?.[0]?.subject || "").toLowerCase();
+      if (r.kind === "keystore" || r.kind === "play_service_account") return "android";
+      if (fn.endsWith(".p7b") || /harmony|ohos|huawei|鸿蒙|华为/.test(`${fn} ${lbl} ${subj}`)) return "harmony";
+      if (r.kind === "apple_key" || r.kind === "profile" || r.kind === "pkcs12" || r.kind === "certificate") return "apple";
+      return "android";
+    };
+    const byPlat = { android: [], harmony: [], apple: [] };
+    for (const r of state.sigs) byPlat[sigPlatform(r)].push(r);
+    const activeTab = ["android", "harmony", "apple"].includes(state.sigTab) ? state.sigTab : "android";
+    const soonByPlat = {
+      android: byPlat.android.filter((r) => r.days_left != null && r.days_left <= 30),
+      harmony: byPlat.harmony.filter((r) => r.days_left != null && r.days_left <= 30),
+      apple: byPlat.apple.filter((r) => r.days_left != null && r.days_left <= 30),
+    };
+    const renderVaultCard = (list, titleKey, typesKey) => {
+      const rows = list
+        .map((r) => {
+          const d = r.days_left;
+          const exp = r.expires
+            ? `<span class="pill ${d < 0 ? "s-rejected" : d <= 30 ? "s-pending" : "s-live"}">${esc(d < 0 ? t("sg.expired") : t("sg.daysLeft", { n: d }))}</span> <span class="muted small">${esc(r.expires.slice(0, 10))}</span>`
+            : `<span class="muted small">—</span>`;
+          const fp = r.certs?.[0]?.sha256;
+          const alias = r.certs?.[0]?.alias || "";
+          const isKs = r.kind === "keystore" || r.kind === "pkcs12";
+          const shownPw = state.sigPw[r.id];
+          let pwBlock = "";
+          if (isKs) {
+            if (state.sigPwEdit === r.id) {
+              pwBlock = `<form class="sig-pw-row" id="sig-pw-form" data-sig-pw-save="${esc(r.id)}">
+                <input type="text" name="password" value="${esc(shownPw || "")}" placeholder="${esc(t("sg.password"))}" autocomplete="off" required style="min-width:110px;padding:3px 7px;font-size:12px">
+                <button class="btn sm primary">${esc(t("apps.save"))}</button>
+                <button type="button" class="btn sm" id="sig-pw-cancel">${esc(t("cr.cancel"))}</button>
+              </form>`;
+            } else if (r.has_password) {
+              pwBlock = `<div class="sig-pw-row">
+                <span class="muted">${esc(t("sg.pw"))}:</span>
+                <span class="mono sig-pw-val">${shownPw != null ? esc(shownPw) : "••••••••"}</span>
+                <button type="button" class="icon-btn" data-sig-eye="${esc(r.id)}" title="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}" aria-label="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}">${shownPw != null ? ICON.eyeOff : ICON.eye}</button>
+                <button type="button" class="icon-btn" data-sig-copy-pw="${esc(r.id)}" title="${esc(t("sg.pwCopy"))}" aria-label="${esc(t("sg.pwCopy"))}">${ICON.copy}</button>
+                <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwEdit"))}</button>
+              </div>`;
+            } else {
+              pwBlock = `<div class="sig-pw-row"><span class="muted">${esc(t("sg.pwMissing"))}</span>
+                <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwSet"))}</button></div>`;
+            }
           }
+          const detail = [
+            r.profile_name && `${t("sg.profile")}: ${r.profile_name}${r.profile_kind ? " (" + r.profile_kind + ")" : ""}`,
+            r.app_id && `App ID: ${r.app_id}`,
+            r.team_id && `Team: ${r.team_id}`,
+            r.key_id && `Key ID: ${r.key_id}`,
+            r.client_email && r.client_email,
+            alias && `${t("sg.alias")}: ${alias}`,
+          ].filter(Boolean);
+          const quickCopy = [
+            alias && `<button type="button" class="btn sm" data-copy-text="${esc(alias)}">${esc(t("sg.copyAlias"))}</button>`,
+            r.file_path && `<button type="button" class="btn sm" data-copy-text="${esc(r.file_path)}" title="${esc(r.file_path)}">${esc(t("sg.copyPath"))}</button>`,
+          ].filter(Boolean).join("");
+          return `<tr><th scope="row"><div>${esc(r.label)}</div><div class="muted small mono">${esc(r.file_name)}</div>${quickCopy ? `<div class="sig-quick-copy">${quickCopy}</div>` : ""}</th>
+            <td class="small">${esc(t("sg.kind." + r.kind))}${detail.length ? `<div class="muted">${detail.map(esc).join("<br>")}</div>` : ""}${pwBlock}</td>
+            <td class="small">${fp ? `<span class="mono fp" title="SHA-256">${esc(fp)}</span>
+              <button class="btn sm" data-copy-fp="${esc(fp)}">${esc(t("sg.copy"))}</button>` : "—"}
+              ${r.used_by.length ? `<div class="muted">${esc(t("sg.usedBy", { apps: r.used_by.join("、") }))}</div>` : ""}</td>
+            <td>${exp}</td>
+            <td><div class="row" style="gap:6px"><button class="btn sm" data-sig-rename="${esc(r.id)}">${esc(t("apps.edit"))}</button>
+              <button class="btn sm" data-sig-del="${esc(r.id)}">${esc(t("cr.delete"))}</button></div></td></tr>`;
+        })
+        .join("");
+      return `<section class="card stack">
+        <div class="sig-section-head">
+          <div class="row" style="align-items:center;gap:8px"><h2 style="margin:0">${esc(t(titleKey))}</h2><span class="sig-count">${list.length}</span></div>
+          <label class="btn sm" for="sig-file">${ICON.plus}&nbsp;${esc(t("sg.add"))}</label>
+        </div>
+        ${list.length
+          ? `<div class="tablewrap"><table class="t" style="min-width:780px"><thead><tr>
+              <th style="width:22%">${esc(t("sg.colName"))}</th><th style="width:24%">${esc(t("sg.colKind"))}</th><th>${esc(t("sg.colFp"))}</th>
+              <th style="width:15%">${esc(t("sg.colExp"))}</th><th style="width:140px">${esc(t("col.action"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+          : `<label class="drop sig-drop-compact" for="sig-file" id="sig-drop">
+              <span class="drop-ico">${ICON.upload}</span><span class="drop-t">${esc(t("sg.dropHere"))}</span>
+              <span class="muted small">${esc(t(typesKey))}</span></label>`}
+      </section>`;
+    };
+
+    const renderAppleCloudCard = () => {
+      const as = state.appleSign;
+      let body = "";
+      if (as.busy) {
+        body = `<div class="muted small">${esc(t("sg.appleLoading"))}</div>`;
+      } else if (as.error) {
+        body = `<div class="bad small">${esc(as.error)}</div>`;
+      } else if (as.loaded && as.data) {
+        const d = as.data;
+        const tab = as.tab || "certs";
+        const appleEnum = (prefix, raw) => (raw ? state.strings[`${prefix}.${raw}`] || raw : "—");
+        const tabs = `<div class="seg" role="radiogroup">
+          <button type="button" data-apple-tab="certs" class="${tab === "certs" ? "on" : ""}">${esc(t("sg.appleTabCerts"))} (${d.certificates.length})</button>
+          <button type="button" data-apple-tab="bundles" class="${tab === "bundles" ? "on" : ""}">${esc(t("sg.appleTabBundles"))} (${d.bundle_ids.length})</button>
+          <button type="button" data-apple-tab="profiles" class="${tab === "profiles" ? "on" : ""}">${esc(t("sg.appleTabProfiles"))} (${d.profiles.length})</button>
+          <button type="button" data-apple-tab="devices" class="${tab === "devices" ? "on" : ""}">${esc(t("sg.appleTabDevices"))} (${d.devices.length})</button>
+        </div>`;
+        if (tab === "certs") {
+          const cRows = d.certificates.map((c) => `<tr>
+            <th scope="row"><div>${esc(c.display_name || c.name)}</div><div class="muted small mono">${esc(c.serial_number || c.id)}</div></th>
+            <td class="small">${esc(appleEnum("sg.appleCertType", c.certificate_type))}</td>
+            <td class="small">${esc((c.expiration_date || "—").slice(0, 10))}</td>
+            <td><button type="button" class="btn sm" data-apple-cert-revoke="${esc(c.id)}" data-apple-cert-name="${esc(c.display_name || c.name)}">${esc(t("sg.appleRevoke"))}</button></td>
+          </tr>`).join("");
+          body = `${tabs}
+            <form id="apple-cert-form" class="sig-form-bar">
+              <label class="field" style="max-width:220px"><span>${esc(t("sg.appleCertType"))}</span>
+                <select name="cert_type">
+                  <option value="DISTRIBUTION">${esc(appleEnum("sg.appleCertType", "DISTRIBUTION"))}</option>
+                  <option value="DEVELOPMENT">${esc(appleEnum("sg.appleCertType", "DEVELOPMENT"))}</option>
+                  <option value="IOS_DISTRIBUTION">${esc(appleEnum("sg.appleCertType", "IOS_DISTRIBUTION"))}</option>
+                  <option value="IOS_DEVELOPMENT">${esc(appleEnum("sg.appleCertType", "IOS_DEVELOPMENT"))}</option>
+                  <option value="MAC_APP_DISTRIBUTION">${esc(appleEnum("sg.appleCertType", "MAC_APP_DISTRIBUTION"))}</option>
+                </select></label>
+              <label class="field" style="max-width:190px"><span>${esc(t("sg.appleCertCn"))}</span><input type="text" name="common_name" value="AppRecch Signing" required></label>
+              <label class="field" style="max-width:160px"><span>${esc(t("sg.appleCertPw"))}</span><input type="password" name="password" placeholder="apprecch" autocomplete="off"></label>
+              <button class="btn primary">${esc(t("sg.appleCertCreateBtn"))}</button>
+            </form>
+            ${cRows ? `<div class="tablewrap"><table class="t"><tbody>${cRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}`;
+        } else if (tab === "bundles") {
+          const bRows = d.bundle_ids.map((b) => `<tr>
+            <th scope="row"><div class="mono">${esc(b.identifier)}</div><div class="muted small">${esc(b.name)}</div></th>
+            <td class="small">${esc(appleEnum("sg.applePlatform", b.platform))}</td>
+            <td class="muted small mono">${esc(b.id)}</td>
+            <td><button type="button" class="btn sm" data-apple-bundle-del="${esc(b.id)}" data-apple-bundle-name="${esc(b.identifier)}">${esc(t("cr.delete"))}</button></td>
+          </tr>`).join("");
+          body = `${tabs}
+            <form id="apple-bundle-form" class="sig-form-bar">
+              <label class="field" style="max-width:200px"><span>${esc(t("sg.appleBundleName"))}</span><input type="text" name="name" placeholder="${esc(t("sg.appleBundleNamePh"))}" required></label>
+              <label class="field" style="max-width:260px"><span>${esc(t("sg.appleBundleIdent"))}</span><input type="text" name="identifier" class="mono" placeholder="com.example.myapp" required></label>
+              <label class="field" style="max-width:160px"><span>${esc(t("sg.appleBundlePlatform"))}</span>
+                <select name="platform">
+                  <option value="IOS">${esc(appleEnum("sg.applePlatform", "IOS"))}</option>
+                  <option value="MAC_OS">${esc(appleEnum("sg.applePlatform", "MAC_OS"))}</option>
+                  <option value="UNIVERSAL">${esc(appleEnum("sg.applePlatform", "UNIVERSAL"))}</option>
+                </select></label>
+              <button class="btn primary">${esc(t("sg.appleBundleCreateBtn"))}</button>
+            </form>
+            ${bRows ? `<div class="tablewrap"><table class="t"><tbody>${bRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}`;
+        } else if (tab === "profiles") {
+          const pRows = d.profiles.map((pr) => `<tr>
+            <th scope="row"><div>${esc(pr.name)}</div><div class="muted small mono">${esc(pr.uuid || pr.id)}</div></th>
+            <td class="small">${esc(appleEnum("sg.appleProfileType", pr.profile_type))}</td>
+            <td><span class="pill ${pr.profile_state === "ACTIVE" ? "s-live" : "s-rejected"}">${esc(appleEnum("sg.appleProfileState", pr.profile_state))}</span></td>
+            <td class="small">${esc((pr.expiration_date || "—").slice(0, 10))}</td>
+            <td><div class="row" style="gap:6px">
+              <button type="button" class="btn sm" data-apple-prof-dl="${esc(pr.id)}">${esc(t("sg.appleProfileDownload"))}</button>
+              <button type="button" class="btn sm" data-apple-prof-del="${esc(pr.id)}">${esc(t("cr.delete"))}</button>
+            </div></td>
+          </tr>`).join("");
+          const bOpts = d.bundle_ids.map((b) => `<option value="${esc(b.id)}">${esc(b.identifier)} (${esc(b.name)})</option>`).join("");
+          const cOpts = d.certificates.map((c) => `<option value="${esc(c.id)}">${esc(c.display_name || c.name)} (${esc(appleEnum("sg.appleCertType", c.certificate_type))})</option>`).join("");
+          body = `${tabs}
+            ${bOpts && cOpts ? `<form id="apple-profile-form" class="sig-form-bar">
+              <label class="field" style="max-width:190px"><span>${esc(t("sg.appleProfileName"))}</span><input type="text" name="name" placeholder="${esc(t("sg.appleProfileNamePh"))}" required></label>
+              <label class="field" style="max-width:190px"><span>${esc(t("sg.appleProfileType"))}</span>
+                <select name="profile_type">
+                  <option value="IOS_APP_STORE">${esc(appleEnum("sg.appleProfileType", "IOS_APP_STORE"))}</option>
+                  <option value="IOS_APP_DEVELOPMENT">${esc(appleEnum("sg.appleProfileType", "IOS_APP_DEVELOPMENT"))}</option>
+                  <option value="IOS_APP_ADHOC">${esc(appleEnum("sg.appleProfileType", "IOS_APP_ADHOC"))}</option>
+                  <option value="MAC_APP_STORE">${esc(appleEnum("sg.appleProfileType", "MAC_APP_STORE"))}</option>
+                </select></label>
+              <label class="field" style="max-width:210px"><span>${esc(t("sg.appleBundleId"))}</span><select name="bundle_id">${bOpts}</select></label>
+              <label class="field" style="max-width:210px"><span>${esc(t("sg.applePickCert"))}</span><select name="cert_id">${cOpts}</select></label>
+              <button class="btn primary">${esc(t("sg.appleProfileCreateBtn"))}</button>
+            </form>` : `<div class="muted small">${esc(t("sg.appleNeedBundleOrCert"))}</div>`}
+            ${pRows ? `<div class="tablewrap"><table class="t"><tbody>${pRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}`;
+        } else {
+          const dRows = d.devices.map((dev) => `<tr>
+            <th scope="row">${esc(dev.name)}</th>
+            <td class="mono small">${esc(dev.udid)}</td>
+            <td class="small">${esc(appleEnum("sg.applePlatform", dev.platform))}</td>
+            <td><span class="pill ${dev.status === "ENABLED" ? "s-live" : "s-unknown"}">${esc(appleEnum("sg.appleDeviceStatus", dev.status))}</span></td>
+          </tr>`).join("");
+          body = `${tabs}
+            <form id="apple-dev-form" class="sig-form-bar">
+              <label class="field" style="max-width:180px"><span>${esc(t("sg.appleDeviceName"))}</span><input type="text" name="name" placeholder="iPhone 16" required></label>
+              <label class="field" style="max-width:280px"><span>${esc(t("sg.appleDeviceUdid"))}</span><input type="text" name="udid" class="mono" required></label>
+              <label class="field" style="max-width:140px"><span>${esc(t("sg.appleBundlePlatform"))}</span><select name="platform"><option value="IOS">${esc(appleEnum("sg.applePlatform", "IOS"))}</option><option value="MAC_OS">${esc(appleEnum("sg.applePlatform", "MAC_OS"))}</option></select></label>
+              <button class="btn primary">${esc(t("sg.appleDeviceRegBtn"))}</button>
+            </form>
+            ${dRows ? `<div class="tablewrap"><table class="t"><tbody>${dRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}`;
         }
-        const detail = [
-          r.profile_name && `${t("sg.profile")}: ${r.profile_name}${r.profile_kind ? " (" + r.profile_kind + ")" : ""}`,
-          r.app_id && `App ID: ${r.app_id}`,
-          r.team_id && `Team: ${r.team_id}`,
-          r.key_id && `Key ID: ${r.key_id}`,
-          r.client_email && r.client_email,
-          alias && `${t("sg.alias")}: ${alias}`,
-        ].filter(Boolean);
-        const quickCopy = [
-          alias && `<button type="button" class="btn sm" data-copy-text="${esc(alias)}">${esc(t("sg.copyAlias"))}</button>`,
-          r.file_path && `<button type="button" class="btn sm" data-copy-text="${esc(r.file_path)}" title="${esc(r.file_path)}">${esc(t("sg.copyPath"))}</button>`,
-        ].filter(Boolean).join("");
-        return `<tr><th scope="row"><div>${esc(r.label)}</div><div class="muted small mono">${esc(r.file_name)}</div>${quickCopy ? `<div class="sig-quick-copy">${quickCopy}</div>` : ""}</th>
-          <td class="small">${esc(t("sg.kind." + r.kind))}${detail.length ? `<div class="muted">${detail.map(esc).join("<br>")}</div>` : ""}${pwBlock}</td>
-          <td class="small">${fp ? `<span class="mono fp" title="SHA-256">${esc(fp)}</span>
-            <button class="btn sm" data-copy-fp="${esc(fp)}">${esc(t("sg.copy"))}</button>` : "—"}
-            ${r.used_by.length ? `<div class="muted">${esc(t("sg.usedBy", { apps: r.used_by.join("、") }))}</div>` : ""}</td>
-          <td>${exp}</td>
-          <td><div class="row" style="gap:6px"><button class="btn sm" data-sig-rename="${esc(r.id)}">${esc(t("apps.edit"))}</button>
-            <button class="btn sm" data-sig-del="${esc(r.id)}">${esc(t("cr.delete"))}</button></div></td></tr>`;
-      })
-      .join("");
-    const soon = state.sigs.filter((r) => r.days_left != null && r.days_left <= 30);
+      }
+      return `<section class="card stack">
+        <div class="sig-section-head">
+          <div><h2 style="margin:0">${esc(t("sg.appleTitle"))}</h2><div class="muted small">${esc(t("sg.appleSub"))}</div></div>
+          <button type="button" class="btn" id="apple-sign-load" ${as.busy ? "disabled" : ""}>${esc(as.loaded ? t("sg.appleRefresh") : t("sg.appleLoad"))}</button>
+        </div>
+        ${body}
+      </section>`;
+    };
+
+    const renderHarmonyCsrCard = () => `<section class="card stack">
+      <div class="sig-section-head">
+        <div><h2 style="margin:0">${esc(t("sg.harmonyTitle"))}</h2><div class="muted small">${esc(t("sg.harmonySub"))}</div></div>
+        <a href="#" class="btn sm ext-link" data-open-url="https://developer.huawei.com/consumer/cn/service/josp/agc/index.html">${esc(t("sg.harmonyOpenAgc"))} ↗</a>
+      </div>
+      <form id="harmony-csr-form" class="sig-form-bar">
+        <label class="field" style="max-width:220px"><span>${esc(t("sg.harmonyCn"))}</span><input type="text" name="common_name" value="harmony_release" required></label>
+        <label class="field" style="max-width:240px"><span>${esc(t("sg.harmonyOrg"))}</span><input type="text" name="org" placeholder="Company"></label>
+        <button class="btn primary">${esc(t("sg.harmonyGenBtn"))}</button>
+      </form>
+      ${state.harmonyCsr ? `<div class="notice small mono wrap">${esc(t("sg.harmonyDone", { key: state.harmonyCsr.key_path, csr: state.harmonyCsr.csr_path }))}</div>` : ""}
+    </section>`;
+
+    const activeSoon = soonByPlat[activeTab];
+    let tabContent = "";
+    if (activeTab === "android") {
+      tabContent = `
+        ${renderVaultCard(byPlat.android, "sg.vaultAndroid", "sg.typesAndroid")}
+        <section class="card"><h2>${esc(t("sg.where"))}</h2><ul class="list"><li>${esc(t("sg.where1"))}</li><li>${esc(t("sg.where2"))}</li></ul></section>`;
+    } else if (activeTab === "harmony") {
+      tabContent = `
+        ${renderHarmonyCsrCard()}
+        ${renderVaultCard(byPlat.harmony, "sg.vaultHarmony", "sg.typesHarmony")}`;
+    } else {
+      tabContent = `
+        ${renderAppleCloudCard()}
+        ${renderVaultCard(byPlat.apple, "sg.vaultApple", "sg.typesApple")}`;
+    }
+
+    const platTabs = [
+      { id: "android", label: t("sg.tabAndroid"), count: byPlat.android.length, warn: soonByPlat.android.length > 0 },
+      { id: "harmony", label: t("sg.tabHarmony"), count: byPlat.harmony.length, warn: soonByPlat.harmony.length > 0 },
+      { id: "apple", label: t("sg.tabApple"), count: byPlat.apple.length, warn: soonByPlat.apple.length > 0 },
+    ];
+
     return `
       <div class="head"><div><h1>${esc(t("sg.title"))}</h1><div class="muted">${esc(t("sg.sub"))}</div></div>
         <label class="btn primary" for="sig-file">${ICON.plus}&nbsp;${esc(t("sg.add"))}</label>
         <input type="file" id="sig-file" hidden accept=".jks,.keystore,.p12,.pfx,.mobileprovision,.provisionprofile,.p7b,.p8,.json,.cer,.crt,.pem,.der"></div>
-      ${soon.length ? `<div class="alert warn"><div class="t1">${esc(t("sg.soon", { n: soon.length }))}</div>
-        <div class="small">${soon.map((r) => esc(r.label) + " · " + esc(r.days_left < 0 ? t("sg.expired") : t("sg.daysLeft", { n: r.days_left }))).join("<br>")}</div></div>` : ""}
+      <div class="sig-tabs" role="tablist">
+        ${platTabs.map((pt) => `<button type="button" role="tab" aria-selected="${activeTab === pt.id}" class="sig-tab${activeTab === pt.id ? " on" : ""}" data-sig-tab="${pt.id}">
+          <span>${esc(pt.label)}</span>
+          <span class="sig-tab-count">${pt.count}</span>
+          ${pt.warn ? `<span class="sig-tab-dot" aria-hidden="true"></span>` : ""}
+        </button>`).join("")}
+      </div>
       ${pending}
-      ${state.sigs.length
-        ? `<div class="tablewrap"><table class="t" style="min-width:820px"><thead><tr>
-            <th style="width:20%">${esc(t("sg.colName"))}</th><th style="width:22%">${esc(t("sg.colKind"))}</th><th>${esc(t("sg.colFp"))}</th>
-            <th style="width:15%">${esc(t("sg.colExp"))}</th><th style="width:150px">${esc(t("col.action"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : `<label class="drop" for="sig-file" id="sig-drop">
-            <span class="drop-ico">${ICON.upload}</span><span class="drop-t">${esc(t("sg.dropHere"))}</span>
-            <span class="btn primary lg">${esc(t("sg.add"))}</span><span class="muted small">${esc(t("sg.types"))}</span></label>`}
-      <div class="muted small">${esc(t("sg.privacy"))}</div>
-      ${(() => {
-        const as = state.appleSign;
-        let body = "";
-        if (as.busy) {
-          body = `<div class="muted small">${esc(t("sg.appleLoading"))}</div>`;
-        } else if (as.error) {
-          body = `<div class="bad small">${esc(as.error)}</div>`;
-        } else if (as.loaded && as.data) {
-          const d = as.data;
-          const tab = as.tab || "certs";
-          const tabs = `<div class="seg" role="radiogroup">
-            <button type="button" data-apple-tab="certs" class="${tab === "certs" ? "on" : ""}">${esc(t("sg.appleTabCerts"))} (${d.certificates.length})</button>
-            <button type="button" data-apple-tab="profiles" class="${tab === "profiles" ? "on" : ""}">${esc(t("sg.appleTabProfiles"))} (${d.profiles.length})</button>
-            <button type="button" data-apple-tab="devices" class="${tab === "devices" ? "on" : ""}">${esc(t("sg.appleTabDevices"))} (${d.devices.length})</button>
-          </div>`;
-          if (tab === "certs") {
-            const cRows = d.certificates.map((c) => `<tr>
-              <th scope="row"><div>${esc(c.display_name || c.name)}</div><div class="muted small mono">${esc(c.serial_number || c.id)}</div></th>
-              <td class="small mono">${esc(c.certificate_type)}</td>
-              <td class="small">${esc((c.expiration_date || "—").slice(0, 10))}</td>
-              <td><button type="button" class="btn sm" data-apple-cert-revoke="${esc(c.id)}" data-apple-cert-name="${esc(c.display_name || c.name)}">${esc(t("sg.appleRevoke"))}</button></td>
-            </tr>`).join("");
-            body = `${tabs}
-              ${cRows ? `<div class="tablewrap"><table class="t"><tbody>${cRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
-              <form id="apple-cert-form" class="row" style="align-items:flex-end;gap:10px">
-                <label class="field" style="max-width:210px"><span>${esc(t("sg.appleCertType"))}</span>
-                  <select name="cert_type">
-                    <option value="DISTRIBUTION">Apple Distribution</option>
-                    <option value="DEVELOPMENT">Apple Development</option>
-                    <option value="IOS_DISTRIBUTION">iOS Distribution</option>
-                    <option value="IOS_DEVELOPMENT">iOS Development</option>
-                    <option value="MAC_APP_DISTRIBUTION">Mac App Distribution</option>
-                  </select></label>
-                <label class="field" style="max-width:190px"><span>${esc(t("sg.appleCertCn"))}</span><input type="text" name="common_name" value="AppRecch Signing" required></label>
-                <label class="field" style="max-width:160px"><span>${esc(t("sg.appleCertPw"))}</span><input type="password" name="password" placeholder="apprecch" autocomplete="off"></label>
-                <button class="btn primary">${esc(t("sg.appleCertCreateBtn"))}</button>
-              </form>`;
-          } else if (tab === "profiles") {
-            const pRows = d.profiles.map((pr) => `<tr>
-              <th scope="row"><div>${esc(pr.name)}</div><div class="muted small mono">${esc(pr.uuid || pr.id)}</div></th>
-              <td class="small mono">${esc(pr.profile_type)}</td>
-              <td><span class="pill ${pr.profile_state === "ACTIVE" ? "s-live" : "s-rejected"}">${esc(pr.profile_state)}</span></td>
-              <td class="small">${esc((pr.expiration_date || "—").slice(0, 10))}</td>
-              <td><div class="row" style="gap:6px">
-                <button type="button" class="btn sm" data-apple-prof-dl="${esc(pr.id)}">${esc(t("sg.appleProfileDownload"))}</button>
-                <button type="button" class="btn sm" data-apple-prof-del="${esc(pr.id)}">${esc(t("cr.delete"))}</button>
-              </div></td>
-            </tr>`).join("");
-            const bOpts = d.bundle_ids.map((b) => `<option value="${esc(b.id)}">${esc(b.identifier)} (${esc(b.name)})</option>`).join("");
-            const cOpts = d.certificates.map((c) => `<option value="${esc(c.id)}">${esc(c.display_name || c.name)} (${esc(c.certificate_type)})</option>`).join("");
-            body = `${tabs}
-              ${pRows ? `<div class="tablewrap"><table class="t"><tbody>${pRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
-              ${bOpts && cOpts ? `<form id="apple-profile-form" class="row" style="align-items:flex-end;gap:10px">
-                <label class="field" style="max-width:180px"><span>${esc(t("sg.appleProfileName"))}</span><input type="text" name="name" placeholder="AppStore Profile" required></label>
-                <label class="field" style="max-width:170px"><span>${esc(t("sg.appleProfileType"))}</span>
-                  <select name="profile_type">
-                    <option value="IOS_APP_STORE">IOS_APP_STORE</option>
-                    <option value="IOS_APP_DEVELOPMENT">IOS_APP_DEVELOPMENT</option>
-                    <option value="IOS_APP_ADHOC">IOS_APP_ADHOC</option>
-                    <option value="MAC_APP_STORE">MAC_APP_STORE</option>
-                  </select></label>
-                <label class="field" style="max-width:210px"><span>${esc(t("sg.appleBundleId"))}</span><select name="bundle_id">${bOpts}</select></label>
-                <label class="field" style="max-width:210px"><span>${esc(t("sg.applePickCert"))}</span><select name="cert_id">${cOpts}</select></label>
-                <button class="btn primary">${esc(t("sg.appleProfileCreateBtn"))}</button>
-              </form>` : ""}`;
-          } else {
-            const dRows = d.devices.map((dev) => `<tr>
-              <th scope="row">${esc(dev.name)}</th>
-              <td class="mono small">${esc(dev.udid)}</td>
-              <td class="small">${esc(dev.platform)}</td>
-              <td><span class="pill ${dev.status === "ENABLED" ? "s-live" : "s-unknown"}">${esc(dev.status)}</span></td>
-            </tr>`).join("");
-            body = `${tabs}
-              ${dRows ? `<div class="tablewrap"><table class="t"><tbody>${dRows}</tbody></table></div>` : `<div class="muted small">${esc(t("sg.appleEmpty"))}</div>`}
-              <form id="apple-dev-form" class="row" style="align-items:flex-end;gap:10px">
-                <label class="field" style="max-width:180px"><span>${esc(t("sg.appleDeviceName"))}</span><input type="text" name="name" placeholder="iPhone 16" required></label>
-                <label class="field" style="max-width:280px"><span>${esc(t("sg.appleDeviceUdid"))}</span><input type="text" name="udid" class="mono" required></label>
-                <label class="field" style="max-width:120px"><span>Platform</span><select name="platform"><option value="IOS">IOS</option><option value="MAC_OS">MAC_OS</option></select></label>
-                <button class="btn primary">${esc(t("sg.appleDeviceRegBtn"))}</button>
-              </form>`;
-          }
-        }
-        return `<section class="card stack">
-          <div class="row" style="justify-content:space-between">
-            <div><h2 style="margin:0">${esc(t("sg.appleTitle"))}</h2><div class="muted small">${esc(t("sg.appleSub"))}</div></div>
-            <button type="button" class="btn" id="apple-sign-load" ${as.busy ? "disabled" : ""}>${esc(as.loaded ? t("sg.appleRefresh") : t("sg.appleLoad"))}</button>
-          </div>
-          ${body}
-        </section>`;
-      })()}
-      <section class="card stack">
-        <div class="row" style="justify-content:space-between">
-          <div><h2 style="margin:0">${esc(t("sg.harmonyTitle"))}</h2><div class="muted small">${esc(t("sg.harmonySub"))}</div></div>
-          <a href="#" class="btn sm ext-link" data-open-url="https://developer.huawei.com/consumer/cn/service/josp/agc/index.html">${esc(t("sg.harmonyOpenAgc"))} ↗</a>
-        </div>
-        <form id="harmony-csr-form" class="row" style="align-items:flex-end;gap:10px">
-          <label class="field" style="max-width:200px"><span>${esc(t("sg.harmonyCn"))}</span><input type="text" name="common_name" value="harmony_release" required></label>
-          <label class="field" style="max-width:220px"><span>${esc(t("sg.harmonyOrg"))}</span><input type="text" name="org" placeholder="Company"></label>
-          <button class="btn primary">${esc(t("sg.harmonyGenBtn"))}</button>
-        </form>
-        ${state.harmonyCsr ? `<div class="notice small mono wrap">${esc(t("sg.harmonyDone", { key: state.harmonyCsr.key_path, csr: state.harmonyCsr.csr_path }))}</div>` : ""}
-      </section>
-      <section class="card"><h2>${esc(t("sg.where"))}</h2><ul class="list"><li>${esc(t("sg.where1"))}</li><li>${esc(t("sg.where2"))}</li></ul></section>`;
+      ${activeSoon.length ? `<div class="alert warn"><div class="t1">${esc(t("sg.soon", { n: activeSoon.length }))}</div>
+        <div class="small">${activeSoon.map((r) => esc(r.label) + " · " + esc(r.days_left < 0 ? t("sg.expired") : t("sg.daysLeft", { n: r.days_left }))).join("<br>")}</div></div>` : ""}
+      <div class="stack">${tabContent}</div>
+      <div class="muted small" style="margin-top:8px">${esc(t("sg.privacy"))}</div>`;
   },
 
   async backup() {
@@ -4711,6 +4791,12 @@ function wire(page) {
   }
 
   if (page === "signing") {
+    document.querySelectorAll("[data-sig-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.sigTab = b.dataset.sigTab;
+        render();
+      })
+    );
     const loadAppleSign = async () => {
       state.appleSign = { ...state.appleSign, busy: true, error: null };
       render();
@@ -4723,6 +4809,9 @@ function wire(page) {
       render();
     };
     $("#apple-sign-load")?.addEventListener("click", loadAppleSign);
+    if (state.sigTab === "apple" && isSetConfigured("apple") && !state.appleSign.loaded && !state.appleSign.busy && !state.appleSign.error) {
+      loadAppleSign();
+    }
     document.querySelectorAll("[data-apple-tab]").forEach((b) =>
       b.addEventListener("click", () => {
         state.appleSign.tab = b.dataset.appleTab;
@@ -4756,9 +4845,75 @@ function wire(page) {
         }
       })
     );
-    $("#apple-profile-form")?.addEventListener("submit", async (ev) => {
+    $("#apple-bundle-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const d = new FormData(ev.currentTarget);
+      try {
+        await invoke("apple_bundle_id_create", {
+          name: d.get("name"),
+          identifier: d.get("identifier"),
+          platform: d.get("platform") || "IOS",
+        });
+        toast(t("sg.appleBundleCreated"));
+        await loadAppleSign();
+      } catch (err) {
+        toast(errText(err));
+      }
+    });
+    document.querySelectorAll("[data-apple-bundle-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!(await askYes(t("sg.appleBundleDelConfirm", { name: b.dataset.appleBundleName || b.dataset.appleBundleDel })))) return;
+        try {
+          await invoke("apple_bundle_id_delete", { bundleId: b.dataset.appleBundleDel });
+          await loadAppleSign();
+        } catch (err) {
+          toast(errText(err));
+        }
+      })
+    );
+    const profForm = $("#apple-profile-form");
+    if (profForm) {
+      const PROFILE_CERT_TYPES = {
+        IOS_APP_STORE: ["DISTRIBUTION", "IOS_DISTRIBUTION"],
+        IOS_APP_ADHOC: ["DISTRIBUTION", "IOS_DISTRIBUTION"],
+        IOS_APP_DEVELOPMENT: ["DEVELOPMENT", "IOS_DEVELOPMENT"],
+        MAC_APP_STORE: ["DISTRIBUTION", "MAC_APP_DISTRIBUTION"],
+        MAC_APP_DEVELOPMENT: ["DEVELOPMENT", "MAC_APP_DEVELOPMENT"],
+      };
+      const syncProfileCerts = () => {
+        const typeSel = profForm.querySelector('select[name="profile_type"]');
+        const certSel = profForm.querySelector('select[name="cert_id"]');
+        const submitBtn = profForm.querySelector('button[type="submit"], button:not([type])');
+        if (!typeSel || !certSel) return;
+        const allowed = PROFILE_CERT_TYPES[typeSel.value] || null;
+        const certs = (state.appleSign.data?.certificates || []).filter(
+          (c) => !allowed || allowed.includes(c.certificate_type)
+        );
+        const prev = certSel.value;
+        if (certs.length) {
+          certSel.innerHTML = certs
+            .map((c) => {
+              const typeLbl = state.strings[`sg.appleCertType.${c.certificate_type}`] || c.certificate_type;
+              return `<option value="${esc(c.id)}">${esc(c.display_name || c.name)} (${esc(typeLbl)})</option>`;
+            })
+            .join("");
+          if (certs.some((c) => c.id === prev)) certSel.value = prev;
+          certSel.disabled = false;
+          if (submitBtn) submitBtn.disabled = false;
+        } else {
+          certSel.innerHTML = `<option value="">${esc(t("sg.appleNoMatchingCert"))}</option>`;
+          certSel.disabled = true;
+          if (submitBtn) submitBtn.disabled = true;
+        }
+      };
+      profForm.querySelector('select[name="profile_type"]')?.addEventListener("change", syncProfileCerts);
+      syncProfileCerts();
+    }
+    profForm?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const d = new FormData(ev.currentTarget);
+      const certId = d.get("cert_id");
+      if (!certId) return toast(t("sg.appleNoMatchingCert"));
       const ptype = d.get("profile_type");
       const devIds = ptype.includes("DEVELOPMENT") || ptype.includes("ADHOC")
         ? (state.appleSign.data?.devices || []).filter((x) => x.status === "ENABLED").map((x) => x.id)
@@ -4768,7 +4923,7 @@ function wire(page) {
           name: d.get("name"),
           profileType: ptype,
           bundleId: d.get("bundle_id"),
-          certIds: [d.get("cert_id")],
+          certIds: [certId],
           deviceIds: devIds,
         });
         toast(t("sg.appleProfileSaved"));
