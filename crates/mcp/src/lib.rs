@@ -37,7 +37,7 @@ fn base_tools() -> Value {
         {
             "name": "get_store_capabilities",
             "title": "Get store capabilities",
-            "description": "Get one store's capabilities by id, e.g. oppo, vivo, xiaomi, honor, huawei_android, huawei_harmony, tencent, app_store, mac_app_store, google_play, appgallery_global, samsung, microsoft, amazon, rustore.",
+            "description": "Get one store's capabilities by id, e.g. oppo, vivo, xiaomi, honor, huawei_android, huawei_harmony, tencent, meizu, app_store, mac_app_store, google_play, appgallery_global, samsung, microsoft, amazon, rustore.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"store": {"type": "string", "description": "Store id"}},
@@ -79,7 +79,7 @@ fn base_tools() -> Value {
         {
             "name": "find_store_apps",
             "title": "Find apps in a store account",
-            "description": "Read-only: find apps in the store account saved on this computer. App Store, Mac App Store, Samsung and Microsoft list every app in the account; other stores need `package` and look that one up. Returns what was found and how it would merge into the user's app list (the same package in several stores becomes one app). Saves nothing: the user adds apps with `apprecch apps pull --save` or in the desktop app.",
+            "description": "Read-only: find apps in the store account saved on this computer. App Store, Mac App Store, Samsung, Microsoft and Meizu list every app in the account; other stores need `package` and look that one up. Returns what was found and how it would merge into the user's app list (the same package in several stores becomes one app). Saves nothing: the user adds apps with `apprecch apps pull --save` or in the desktop app.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

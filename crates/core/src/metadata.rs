@@ -51,13 +51,14 @@ pub type Listing = BTreeMap<String, Text>;
 pub const FIELDS: [&str; 4] = ["name", "short_description", "description", "release_notes"];
 
 /// Stores whose listing text can be read here.
-pub const READABLE: [&str; 12] = [
+pub const READABLE: [&str; 13] = [
     "huawei_android",
     "huawei_harmony",
     "appgallery_global",
     "honor",
     "oppo",
     "vivo",
+    "meizu",
     "app_store",
     "mac_app_store",
     "google_play",
@@ -537,7 +538,7 @@ fn icon_target_for_store(store: &str) -> Option<(u32, u64, bool)> {
         "honor" => Some((512, 200 * 1024, true)),
         // Huawei AppGallery Connect app-file-info strictly requires 216x216 PNG (<=500KB).
         "huawei_android" | "huawei_harmony" | "appgallery_global" => Some((216, 500 * 1024, false)),
-        "oppo" | "vivo" | "xiaomi" => Some((512, 2 * 1024 * 1024, false)),
+        "oppo" | "vivo" | "xiaomi" | "meizu" => Some((512, 2 * 1024 * 1024, false)),
         "google_play" | "samsung" => Some((512, 1024 * 1024, false)),
         _ => None,
     }
@@ -554,7 +555,7 @@ fn screenshot_target_for_store(store: &str, orientation: &str) -> Option<(Option
             let dims = if orientation == "landscape" { (1920, 1080) } else { (1080, 1920) };
             Some((Some(dims), 2 * 1024 * 1024))
         }
-        "xiaomi" | "oppo" => {
+        "xiaomi" | "oppo" | "meizu" => {
             let dims = if orientation == "landscape" { (1920, 1080) } else { (1080, 1920) };
             Some((Some(dims), 5 * 1024 * 1024))
         }
@@ -699,7 +700,7 @@ pub fn prepare_screenshot_for_store(app_dir: &Path, store: &str, sc: &MediaFile)
     let Some((target_dims, max_bytes)) = screenshot_target_for_store(store, &sc.orientation) else {
         return Ok(sc.clone());
     };
-    let min_res_store = matches!(store, "huawei_android" | "huawei_harmony" | "appgallery_global" | "xiaomi" | "oppo" | "google_play" | "samsung");
+    let min_res_store = matches!(store, "huawei_android" | "huawei_harmony" | "appgallery_global" | "xiaomi" | "oppo" | "meizu" | "google_play" | "samsung");
     let dims_ok = match target_dims {
         Some(_) if min_res_store => {
             if sc.orientation == "landscape" {
@@ -912,7 +913,7 @@ pub fn check_media(assets: &MediaAssets, stores: &[String]) -> Vec<MediaCheck> {
                     nz.push("小米无草稿箱，独立同步后将直接进入小米资料审核".into());
                     ne.push("Xiaomi has no draft state; syncing submits directly for review".into());
                 }
-                "oppo" | "vivo" => {
+                "oppo" | "vivo" | "meizu" => {
                     if !(3..=5).contains(&n) {
                         iz.push(format!("建议 3–5 张截图（当前 {n} 张）"));
                         ie.push(format!("3–5 screenshots expected (got {n})"));
@@ -920,6 +921,9 @@ pub fn check_media(assets: &MediaAssets, stores: &[String]) -> Vec<MediaCheck> {
                     if id == "oppo" {
                         nz.push("OPPO 素材将在提交新版本时自动适配并随安装包一并上传".into());
                         ne.push("OPPO media auto-adapts and uploads together during release submission".into());
+                    } else if id == "meizu" {
+                        nz.push("魅族素材将在提交新版本时自动适配并随安装包一并上传".into());
+                        ne.push("Meizu media auto-adapts and uploads together during release submission".into());
                     }
                 }
                 "google_play" => {
@@ -1204,7 +1208,7 @@ pub fn diff_media_sync(app_dir: &Path, store: &str) -> MediaDiff {
             .map(|r| r.screenshots_sha256.iter().map(|s| s.as_str()).collect::<Vec<_>>() != local_shots)
             .unwrap_or(true);
 
-    let sync_mode = if MEDIA_SUPPORTED.contains(&store) || store == "oppo" {
+    let sync_mode = if MEDIA_SUPPORTED.contains(&store) || store == "oppo" || store == "meizu" {
         "auto"
     } else {
         "console_only"

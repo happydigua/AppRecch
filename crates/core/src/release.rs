@@ -148,7 +148,7 @@ pub struct Outcome {
 }
 
 /// Stores that can take a new version through their API here.
-pub const RELEASABLE: [&str; 14] = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
+pub const RELEASABLE: [&str; 15] = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "meizu", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
 
 fn check(sev: Severity, code: &str, msg: impl Into<String>) -> Check {
     Check { severity: sev, code: code.into(), message: msg.into() }
@@ -207,7 +207,7 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
                                 p.checks.push(check(Severity::Error, "media_spec", msg));
                             }
                         }
-                        if p.ok() && input.store != "xiaomi" && input.store != "oppo" {
+                        if p.ok() && input.store != "xiaomi" && input.store != "oppo" && input.store != "meizu" {
                             match adapters::media_calls(vault, &input.store, "zh-CN", ic, sc) {
                                 Ok(mc) => media_calls = mc,
                                 Err(e) => p.checks.push(check(Severity::Warning, "media_plan_failed", e.to_string())),
@@ -521,6 +521,7 @@ pub fn execute(
     if input.sync_media
         && input.store != "xiaomi"
         && input.store != "oppo"
+        && input.store != "meizu"
         && crate::metadata::MEDIA_SUPPORTED.contains(&input.store.as_str())
     {
         let mdiff = crate::metadata::diff_media_sync(&app_meta_dir, &input.store);
@@ -574,7 +575,7 @@ pub fn execute(
     let r = adapters::release(vault, t, &input.store, &info, &ReleaseInput { notes: notes.to_string(), ..input.clone() }, &mut done);
     let out = match r {
         Ok(reference) => {
-            if (input.store == "xiaomi" || input.store == "oppo")
+            if (input.store == "xiaomi" || input.store == "oppo" || input.store == "meizu")
                 && (input.icon.is_some() || !input.screenshots.is_empty())
             {
                 let assets = crate::metadata::load_media(&app_meta_dir, false);

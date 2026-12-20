@@ -8,6 +8,7 @@ mod google;
 mod honor;
 mod huawei;
 pub(crate) mod jwt;
+mod meizu;
 mod microsoft;
 mod oppo;
 mod rustore;
@@ -178,7 +179,7 @@ pub struct ListedApp {
 
 /// Stores whose official API lists the apps in an account. The others can
 /// only look an app up by package name (or by their own app id).
-pub const LISTABLE: [&str; 4] = ["app_store", "mac_app_store", "samsung", "microsoft"];
+pub const LISTABLE: [&str; 5] = ["app_store", "mac_app_store", "samsung", "microsoft", "meizu"];
 
 pub(crate) trait Adapter {
     /// Check the credentials work (gets a token where the store has one).
@@ -374,6 +375,7 @@ fn build(store_id: &str, v: Values) -> Result<Box<dyn Adapter>> {
         "vivo" => Box::new(vivo::Vivo::new(v)),
         "xiaomi" => Box::new(xiaomi::Xiaomi::new(v)?),
         "tencent" => Box::new(tencent::Tencent::new(v)),
+        "meizu" => Box::new(meizu::Meizu::new(v)),
         "app_store" => Box::new(apple::Apple::new(v, "IOS")),
         "mac_app_store" => Box::new(apple::Apple::new(v, "MAC_OS")),
         "google_play" => Box::new(google::Google::new(v)),
