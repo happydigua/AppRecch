@@ -322,8 +322,14 @@ impl Adapter for Microsoft {
             PlannedCall::new("draft", "POST", format!("{API}/applications/{}/submissions", info.package)),
             PlannedCall::new("upload", "PUT", "https://<azure-blob-sas-url>")
                 .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
-            PlannedCall::new("bind", "PUT", format!("{API}/applications/{}/submissions/{{subId}}", info.package))
-                .param("releaseNotes", &input.notes),
+            {
+                let mut bc = PlannedCall::new("bind", "PUT", format!("{API}/applications/{}/submissions/{{subId}}", info.package))
+                    .param("releaseNotes", &input.notes);
+                if let Some(nc) = input.review_info.combined_text(4000) {
+                    bc = bc.param("notesForCertification", nc);
+                }
+                bc
+            },
             PlannedCall::new("submit", "POST", format!("{API}/applications/{}/submissions/{{subId}}/commit", info.package)),
         ])
     }
@@ -391,6 +397,9 @@ impl Adapter for Microsoft {
                     }
                 }
             }
+        }
+        if let Some(nc) = input.review_info.combined_text(4000) {
+            sub["notesForCertification"] = json!(nc);
         }
         let preq = Request::with_method(
             crate::http::Method::Put,

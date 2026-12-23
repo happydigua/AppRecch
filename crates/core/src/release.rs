@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::adapters::{self, ErrorKind, StoreError};
-use crate::apps::App;
+use crate::apps::{App, ReviewInfo};
 use crate::creds::Vault;
 use crate::http::Transport;
 use crate::package::{self, PackageInfo};
@@ -45,6 +45,15 @@ pub struct ReleaseInput {
     /// Auto-sync changed local icon/screenshots before submitting (Huawei/Honor) or attach with APK (Xiaomi).
     #[serde(default)]
     pub sync_media: bool,
+    /// Optional test account & reviewer notes submitted to stores that support them.
+    #[serde(default)]
+    pub review_info: ReviewInfo,
+    /// Optional MIIT APP ICP filing number (auto-populated from App; written through to Honor & Samsung).
+    #[serde(default)]
+    pub icp_number: Option<String>,
+    /// Optional MIIT ICP filing entity name (auto-populated from App; written through to Samsung).
+    #[serde(default)]
+    pub icp_entity: Option<String>,
 }
 
 impl PlannedCall {
@@ -185,6 +194,13 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
     if p.notes.is_empty() {
         p.checks.push(check(Severity::Warning, "no_notes", "no release notes: the store will show none, or reject versions that need them"));
     }
+    if !input.review_info.is_empty() && matches!(input.store.as_str(), "meizu" | "google_play" | "amazon") {
+        p.checks.push(check(
+            Severity::Warning,
+            "review_info_console_only",
+            "该商店的开放接口不支持提交测试账号或审核备注，请在商店网页后台手动填写",
+        ));
+    }
     // Compare local media (icon + screenshots) against last-synced state for this store.
     let app_meta_dir = crate::metadata::app_dir(&app.id);
     let mdiff = crate::metadata::diff_media_sync(&app_meta_dir, &input.store);
@@ -288,7 +304,7 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
         Err(e) => p.checks.push(check(Severity::Error, "plan_failed", e.to_string())),
     }
     if p.ok() {
-        p.confirm = confirm_code_with_media(&input.store, &info, &p.notes, input.release_at, input.sync_media);
+        p.confirm = confirm_code_full(&input.store, &info, &p.notes, input.release_at, input.sync_media, &input.review_info);
     }
     p.package = Some(info);
     p
@@ -342,13 +358,24 @@ pub fn confirm_code(store: &str, info: &PackageInfo, notes: &str, release_at: Op
     hex::encode(&h.finalize()[..6])
 }
 
-fn confirm_code_with_media(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>, sync_media: bool) -> String {
-    if !sync_media {
+fn confirm_code_full(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>, sync_media: bool, review_info: &ReviewInfo) -> String {
+    let ri_fp = review_info.fingerprint();
+    if !sync_media && ri_fp.is_empty() {
         return confirm_code(store, info, notes, release_at);
     }
     let mut h = Sha256::new();
-    for part in [store, &info.sha256, notes, &release_at.map(|x| x.to_string()).unwrap_or_default(), "sync_media=1"] {
+    let at = release_at.map(|x| x.to_string()).unwrap_or_default();
+    for part in [store, &info.sha256, notes, &at] {
         h.update(part.as_bytes());
+        h.update([0]);
+    }
+    if sync_media {
+        h.update(b"sync_media=1");
+        h.update([0]);
+    }
+    if !ri_fp.is_empty() {
+        h.update(b"review=");
+        h.update(ri_fp.as_bytes());
         h.update([0]);
     }
     hex::encode(&h.finalize()[..6])
@@ -498,7 +525,7 @@ pub fn execute(
             return Err("the scheduled release time has passed; preview again".into());
         }
     }
-    if confirm.is_empty() || confirm != confirm_code_with_media(&input.store, &info, notes, input.release_at, input.sync_media) {
+    if confirm.is_empty() || confirm != confirm_code_full(&input.store, &info, notes, input.release_at, input.sync_media, &input.review_info) {
         return Err("the package, notes or schedule changed since the preview; preview again".into());
     }
     let now = crate::cache::now();
@@ -633,7 +660,7 @@ mod tests {
     }
 
     fn input(p: PathBuf) -> ReleaseInput {
-        ReleaseInput { store: "honor".into(), package_path: p, notes: "修复问题".into(), release_at: None, privacy_url: None, icon: None, screenshots: vec![], sync_media: false }
+        ReleaseInput { store: "honor".into(), package_path: p, notes: "修复问题".into(), ..Default::default() }
     }
 
     #[test]

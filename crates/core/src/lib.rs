@@ -21,6 +21,7 @@ pub mod mcp_install;
 pub mod miniprogram;
 pub mod package;
 pub mod precheck;
+pub mod push;
 pub mod signing;
 pub mod status;
 pub mod store;

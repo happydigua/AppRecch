@@ -280,11 +280,24 @@ impl Adapter for Honor {
         if !input.notes.is_empty() {
             c.push(PlannedCall::new("notes", "POST", format!("{API}/update-language-info")).param("newFeature", &input.notes).param("setAll", "0 (other languages untouched)"));
         }
+        if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            c.push(
+                PlannedCall::new("icp", "POST", format!("{API}/update-basic-info"))
+                    .param("appRegistrationNumber", icp),
+            );
+        }
         let mut submit = PlannedCall::new("submit", "POST", format!("{API}/submit-audit"));
         submit = match input.release_at {
             Some(at) => submit.param("releaseType", "2 (scheduled)").param("releaseTime", crate::release::china_time(at)),
             None => submit.param("releaseType", "1 (everyone, once approved)"),
         };
+        let ri = input.review_info.normalized();
+        if ri.has_account() {
+            submit = submit.param("testAccount", &ri.account);
+        }
+        if let Some(tc) = ri.notes_text(500) {
+            submit = submit.param("testComment", crate::apps::ReviewInfo::truncate_chars(&tc, 500));
+        }
         c.push(submit);
         Ok(c)
     }
@@ -350,10 +363,40 @@ impl Adapter for Honor {
             done.push("notes".into());
         }
 
-        let body = match input.release_at {
+        if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let ireq = Request::post(format!("{API}/update-basic-info"))
+                .headers(&h)
+                .query("appId", &app_id)
+                .json(serde_json::json!({"appRegistrationNumber": icp}));
+            if ok(&send(t, &ireq).map_err(at("icp"))?, "update-basic-info").is_ok() {
+                done.push("icp".into());
+            }
+        }
+
+        let mut body = match input.release_at {
             Some(ts) => serde_json::json!({"releaseType": 2, "releaseTime": crate::release::china_time(ts)}),
             None => serde_json::json!({"releaseType": 1}),
         };
+        let ri = input.review_info.normalized();
+        if ri.has_account() {
+            body["testAccount"] = Value::String(ri.account.clone());
+            let pw = if ri.is_sms() && ri.password.is_empty() { &ri.access_code } else { &ri.password };
+            if !pw.is_empty() {
+                body["testPassword"] = Value::String(pw.clone());
+            }
+        }
+        let mut comment_parts: Vec<String> = vec![];
+        if ri.is_sms() && !ri.access_code.is_empty() {
+            comment_parts.push(format!("登录方式：短信验证码，验证码：{}", ri.access_code));
+        } else if !ri.access_code.is_empty() {
+            comment_parts.push(format!("附加口令/邀请码：{}", ri.access_code));
+        }
+        if !ri.notes.is_empty() {
+            comment_parts.push(ri.notes.clone());
+        }
+        if !comment_parts.is_empty() {
+            body["testComment"] = Value::String(crate::apps::ReviewInfo::truncate_chars(&comment_parts.join("；"), 500));
+        }
         let req = Request::post(format!("{API}/submit-audit")).headers(&h).query("appId", &app_id).json(body);
         let d = ok(&send(t, &req).map_err(at("submit"))?, "submit-audit").map_err(at("submit"))?;
         done.push("submit".into());

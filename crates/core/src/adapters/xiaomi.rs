@@ -105,6 +105,37 @@ fn mime_for(path: &std::path::Path) -> &'static str {
     }
 }
 
+/// Xiaomi 2026-02-04 structured `testAccount` JSON string format.
+fn xiaomi_test_account_json(ri: &crate::apps::ReviewInfo) -> Option<String> {
+    let n = ri.normalized();
+    if n.is_empty() {
+        return None;
+    }
+    let mut zh = serde_json::Map::new();
+    if n.has_account() {
+        let t = if n.is_sms() { 2 } else { 1 };
+        let mut acc = serde_json::Map::new();
+        acc.insert("t".into(), json!(t));
+        acc.insert("a".into(), json!(crate::apps::ReviewInfo::truncate_chars(&n.account, 50)));
+        let secret = if n.is_sms() {
+            if !n.access_code.is_empty() { &n.access_code } else { &n.password }
+        } else {
+            &n.password
+        };
+        if !secret.is_empty() {
+            acc.insert("p".into(), json!(crate::apps::ReviewInfo::truncate_chars(secret, 50)));
+        }
+        if !n.is_sms() && !n.access_code.is_empty() {
+            acc.insert("c".into(), json!(crate::apps::ReviewInfo::truncate_chars(&n.access_code, 50)));
+        }
+        zh.insert("accounts".into(), json!([Value::Object(acc)]));
+    }
+    if !n.notes.is_empty() {
+        zh.insert("auditNotes".into(), json!(crate::apps::ReviewInfo::truncate_chars(&n.notes, 500)));
+    }
+    Some(json!({ "zh_CN": Value::Object(zh) }).to_string())
+}
+
 fn push_data(email: &str, app_name: &str, info: &PackageInfo, input: &ReleaseInput) -> Value {
     let mut app = json!({
         "appName": app_name,
@@ -117,6 +148,9 @@ fn push_data(email: &str, app_name: &str, info: &PackageInfo, input: &ReleaseInp
     }
     if let Some(at) = input.release_at {
         app["onlineTime"] = json!(at * 1000);
+    }
+    if let Some(ta) = xiaomi_test_account_json(&input.review_info) {
+        app["testAccount"] = json!(ta);
     }
     json!({"userName": email, "synchroType": 1, "appInfo": app})
 }
@@ -142,6 +176,15 @@ impl Adapter for Xiaomi {
             .file(info);
         if let Some(at) = input.release_at {
             c = c.param("onlineTime", crate::release::china_time(at));
+        }
+        let ri = input.review_info.normalized();
+        if !ri.is_empty() {
+            if ri.has_account() {
+                c = c.param("testAccount", format!("{} ({})", ri.account, if ri.is_sms() { "sms" } else { "password" }));
+            }
+            if let Some(notes) = ri.notes_text(500) {
+                c = c.param("auditNotes", notes);
+            }
         }
         if let Some(i) = &input.icon {
             c = c.param("icon", i.display());

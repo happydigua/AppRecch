@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Android keystore (.jks / .keystore) ve Google Play hizmet hesabı anahtarlarını (.json) destekler",
   "sg.typesHarmony": "HarmonyOS yayın sertifikalarını ve profillerini (.p12 / .p7b / .cer) destekler",
   "sg.typesApple": "Apple sertifikalarını, provizyon profillerini ve API anahtarlarını (.p12 / .mobileprovision / .p8 / .cer) destekler",
-  "sg.appleNoMatchingCert": "Uygun sertifika yok (önce Sertifikalar sekmesinde oluşturun)"
+  "sg.appleNoMatchingCert": "Uygun sertifika yok (önce Sertifikalar sekmesinde oluşturun)",
+  "upd.forceTag": "Zorunlu güncelleme",
+  "upd.forceTitle": "v{v} sürümüne güncelleme gerekli",
+  "upd.forceSub": "Mevcut v{cur} sürümü artık desteklenmiyor. AppRecch'i kullanmaya devam etmek için bu zorunlu güncellemeyi yükleyin.",
+  "upd.forceInstall": "v{v} indir ve yükle",
+  "upd.forceRetry": "Güncellemeyi yeniden dene"
 }

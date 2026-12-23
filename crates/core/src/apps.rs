@@ -7,6 +7,147 @@ use serde::{Deserialize, Serialize};
 
 use crate::store;
 
+/// Test account and review notes sent to app stores during submission.
+/// Saved as defaults on [`App`] and optionally overridden per [`crate::release::ReleaseInput`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct ReviewInfo {
+    /// Login method: `"password"` (default / empty) or `"sms"` (SMS verification code).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub login_type: String,
+    /// Test account username or phone number.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub account: String,
+    /// Test password or fixed SMS verification code.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub password: String,
+    /// Optional registration / invitation / access code (Xiaomi `c` field or appended to notes).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub access_code: String,
+    /// Notes / instructions for store reviewers (测试说明 / 审核备注).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+}
+
+impl ReviewInfo {
+    pub fn normalized(&self) -> Self {
+        let login_type = if self.login_type.trim().eq_ignore_ascii_case("sms") {
+            "sms".to_string()
+        } else {
+            String::new()
+        };
+        ReviewInfo {
+            login_type,
+            account: self.account.trim().to_string(),
+            password: self.password.trim().to_string(),
+            access_code: self.access_code.trim().to_string(),
+            notes: self.notes.trim().to_string(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.account.trim().is_empty()
+            && self.password.trim().is_empty()
+            && self.access_code.trim().is_empty()
+            && self.notes.trim().is_empty()
+    }
+
+    pub fn has_account(&self) -> bool {
+        !self.account.trim().is_empty()
+    }
+
+    pub fn is_sms(&self) -> bool {
+        self.login_type.trim().eq_ignore_ascii_case("sms")
+    }
+
+    pub fn truncate_chars(s: &str, max_chars: usize) -> String {
+        if max_chars == 0 {
+            return s.to_string();
+        }
+        s.chars().take(max_chars).collect()
+    }
+
+    /// Combines account/password/access_code + notes into one plain-text string for
+    /// stores that only expose a single review-remark field (OPPO, Huawei, Samsung,
+    /// Microsoft, RuStore).
+    pub fn combined_text(&self, max_chars: usize) -> Option<String> {
+        let n = self.normalized();
+        if n.is_empty() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        if !n.account.is_empty() {
+            let mut acc_part = if n.is_sms() {
+                if n.password.is_empty() {
+                    format!("测试手机号：{}", n.account)
+                } else {
+                    format!("测试手机号：{}，验证码：{}", n.account, n.password)
+                }
+            } else if n.password.is_empty() {
+                format!("测试账号：{}", n.account)
+            } else {
+                format!("测试账号：{}，密码：{}", n.account, n.password)
+            };
+            if !n.access_code.is_empty() {
+                acc_part.push_str(&format!("，准入码：{}", n.access_code));
+            }
+            parts.push(acc_part);
+        } else if !n.access_code.is_empty() {
+            parts.push(format!("准入码：{}", n.access_code));
+        }
+        if !n.notes.is_empty() {
+            parts.push(n.notes);
+        }
+        let joined = parts.join("；");
+        Some(Self::truncate_chars(&joined, max_chars))
+    }
+
+    /// Ensures a non-empty text meets `[min_chars, max_chars]` (used by Huawei 10–300 and vivo 10–200).
+    pub fn pad_bounded(raw: &str, min_chars: usize, max_chars: usize) -> String {
+        let mut s = raw.trim().to_string();
+        if s.chars().count() < min_chars {
+            s = format!("审核测试说明：{s}");
+        }
+        if s.chars().count() < min_chars {
+            s.push_str("（请使用以上信息登录体验）");
+        }
+        Self::truncate_chars(&s, max_chars)
+    }
+
+    pub fn combined_text_bounded(&self, min_chars: usize, max_chars: usize) -> Option<String> {
+        let s = self.combined_text(max_chars)?;
+        Some(Self::pad_bounded(&s, min_chars, max_chars))
+    }
+
+    /// Notes-only string (plus access_code / SMS hint if relevant) for stores with
+    /// dedicated account/password fields (e.g. Honor `testComment`, vivo `remark`).
+    pub fn notes_text(&self, max_chars: usize) -> Option<String> {
+        let n = self.normalized();
+        let mut parts = Vec::new();
+        if n.has_account() && n.is_sms() {
+            parts.push("登录方式：短信验证码登录".to_string());
+        }
+        if !n.access_code.is_empty() {
+            parts.push(format!("准入码：{}", n.access_code));
+        }
+        if !n.notes.is_empty() {
+            parts.push(n.notes);
+        }
+        if parts.is_empty() {
+            return None;
+        }
+        Some(Self::truncate_chars(&parts.join("；"), max_chars))
+    }
+
+    /// Deterministic fingerprint string for `release::confirm_code`.
+    pub fn fingerprint(&self) -> String {
+        let n = self.normalized();
+        if n.is_empty() {
+            return String::new();
+        }
+        format!("{}|{}|{}|{}|{}", n.login_type, n.account, n.password, n.access_code, n.notes)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct App {
     /// Stable id, generated when the app is first saved.
@@ -55,6 +196,9 @@ pub struct App {
     /// Software copyright registration number (软著登记号).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub copyright_number: String,
+    /// Default test account and review notes reused across submissions.
+    #[serde(default, skip_serializing_if = "ReviewInfo::is_empty")]
+    pub review_info: ReviewInfo,
 }
 
 /// Stores that take an app id of their own, in the order the UI shows them.

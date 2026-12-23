@@ -943,6 +943,17 @@ impl Adapter for Apple {
                     .param("whatsNew", &input.notes),
             );
         }
+        let ri = input.review_info.normalized();
+        if !ri.is_empty() {
+            let mut rc = PlannedCall::new("review_info", "PATCH", format!("{API}/appStoreReviewDetails/{{id}}"));
+            if ri.has_account() {
+                rc = rc.param("demoAccountRequired", "true").param("demoAccountName", &ri.account);
+            }
+            if let Some(n) = ri.notes_text(4000) {
+                rc = rc.param("notes", n);
+            }
+            calls.push(rc);
+        }
         calls.push(PlannedCall::new("submit", "POST", format!("{API}/reviewSubmissions")));
         Ok(calls)
     }
@@ -1128,6 +1139,79 @@ impl Adapter for Apple {
                     done.push("notes".into());
                 }
             }
+        }
+
+        let ri = input.review_info.normalized();
+        if !ri.is_empty() {
+            let mut attrs = serde_json::Map::new();
+            if ri.has_account() {
+                attrs.insert("demoAccountRequired".into(), json!(true));
+                attrs.insert("demoAccountName".into(), json!(ri.account));
+                let pw = if ri.is_sms() && ri.password.is_empty() {
+                    ri.access_code.clone()
+                } else {
+                    ri.password.clone()
+                };
+                if !pw.is_empty() {
+                    attrs.insert("demoAccountPassword".into(), json!(pw));
+                }
+            }
+            let mut note_parts: Vec<String> = vec![];
+            if ri.is_sms() && !ri.access_code.is_empty() {
+                note_parts.push(format!("短信验证码：{}（登录方式：短信验证码）", ri.access_code));
+            } else if !ri.access_code.is_empty() {
+                note_parts.push(format!("附加口令/邀请码：{}", ri.access_code));
+            }
+            if !ri.notes.is_empty() {
+                note_parts.push(ri.notes.clone());
+            }
+            if !note_parts.is_empty() {
+                attrs.insert("notes".into(), json!(note_parts.join("\n")));
+            }
+            let existing_rd = self
+                .get(
+                    t,
+                    Request::get(format!("{API}/appStoreVersions/{version_id}/appStoreReviewDetail")),
+                    "get appStoreReviewDetail",
+                )
+                .ok()
+                .and_then(|j| str_of(&j["data"]["id"]));
+            if let Some(rd_id) = existing_rd {
+                self.send_json(
+                    t,
+                    crate::http::Method::Patch,
+                    format!("{API}/appStoreReviewDetails/{rd_id}"),
+                    json!({
+                        "data": {
+                            "type": "appStoreReviewDetails",
+                            "id": rd_id,
+                            "attributes": Value::Object(attrs)
+                        }
+                    }),
+                    "update appStoreReviewDetail",
+                )
+                .map_err(|e| ("review_info".into(), e))?;
+            } else {
+                self.send_json(
+                    t,
+                    crate::http::Method::Post,
+                    format!("{API}/appStoreReviewDetails"),
+                    json!({
+                        "data": {
+                            "type": "appStoreReviewDetails",
+                            "attributes": Value::Object(attrs),
+                            "relationships": {
+                                "appStoreVersion": {
+                                    "data": { "type": "appStoreVersions", "id": version_id }
+                                }
+                            }
+                        }
+                    }),
+                    "create appStoreReviewDetail",
+                )
+                .map_err(|e| ("review_info".into(), e))?;
+            }
+            done.push("review_info".into());
         }
 
         let rsub = self

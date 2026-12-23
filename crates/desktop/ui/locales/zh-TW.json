@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "支援 Android 簽章金鑰庫（.jks / .keystore）與 Google Play 服務帳號金鑰（.json）",
   "sg.typesHarmony": "支援鴻蒙發布憑證與描述檔（.p12 / .p7b / .cer）",
   "sg.typesApple": "支援 Apple 憑證、描述檔與 API 金鑰（.p12 / .mobileprovision / .p8 / .cer）",
-  "sg.appleNoMatchingCert": "無符合類型的憑證（請先在「憑證」頁建立）"
+  "sg.appleNoMatchingCert": "無符合類型的憑證（請先在「憑證」頁建立）",
+  "upd.forceTag": "強制更新",
+  "upd.forceTitle": "需要升級到 v{v}",
+  "upd.forceSub": "目前版本 v{cur} 已不再受支援，請先完成此次重要更新後再繼續使用 AppRecch。",
+  "upd.forceInstall": "立即下載並升級到 v{v}",
+  "upd.forceRetry": "重試更新"
 }

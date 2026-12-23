@@ -116,6 +116,13 @@ impl Adapter for Vivo {
             Some(at) => submit.param("onlineType", "2 (scheduled)").param("scheOnlineTime", vivo_time(at)),
             None => submit.param("onlineType", "1 (once approved)"),
         };
+        let ri = input.review_info.normalized();
+        if ri.has_account() {
+            submit = submit.param("testAccount", &ri.account);
+        }
+        if let Some(rm) = ri.notes_text(200).map(|s| crate::apps::ReviewInfo::pad_bounded(&s, 10, 200)) {
+            submit = submit.param("remark", rm);
+        }
         Ok(vec![
             PlannedCall::new("upload", "POST", format!("{API} app.upload.apk.app")).param("packageName", &info.package).file(info),
             submit,
@@ -160,6 +167,25 @@ impl Adapter for Vivo {
                 p.push(("scheOnlineTime".into(), vivo_time(at)));
             }
             None => p.push(("onlineType".into(), "1".into())),
+        }
+        let ri = input.review_info.normalized();
+        if ri.has_account() {
+            let pw = if ri.is_sms() && ri.password.is_empty() { &ri.access_code } else { &ri.password };
+            let ta = serde_json::json!([{"testAccount": ri.account, "testPassword": pw}]).to_string();
+            p.push(("testAccount".into(), ta));
+        }
+        let mut remark_parts: Vec<String> = vec![];
+        if ri.is_sms() && !ri.access_code.is_empty() {
+            remark_parts.push(format!("登录方式：短信验证码，验证码：{}", ri.access_code));
+        } else if !ri.access_code.is_empty() {
+            remark_parts.push(format!("附加口令/邀请码：{}", ri.access_code));
+        }
+        if !ri.notes.is_empty() {
+            remark_parts.push(ri.notes.clone());
+        }
+        if !remark_parts.is_empty() {
+            let rm = crate::apps::ReviewInfo::pad_bounded(&remark_parts.join("；"), 10, 200);
+            p.push(("remark".into(), rm));
         }
         let form = self.signed("app.sync.update.app", p);
         ok(&send(t, &Request::post(API).form(form)).map_err(at("submit"))?, "app.sync.update.app").map_err(at("submit"))?;

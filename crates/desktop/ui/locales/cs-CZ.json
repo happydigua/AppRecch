@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Podporuje úložiště klíčů Android (.jks / .keystore) a klíče účtu služby Google Play (.json)",
   "sg.typesHarmony": "Podporuje certifikáty a profily HarmonyOS (.p12 / .p7b / .cer)",
   "sg.typesApple": "Podporuje certifikáty Apple, zřizovací profily a API klíče (.p12 / .mobileprovision / .p8 / .cer)",
-  "sg.appleNoMatchingCert": "Žádný odpovídající certifikát (vytvořte nejprve v záložce Certifikáty)"
+  "sg.appleNoMatchingCert": "Žádný odpovídající certifikát (vytvořte nejprve v záložce Certifikáty)",
+  "upd.forceTag": "Povinná aktualizace",
+  "upd.forceTitle": "Vyžadována aktualizace na v{v}",
+  "upd.forceSub": "Vaše aktuální verze v{cur} již není podporována. Chcete-li nadále používat AppRecch, nainstalujte tuto povinnou aktualizaci.",
+  "upd.forceInstall": "Stáhnout a nainstalovat v{v}",
+  "upd.forceRetry": "Zkusit aktualizaci znovu"
 }

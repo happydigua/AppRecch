@@ -483,8 +483,17 @@ impl Adapter for Samsung {
             PlannedCall::new("upload_url", "POST", format!("{API}/seller/createUploadSessionId")),
             PlannedCall::new("upload", "POST", "https://seller.samsungapps.com/galaxyapi/fileUpload")
                 .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
-            PlannedCall::new("bind", "POST", format!("{API}/seller/contentUpdate"))
-                .param("newFeature", &input.notes),
+            {
+                let mut bc = PlannedCall::new("bind", "POST", format!("{API}/seller/contentUpdate"))
+                    .param("newFeature", &input.notes);
+                if let Some(rc) = input.review_info.combined_text(500) {
+                    bc = bc.param("reviewComment", rc);
+                }
+                if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    bc = bc.param("miitNum", icp);
+                }
+                bc
+            },
             PlannedCall::new("submit", "POST", format!("{API}/seller/contentSubmit")),
         ];
         if input.sync_media && (input.icon.is_some() || !input.screenshots.is_empty()) {
@@ -511,6 +520,16 @@ impl Adapter for Samsung {
 
         let mut payload = base_update_payload(&id, &cur);
         payload["newFeature"] = json!(input.notes);
+        if let Some(rc) = input.review_info.combined_text(500) {
+            payload["reviewComment"] = json!(rc);
+        }
+        if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let mut miit = json!({ "miitNum": icp });
+            if let Some(ent) = input.icp_entity.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                miit["miitCmpnyNm"] = json!(ent);
+            }
+            payload["miitData"] = miit;
+        }
         payload["binaryList"] = json!([{
             "gms": "N",
             "filekey": apk_key,

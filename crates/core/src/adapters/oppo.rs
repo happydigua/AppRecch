@@ -152,6 +152,9 @@ impl Adapter for Oppo {
         if !input.screenshots.is_empty() {
             upd = upd.param("pic_url", format!("upload {} screenshot(s)", input.screenshots.len().min(5)));
         }
+        if let Some(td) = input.review_info.combined_text(400) {
+            upd = upd.param("test_desc", td);
+        }
         upd = match input.release_at {
             Some(at) => upd.param("online_type", "2 (scheduled)").param("sche_online_time", crate::release::china_time(at)),
             None => upd.param("online_type", "1 (once approved)"),
@@ -244,11 +247,14 @@ impl Adapter for Oppo {
                 done.push("sync_media".into());
             }
         }
+        let custom_test_desc = input.review_info.combined_text(400);
         for k in RESEND {
             let mut v = if k == "icon_url" && new_icon_url.is_some() {
                 new_icon_url.clone().unwrap_or_default()
             } else if k == "pic_url" && !new_pic_urls.is_empty() {
                 new_pic_urls.join(",")
+            } else if k == "test_desc" && custom_test_desc.is_some() {
+                custom_test_desc.clone().unwrap_or_default()
             } else {
                 str_of(&cur[k]).map(|s| s.trim().to_string()).unwrap_or_default()
             };

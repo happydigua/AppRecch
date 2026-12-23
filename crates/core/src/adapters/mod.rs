@@ -707,7 +707,7 @@ pub(crate) mod testutil {
     }
 
     pub fn input(store: &str, notes: &str) -> ReleaseInput {
-        ReleaseInput { store: store.into(), package_path: Default::default(), notes: notes.into(), release_at: None, privacy_url: None, icon: None, screenshots: vec![], sync_media: false }
+        ReleaseInput { store: store.into(), notes: notes.into(), ..Default::default() }
     }
 }
 

@@ -7,7 +7,7 @@ use apprecch_core::http::UreqTransport;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
 use apprecch_core::release;
-use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, miniprogram, package, precheck, signing, store};
+use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, miniprogram, package, precheck, push, signing, store};
 
 #[tauri::command]
 fn app_info() -> apprecch_core::AppInfo {
@@ -1392,6 +1392,8 @@ struct ReleaseArgs {
     privacy_url: Option<String>,
     #[serde(default)]
     sync_media: bool,
+    #[serde(default)]
+    review_info: Option<apps::ReviewInfo>,
 }
 
 fn resolve_privacy_url(app: &apps::App, override_url: Option<String>) -> Option<String> {
@@ -1444,6 +1446,12 @@ impl ReleaseArgs {
             (None, vec![])
         };
         let privacy_url = resolve_privacy_url(&app, self.privacy_url);
+        let review_info = self
+            .review_info
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| app.review_info.clone());
+        let icp_number = (!app.icp_number.trim().is_empty()).then(|| app.icp_number.trim().to_string());
+        let icp_entity = (!app.icp_entity.trim().is_empty()).then(|| app.icp_entity.trim().to_string());
         let input = release::ReleaseInput {
             store: self.store,
             package_path: self.path.into(),
@@ -1453,6 +1461,9 @@ impl ReleaseArgs {
             icon,
             screenshots,
             sync_media: self.sync_media,
+            review_info,
+            icp_number,
+            icp_entity,
         };
         Ok((app, input))
     }
@@ -1745,6 +1756,161 @@ struct UpdateInfo {
     version: Option<String>,
     body: Option<String>,
     date: Option<String>,
+    mandatory: bool,
+    min_version: Option<String>,
+}
+
+fn parse_semver_tuple(v: &str) -> Option<(u64, u64, u64)> {
+    let clean = v.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+fn version_lt(current: &str, min_ver: &str) -> bool {
+    match (parse_semver_tuple(current), parse_semver_tuple(min_ver)) {
+        (Some(c), Some(m)) => c < m,
+        _ => false,
+    }
+}
+
+/// Parse optional `[force-update]`, `[mandatory]`, `<!-- force-update -->`,
+/// `[min-version: x.y.z]`, or `<!-- min-version: x.y.z -->` directives from
+/// release notes, and return `(mandatory, min_version, cleaned_body)`.
+fn parse_update_policy(
+    body: Option<&str>,
+    current_version: &str,
+) -> (bool, Option<String>, Option<String>) {
+    let Some(raw) = body else {
+        return (false, None, None);
+    };
+    let mut mandatory = false;
+    let mut min_version: Option<String> = None;
+    let mut kept_lines = Vec::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower == "[force-update]"
+            || lower == "[mandatory]"
+            || lower == "<!-- force-update -->"
+            || lower == "<!-- mandatory -->"
+        {
+            mandatory = true;
+            continue;
+        }
+        if let Some(rest) = lower
+            .strip_prefix("[min-version:")
+            .and_then(|s| s.strip_suffix(']'))
+            .or_else(|| {
+                lower
+                    .strip_prefix("<!-- min-version:")
+                    .and_then(|s| s.strip_suffix("-->"))
+            })
+        {
+            let mv = rest.trim().trim_start_matches('v').to_string();
+            if !mv.is_empty() {
+                if version_lt(current_version, &mv) {
+                    mandatory = true;
+                }
+                min_version = Some(mv);
+            }
+            continue;
+        }
+        if lower.contains("[force-update]")
+            || lower.contains("[mandatory]")
+            || lower.contains("<!-- force-update -->")
+        {
+            mandatory = true;
+        }
+        kept_lines.push(line);
+    }
+
+    let cleaned = kept_lines.join("\n").trim().to_string();
+    let cleaned_body = if cleaned.is_empty() { None } else { Some(cleaned) };
+    (mandatory, min_version, cleaned_body)
+}
+
+#[tauri::command]
+fn push_channels() -> Vec<push::ChannelSpec> {
+    push::channels()
+}
+
+#[tauri::command]
+async fn push_statuses(app: String) -> Result<Vec<push::ChannelStatus>, String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        Ok(push::statuses(&v, &app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_public_values(app: String, channel: String) -> Result<Values, String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        Ok(push::public_values(&v, &app, &channel))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_save(app: String, channel: String, values: Values) -> Result<(), String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        push::save(&v, &app, &channel, &values)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_delete(app: String, channel: String) -> Result<(), String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        push::delete(&v, &app, &channel)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_export_env(app: String) -> Result<String, String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        Ok(push::export_env(&v, &app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_export_agc_json(app: String) -> Result<String, String> {
+    blocking(move || {
+        let v = clients::ClientVaultRef(&Keychain);
+        Ok(push::export_huawei_agc_json(&v, &app))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn push_send_test(
+    app: String,
+    channel: String,
+    req: push::TestPushRequest,
+) -> Result<push::TestPushResult, String> {
+    blocking(move || {
+        let lib = apps::load(&apps_path()).unwrap_or_default();
+        let default_pkg = lib
+            .apps
+            .iter()
+            .find(|a| a.id == app)
+            .map(|a| a.android_package.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let v = clients::ClientVaultRef(&Keychain);
+        push::send_test(&v, &UreqTransport::default(), &app, &channel, default_pkg.as_deref(), &req)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1752,19 +1918,27 @@ async fn check_update(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
     let current_version = app.package_info().version.to_string();
     let updater = app.updater().map_err(|e| e.to_string())?;
     match updater.check().await.map_err(|e| e.to_string())? {
-        Some(update) => Ok(UpdateInfo {
-            available: true,
-            current_version,
-            version: Some(update.version),
-            body: update.body,
-            date: update.date.map(|d| d.to_string()),
-        }),
+        Some(update) => {
+            let (mandatory, min_version, body) =
+                parse_update_policy(update.body.as_deref(), &current_version);
+            Ok(UpdateInfo {
+                available: true,
+                current_version,
+                version: Some(update.version),
+                body,
+                date: update.date.map(|d| d.to_string()),
+                mandatory,
+                min_version,
+            })
+        }
         None => Ok(UpdateInfo {
             available: false,
             current_version,
             version: None,
             body: None,
             date: None,
+            mandatory: false,
+            min_version: None,
         }),
     }
 }
@@ -1901,9 +2075,45 @@ fn main() {
             mp_delete,
             mp_upload,
             mp_preview,
+            push_channels,
+            push_statuses,
+            push_public_values,
+            push_save,
+            push_delete,
+            push_export_env,
+            push_export_agc_json,
+            push_send_test,
             check_update,
             install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running AppRecch");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_policy_normal_force_and_min_version() {
+        let (m, mv, body) = parse_update_policy(Some("常规优化与修复"), "0.1.5");
+        assert!(!m);
+        assert_eq!(mv, None);
+        assert_eq!(body.as_deref(), Some("常规优化与修复"));
+
+        let (m, _, body) = parse_update_policy(Some("[force-update]\n安全修复"), "0.1.5");
+        assert!(m);
+        assert_eq!(body.as_deref(), Some("安全修复"));
+
+        let (m, mv, body) =
+            parse_update_policy(Some("<!-- min-version: 0.1.6 -->\n协议升级"), "0.1.5");
+        assert!(m);
+        assert_eq!(mv.as_deref(), Some("0.1.6"));
+        assert_eq!(body.as_deref(), Some("协议升级"));
+
+        let (m, mv, _) =
+            parse_update_policy(Some("<!-- min-version: 0.1.5 -->\n协议升级"), "0.1.5");
+        assert!(!m);
+        assert_eq!(mv.as_deref(), Some("0.1.5"));
+    }
 }

@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Android 키스토어(.jks / .keystore) 및 Google Play 서비스 계정 키(.json) 지원",
   "sg.typesHarmony": "HarmonyOS 배포 인증서 및 프로파일(.p12 / .p7b / .cer) 지원",
   "sg.typesApple": "Apple 인증서, 프로비저닝 프로파일 및 API 키(.p12 / .mobileprovision / .p8 / .cer) 지원",
-  "sg.appleNoMatchingCert": "일치하는 인증서가 없습니다(먼저 인증서 탭에서 생성하세요)"
+  "sg.appleNoMatchingCert": "일치하는 인증서가 없습니다(먼저 인증서 탭에서 생성하세요)",
+  "upd.forceTag": "필수 업데이트",
+  "upd.forceTitle": "v{v} 업데이트가 필요합니다",
+  "upd.forceSub": "현재 버전 v{cur}은 더 이상 지원되지 않습니다. AppRecch를 계속 사용하려면 필수 업데이트를 설치해 주세요.",
+  "upd.forceInstall": "v{v} 다운로드 및 설치",
+  "upd.forceRetry": "업데이트 다시 시도"
 }
