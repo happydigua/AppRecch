@@ -2116,3 +2116,50 @@ dialog.img-lightbox img {
 .sig-drop-compact {
   padding: 24px 16px;
 }
+.upd-badge.force {
+  background: #dc2626;
+  color: #fff;
+}
+.upd-force-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+}
+.upd-force-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.upd-force-notes {
+  max-height: 200px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2, #f8fafc);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.upd-force-progress {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2, #e2e8f0);
+}
+.upd-force-bar {
+  height: 100%;
+  background: var(--accent, #2563eb);
+  transition: width 0.2s ease;
+}

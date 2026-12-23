@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "يدعم مخازن مفاتيح Android (.jks / .keystore) ومفاتيح حساب خدمة Google Play (.json)",
   "sg.typesHarmony": "يدعم شهادات وملفات تعريف إصدار HarmonyOS (.p12 / .p7b / .cer)",
   "sg.typesApple": "يدعم شهادات Apple وملفات التوفير ومفاتيح API (.p12 / .mobileprovision / .p8 / .cer)",
-  "sg.appleNoMatchingCert": "لا توجد شهادة مطابقة (أنشئ واحدة في تبويب الشهادات أولًا)"
+  "sg.appleNoMatchingCert": "لا توجد شهادة مطابقة (أنشئ واحدة في تبويب الشهادات أولًا)",
+  "upd.forceTag": "تحديث إجباري",
+  "upd.forceTitle": "يلزم التحديث إلى v{v}",
+  "upd.forceSub": "الإصدار الحالي v{cur} لم يعد مدعومًا. يرجى تثبيت هذا التحديث الإجباري لمتابعة استخدام AppRecch.",
+  "upd.forceInstall": "تنزيل وتثبيت v{v}",
+  "upd.forceRetry": "إعادة محاولة التحديث"
 }

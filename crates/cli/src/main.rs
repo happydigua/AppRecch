@@ -72,6 +72,21 @@ enum Command {
         /// Privacy policy URL (Xiaomi needs one)
         #[arg(long)]
         privacy_url: Option<String>,
+        /// Test account username/phone for store reviewers
+        #[arg(long)]
+        test_account: Option<String>,
+        /// Test account password for store reviewers
+        #[arg(long)]
+        test_password: Option<String>,
+        /// Test account login type: password or sms
+        #[arg(long, default_value = "password")]
+        test_login_type: String,
+        /// Test account SMS verification code or access code
+        #[arg(long)]
+        test_code: Option<String>,
+        /// Additional review notes / instructions for store reviewers
+        #[arg(long)]
+        review_notes: Option<String>,
         /// App name or id; default: the current app
         #[arg(long)]
         app: Option<String>,
@@ -81,6 +96,11 @@ enum Command {
         /// Send even if this package went to this store in the last hour
         #[arg(long)]
         again: bool,
+    },
+    /// Manage vendor push credentials, export server configs, and send test pushes
+    Push {
+        #[command(subcommand)]
+        what: PushWhat,
     },
     /// Listing text (name, descriptions, release notes) as files: pull and
     /// compare with a store, or send changes with a confirmation code
@@ -348,6 +368,44 @@ enum CredsWhat {
 }
 
 #[derive(Subcommand)]
+enum PushWhat {
+    /// List all supported vendor push channels
+    Channels,
+    /// Show configured push channels for an app
+    List {
+        #[arg(long)]
+        app: Option<String>,
+    },
+    /// Export configured push credentials as .env or Huawei AGC JSON
+    Export {
+        /// Output format: env or agc-json
+        #[arg(long, default_value = "env")]
+        format: String,
+        #[arg(long)]
+        app: Option<String>,
+    },
+    /// Send a test push notification to a single device token
+    Test {
+        /// Channel id: huawei, huawei_harmony, honor, xiaomi, oppo, vivo, meizu, fcm, apns
+        channel: String,
+        /// Target device registration token / regId / device token
+        #[arg(long)]
+        token: String,
+        /// Notification title
+        #[arg(long, default_value = "")]
+        title: String,
+        /// Notification body
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Validate only without delivering to the device (where supported)
+        #[arg(long)]
+        validate_only: bool,
+        #[arg(long)]
+        app: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum CheckWhat {
     /// Check a one-line short description against every store's rules
     ShortDesc {
@@ -495,6 +553,11 @@ fn release_cmd(
     notes: String,
     at: Option<String>,
     privacy_url: Option<String>,
+    test_account: Option<String>,
+    test_password: Option<String>,
+    test_login_type: String,
+    test_code: Option<String>,
+    review_notes: Option<String>,
     app: Option<String>,
     confirm: Option<String>,
     again: bool,
@@ -523,7 +586,35 @@ fn release_cmd(
         let u = app.privacy_url.trim();
         (!u.is_empty()).then(|| u.to_string())
     });
-    let input = release::ReleaseInput { store, package_path: package, notes, release_at, privacy_url, icon: None, screenshots: vec![], sync_media: false };
+    let mut review_info = app.review_info.clone();
+    if let Some(a) = test_account {
+        review_info.account = a;
+        review_info.login_type = test_login_type;
+    }
+    if let Some(p) = test_password {
+        review_info.password = p;
+    }
+    if let Some(c) = test_code {
+        review_info.access_code = c;
+    }
+    if let Some(n) = review_notes {
+        review_info.notes = n;
+    }
+    let icp_number = (!app.icp_number.trim().is_empty()).then(|| app.icp_number.trim().to_string());
+    let icp_entity = (!app.icp_entity.trim().is_empty()).then(|| app.icp_entity.trim().to_string());
+    let input = release::ReleaseInput {
+        store,
+        package_path: package,
+        notes,
+        release_at,
+        privacy_url,
+        icon: None,
+        screenshots: vec![],
+        sync_media: false,
+        review_info,
+        icp_number,
+        icp_entity,
+    };
     let t = UreqTransport::default();
     if let Some(code) = confirm {
         return match release::execute(&Keychain, &t, &app, &input, code.trim(), &release::journal_path(), again) {
@@ -774,8 +865,39 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
         Command::Metadata { what } => return meta_cmd(what, cli.json, zh),
-        Command::Release { store, package, notes, at, privacy_url, app, confirm, again } => {
-            return release_cmd(store, package, notes, at, privacy_url, app, confirm, again, cli.json, zh);
+        Command::Push { what } => return push_cmd(what, cli.json, zh),
+        Command::Release {
+            store,
+            package,
+            notes,
+            at,
+            privacy_url,
+            test_account,
+            test_password,
+            test_login_type,
+            test_code,
+            review_notes,
+            app,
+            confirm,
+            again,
+        } => {
+            return release_cmd(
+                store,
+                package,
+                notes,
+                at,
+                privacy_url,
+                test_account,
+                test_password,
+                test_login_type,
+                test_code,
+                review_notes,
+                app,
+                confirm,
+                again,
+                cli.json,
+                zh,
+            );
         }
         Command::Status {
             package: Some(package),
@@ -1950,6 +2072,95 @@ fn config_import_online(file: &std::path::Path, force: &[String], json: bool, zh
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn push_cmd(what: PushWhat, json: bool, zh: bool) -> ExitCode {
+    use apprecch_core::push;
+    let resolve_app = |app_arg: &Option<String>| -> Result<apprecch_core::apps::App, ExitCode> {
+        let lib = apprecch_core::apps::load(&apprecch_core::apps::default_path()).unwrap_or_default();
+        let found = match app_arg {
+            Some(a) => lib.apps.iter().find(|x| x.id == *a || x.name.eq_ignore_ascii_case(a)),
+            None => lib.current.as_deref().and_then(|id| lib.apps.iter().find(|x| x.id == id)),
+        };
+        match found {
+            Some(a) => Ok(a.clone()),
+            None => {
+                eprintln!(
+                    "{}",
+                    if zh {
+                        "找不到这个应用；用 --app 指定，或先在 AppRecch 里添加"
+                    } else {
+                        "No such app; pass --app, or add it in AppRecch first"
+                    }
+                );
+                Err(ExitCode::from(2))
+            }
+        }
+    };
+
+    match what {
+        PushWhat::Channels => {
+            let list = push::channels();
+            if json {
+                print_json(&list);
+            } else {
+                for ch in &list {
+                    let name = if zh { ch.name_zh } else { ch.name_en };
+                    println!("{:<16} {:<10} {}", ch.id, ch.platform, name);
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        PushWhat::List { app } => {
+            let Ok(app) = resolve_app(&app) else { return ExitCode::from(2) };
+            let list = push::statuses(&Keychain, &app.id);
+            if json {
+                print_json(&list);
+            } else {
+                for st in &list {
+                    let mark = if st.configured { "✓" } else { "·" };
+                    println!("{mark} {:<16} {}", st.id, if st.configured { "configured" } else { "not set" });
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        PushWhat::Export { format, app } => {
+            let Ok(app) = resolve_app(&app) else { return ExitCode::from(2) };
+            let out = match format.to_ascii_lowercase().as_str() {
+                "agc" | "agc-json" | "json" => push::export_huawei_agc_json(&Keychain, &app.id),
+                _ => push::export_env(&Keychain, &app.id),
+            };
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        PushWhat::Test { channel, token, title, body, validate_only, app } => {
+            let Ok(app) = resolve_app(&app) else { return ExitCode::from(2) };
+            let default_pkg = (!app.android_package.trim().is_empty()).then(|| app.android_package.trim());
+            let req = push::TestPushRequest {
+                token,
+                title,
+                body,
+                validate_only,
+                click_url: None,
+            };
+            match push::send_test(&Keychain, &UreqTransport::default(), &app.id, &channel, default_pkg, &req) {
+                Ok(res) => {
+                    if json {
+                        print_json(&res);
+                    } else if res.ok {
+                        println!("✓ [{}] {} ({})", res.channel, res.detail, res.message_id.as_deref().unwrap_or("-"));
+                    } else {
+                        eprintln!("✗ [{}] HTTP {} — {}", res.channel, res.status, res.detail);
+                    }
+                    if res.ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+                }
+                Err(e) => {
+                    eprintln!("✗ {e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
     }
 }
 

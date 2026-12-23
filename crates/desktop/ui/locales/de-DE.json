@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Unterstützt Android-Keystores (.jks / .keystore) und Google-Play-Dienstkontoschlüssel (.json)",
   "sg.typesHarmony": "Unterstützt HarmonyOS-Release-Zertifikate und -Profile (.p12 / .p7b / .cer)",
   "sg.typesApple": "Unterstützt Apple-Zertifikate, Bereitstellungsprofile und API-Schlüssel (.p12 / .mobileprovision / .p8 / .cer)",
-  "sg.appleNoMatchingCert": "Kein passendes Zertifikat (zuerst unter Zertifikate erstellen)"
+  "sg.appleNoMatchingCert": "Kein passendes Zertifikat (zuerst unter Zertifikate erstellen)",
+  "upd.forceTag": "Pflichtupdate",
+  "upd.forceTitle": "Update auf v{v} erforderlich",
+  "upd.forceSub": "Ihre aktuelle Version v{cur} wird nicht mehr unterstützt. Bitte installieren Sie dieses Pflichtupdate, um AppRecch weiter zu nutzen.",
+  "upd.forceInstall": "v{v} herunterladen & installieren",
+  "upd.forceRetry": "Update erneut versuchen"
 }

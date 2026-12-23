@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Hỗ trợ keystore Android (.jks / .keystore) và khóa tài khoản dịch vụ Google Play (.json)",
   "sg.typesHarmony": "Hỗ trợ chứng chỉ và hồ sơ phát hành HarmonyOS (.p12 / .p7b / .cer)",
   "sg.typesApple": "Hỗ trợ chứng chỉ Apple, hồ sơ cấp phép và khóa API (.p12 / .mobileprovision / .p8 / .cer)",
-  "sg.appleNoMatchingCert": "Không có chứng chỉ phù hợp (hãy tạo ở tab Chứng chỉ trước)"
+  "sg.appleNoMatchingCert": "Không có chứng chỉ phù hợp (hãy tạo ở tab Chứng chỉ trước)",
+  "upd.forceTag": "Cập nhật bắt buộc",
+  "upd.forceTitle": "Cần cập nhật lên v{v}",
+  "upd.forceSub": "Phiên bản hiện tại v{cur} không còn được hỗ trợ. Vui lòng cài đặt bản cập nhật bắt buộc này để tiếp tục sử dụng AppRecch.",
+  "upd.forceInstall": "Tải xuống & cài đặt v{v}",
+  "upd.forceRetry": "Thử cập nhật lại"
 }

@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Android キーストア（.jks / .keystore）と Google Play サービスアカウント鍵（.json）に対応",
   "sg.typesHarmony": "HarmonyOS 配布証明書とプロファイル（.p12 / .p7b / .cer）に対応",
   "sg.typesApple": "Apple 証明書、プロビジョニングプロファイル、API 鍵（.p12 / .mobileprovision / .p8 / .cer）に対応",
-  "sg.appleNoMatchingCert": "該当する証明書がありません（先に「証明書」タブで作成してください）"
+  "sg.appleNoMatchingCert": "該当する証明書がありません（先に「証明書」タブで作成してください）",
+  "upd.forceTag": "必須アップデート",
+  "upd.forceTitle": "v{v} への更新が必要です",
+  "upd.forceSub": "現在のバージョン v{cur} はサポート終了しました。AppRecch を続行するにはこの必須アップデートをインストールしてください。",
+  "upd.forceInstall": "v{v} をダウンロードして更新",
+  "upd.forceRetry": "更新を再試行"
 }

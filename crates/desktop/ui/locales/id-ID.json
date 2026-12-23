@@ -1019,5 +1019,10 @@
   "sg.typesAndroid": "Mendukung keystore Android (.jks / .keystore) dan kunci akun layanan Google Play (.json)",
   "sg.typesHarmony": "Mendukung sertifikat dan profil rilis HarmonyOS (.p12 / .p7b / .cer)",
   "sg.typesApple": "Mendukung sertifikat Apple, profil provisi, dan kunci API (.p12 / .mobileprovision / .p8 / .cer)",
-  "sg.appleNoMatchingCert": "Tidak ada sertifikat yang cocok (buat terlebih dahulu di tab Sertifikat)"
+  "sg.appleNoMatchingCert": "Tidak ada sertifikat yang cocok (buat terlebih dahulu di tab Sertifikat)",
+  "upd.forceTag": "Pembaruan wajib",
+  "upd.forceTitle": "Wajib perbarui ke v{v}",
+  "upd.forceSub": "Versi saat ini v{cur} tidak lagi didukung. Pasang pembaruan wajib ini untuk terus menggunakan AppRecch.",
+  "upd.forceInstall": "Unduh & pasang v{v}",
+  "upd.forceRetry": "Coba perbarui lagi"
 }

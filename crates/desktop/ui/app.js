@@ -46,6 +46,7 @@ const state = {
   editPublic: {},
   xiaomiLastOkAt: 0,
   mp: { loaded: false, items: [], env: null, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} },
+  push: { app: null, channels: [], statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null },
 };
 
 // ---------- helpers ----------
@@ -442,6 +443,7 @@ async function switchClient(id) {
   state.pkgDirScan = { app: null, dir: "", items: [], busy: false, error: null };
   state.selected = null;
   state.mp = { loaded: false, items: [], env: state.mp.env, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} };
+  state.push = { app: null, channels: state.push.channels, statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null };
   await loadCreds();
   renderSidebar();
   await render();
@@ -804,7 +806,7 @@ function blankApp() {
   const stores = state.stores
     .filter((s) => s.available && (s.region === "mainland" || (s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))))
     .map((s) => s.id);
-  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", store_ids: {}, stores };
+  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", review_info: { login_type: "password", account: "", password: "", access_code: "", notes: "" }, store_ids: {}, stores };
 }
 
 // Resize a picked image to a 128px PNG data URL so apps.json stays small.
@@ -1638,9 +1640,30 @@ function pkgFor(store, pkgs) {
 
 function ensureRelState(app) {
   if (!state.rel || state.rel.app !== app.id) {
-    state.rel = { app: app.id, step: 1, notes: t("rel.defaultNotes"), at: "", privacyUrl: "", stale: false, syncMedia: true, plans: {}, out: {}, busy: {}, prog: {} };
+    const ri = app.review_info || {};
+    state.rel = {
+      app: app.id,
+      step: 1,
+      notes: t("rel.defaultNotes"),
+      at: "",
+      privacyUrl: "",
+      stale: false,
+      syncMedia: true,
+      reviewInfo: {
+        login_type: ri.login_type || "password",
+        account: ri.account || "",
+        password: ri.password || "",
+        access_code: ri.access_code || "",
+        notes: ri.notes || "",
+      },
+      plans: {},
+      out: {},
+      busy: {},
+      prog: {},
+    };
   }
   if (!state.rel.step) state.rel.step = 1;
+  if (!state.rel.reviewInfo) state.rel.reviewInfo = { login_type: "password", account: "", password: "", access_code: "", notes: "" };
   return state.rel;
 }
 
@@ -1713,6 +1736,8 @@ function localizeCheck(c, store) {
     case "plan_failed":
       if (/privacy policy URL/i.test(msg)) return t("chk.xiaomiPrivacy");
       return msg;
+    case "review_info_console_only":
+      return t("chk.review_info_console_only", { store: sname });
     case "package":
       return localizePkgWarn(msg);
     default:
@@ -1730,6 +1755,7 @@ function relArgs(app, store, pkg) {
     release_at: r.at ? Math.floor(new Date(r.at).getTime() / 1000) : null,
     privacy_url: effectivePrivacyUrl(app).url || null,
     sync_media: !!r.syncMedia,
+    review_info: r.reviewInfo || null,
   };
 }
 
@@ -1770,6 +1796,23 @@ function renderPublishConfig(app, pkgs, sel) {
         ${privacyBlock}
       </div>
     </div>
+    ${(() => {
+      const ri = r.reviewInfo || {};
+      const hasRev = !!(ri.account || ri.password || ri.access_code || ri.notes);
+      return `<details class="rel-media-box" ${hasRev ? "open" : ""}>
+        <summary class="small" style="cursor:pointer;font-weight:600">${esc(t("rel.reviewTitle"))}${hasRev ? ` · <span class="muted">${esc(ri.account || ri.notes.slice(0, 24))}</span>` : ""}</summary>
+        <div class="stack" style="gap:10px;margin-top:10px">
+          <div class="muted small">${esc(t("rel.reviewHint"))}</div>
+          <div class="grid3">
+            <label class="field"><span>${esc(t("apps.revType"))}</span><select id="rel-rev-type"><option value="password" ${(ri.login_type || "password") === "password" ? "selected" : ""}>${esc(t("apps.revTypePwd"))}</option><option value="sms" ${ri.login_type === "sms" ? "selected" : ""}>${esc(t("apps.revTypeSms"))}</option></select></label>
+            <label class="field"><span>${esc(t("apps.revAccount"))}</span><input type="text" id="rel-rev-account" value="${esc(ri.account || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(ri.login_type === "sms" ? t("apps.revCode") : t("apps.revPassword"))}</span><input type="text" id="${ri.login_type === "sms" ? "rel-rev-code" : "rel-rev-password"}" value="${esc(ri.login_type === "sms" ? (ri.access_code || "") : (ri.password || ""))}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+          </div>
+          ${ri.login_type !== "sms" ? `<label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" id="rel-rev-code" value="${esc(ri.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>` : ""}
+          <label class="field"><span>${esc(t("apps.revNotes"))}</span><textarea id="rel-rev-notes" rows="2" placeholder="${esc(t("apps.revNotesPh"))}">${esc(ri.notes || "")}</textarea></label>
+        </div>
+      </details>`;
+    })()}
     ${anyLocalMedia ? `<div class="rel-media-box">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <label class="chk small"><input type="checkbox" id="rel-sync-media" ${r.syncMedia ? "checked" : ""}><span>${esc(t("rel.syncMedia"))}</span></label>
@@ -1987,8 +2030,19 @@ function wireSubmit() {
     if ($("#rel-at")) r.at = $("#rel-at").value;
     if ($("#rel-privacy-url")) r.privacyUrl = $("#rel-privacy-url").value;
     if ($("#rel-sync-media")) r.syncMedia = $("#rel-sync-media").checked;
+    if (!r.reviewInfo) r.reviewInfo = { login_type: "password", account: "", password: "", access_code: "", notes: "" };
+    if ($("#rel-rev-type")) r.reviewInfo.login_type = $("#rel-rev-type").value;
+    if ($("#rel-rev-account")) r.reviewInfo.account = $("#rel-rev-account").value;
+    if ($("#rel-rev-password")) r.reviewInfo.password = $("#rel-rev-password").value;
+    if ($("#rel-rev-code")) r.reviewInfo.access_code = $("#rel-rev-code").value;
+    if ($("#rel-rev-notes")) r.reviewInfo.notes = $("#rel-rev-notes").value;
   };
-  ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media"].forEach((id) =>
+  $("#rel-rev-type")?.addEventListener("change", () => {
+    keep();
+    if (Object.keys(r.plans).length) r.stale = true;
+    render();
+  });
+  ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media", "#rel-rev-account", "#rel-rev-password", "#rel-rev-code", "#rel-rev-notes"].forEach((id) =>
     $(id)?.addEventListener("change", () => {
       keep();
       if (Object.keys(r.plans).length && !r.stale) {
@@ -2922,6 +2976,19 @@ const pages = {
             <label class="field"><span>${esc(t("apps.copyrightNumber"))}</span><input type="text" name="copyright_number" value="${esc(e.copyright_number || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
           </div>
           <div class="muted small">${esc(t("apps.complianceHint"))}</div>
+          <fieldset class="stack" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;gap:10px">
+            <legend class="field-legend" style="padding:0 6px">${esc(t("apps.reviewTitle"))}</legend>
+            <div class="grid3">
+              <label class="field"><span>${esc(t("apps.revType"))}</span><select name="rev_login_type"><option value="password" ${((e.review_info?.login_type || "password") === "password") ? "selected" : ""}>${esc(t("apps.revTypePwd"))}</option><option value="sms" ${(e.review_info?.login_type === "sms") ? "selected" : ""}>${esc(t("apps.revTypeSms"))}</option></select></label>
+              <label class="field"><span>${esc(t("apps.revAccount"))}</span><input type="text" name="rev_account" value="${esc(e.review_info?.account || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+              <label class="field"><span>${esc(t("apps.revPassword"))}</span><input type="text" name="rev_password" value="${esc(e.review_info?.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="grid2">
+              <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" name="rev_access_code" value="${esc(e.review_info?.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+              <label class="field"><span>${esc(t("apps.revNotes"))}</span><input type="text" name="rev_notes" value="${esc(e.review_info?.notes || "")}" placeholder="${esc(t("apps.revNotesPh"))}" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="muted small">${esc(t("apps.reviewHint"))}</div>
+          </fieldset>
           <div class="grid3">${STORE_ID_FIELDS.map(
             (id) => `<label class="field"><span>${esc(t("apps.storeId." + id))}</span><input type="text" name="sid_${id}" value="${esc((e.store_ids || {})[id] || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>`
           ).join("")}</div>
@@ -4235,6 +4302,127 @@ const pages = {
         </div>
       </div>`;
   },
+
+  async push() {
+    const app = currentApp();
+    if (!state.push.channels.length) {
+      try { state.push.channels = await invoke("push_channels"); } catch {}
+    }
+    if (app && state.push.app !== app.id) {
+      state.push.app = app.id;
+      state.push.editing = null;
+      state.push.testChannel = null;
+      state.push.testRes = null;
+      state.push.exportText = null;
+      try { state.push.statuses = await invoke("push_statuses", { app: app.id }); } catch { state.push.statuses = []; }
+    }
+    const statusMap = Object.fromEntries((state.push.statuses || []).map((s) => [s.id, s]));
+    const groups = [
+      { id: "android", title: t("push.group.android") },
+      { id: "harmony", title: t("push.group.harmony") },
+      { id: "ios", title: t("push.group.ios") },
+      { id: "global", title: t("push.group.global") },
+    ];
+    const chName = (c) => (zh() ? c.name_zh : c.name_en);
+    const chNote = (c) => c.fields.map((f) => (zh() ? f.label_zh : f.label_en)).join(" · ");
+    const editSpec = state.push.editing ? state.push.channels.find((c) => c.id === state.push.editing) : null;
+    const testSpec = state.push.testChannel ? state.push.channels.find((c) => c.id === state.push.testChannel) : null;
+
+    return `
+      <div class="page stack">
+        <header class="head">
+          <div><h1>${esc(t("push.title"))}</h1><p class="sub">${esc(t("push.sub"))}</p></div>
+          ${app ? `<div class="row" style="gap:8px;flex-wrap:wrap">
+            <button class="btn" id="push-export-env">${esc(t("push.exportEnv"))}</button>
+            <button class="btn" id="push-export-agc">${esc(t("push.exportAgc"))}</button>
+          </div>` : ""}
+        </header>
+        ${!app ? `<section class="card"><div class="muted">${esc(t("push.noApp"))}</div></section>` : ""}
+        ${app && state.push.exportText !== null ? `<section class="card stack">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <strong>${esc(state.push.exportKind === "agc" ? t("push.exportAgc") : t("push.exportEnv"))}</strong>
+            <div class="row" style="gap:8px">
+              <button class="btn primary" id="push-export-copy">${esc(t("push.copy"))}</button>
+              <button class="btn" id="push-export-close">${esc(t("push.close"))}</button>
+            </div>
+          </div>
+          <textarea class="mono small" rows="10" readonly style="width:100%">${esc(state.push.exportText)}</textarea>
+        </section>` : ""}
+        ${app && editSpec ? `<section class="card stack">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <strong>${esc(chName(editSpec))}</strong>
+            <a class="small" href="${esc(editSpec.console_url)}" target="_blank" rel="noreferrer">${esc(t("push.console"))} ↗</a>
+          </div>
+          <div class="muted small">${esc(chNote(editSpec))}</div>
+          <form id="push-edit-form" class="stack" style="gap:10px">
+            ${editSpec.fields.map((f) => {
+              const label = zh() ? f.label_zh : f.label_en;
+              const st = statusMap[editSpec.id];
+              const isSecret = f.kind === "secret";
+              const isFile = f.kind === "file";
+              const hasVal = !!st && !st.missing.includes(f.key);
+              const val = isSecret || isFile ? "" : (state.push.editPublic[f.key] || "");
+              const ph = (isSecret || isFile) && hasVal ? t("push.secretPh") : (f.placeholder || "");
+              if (isFile) {
+                return `<label class="field"><span>${esc(label)}${f.optional ? ` <em class="muted small">(${esc(t("apps.optional"))})</em>` : ""}</span><textarea name="pf_${esc(f.key)}" rows="4" placeholder="${esc(ph)}" spellcheck="false">${esc(val)}</textarea></label>`;
+              }
+              return `<label class="field"><span>${esc(label)}${f.optional ? ` <em class="muted small">(${esc(t("apps.optional"))})</em>` : ""}</span><input type="${isSecret ? "password" : "text"}" name="pf_${esc(f.key)}" value="${esc(val)}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>`;
+            }).join("")}
+            <div class="row" style="gap:8px;justify-content:space-between">
+              <div class="row" style="gap:8px">
+                <button class="btn primary">${esc(t("push.save"))}</button>
+                <button type="button" class="btn" id="push-edit-cancel">${esc(t("cr.cancel"))}</button>
+              </div>
+              ${statusMap[editSpec.id]?.configured ? `<button type="button" class="btn ghost" id="push-edit-del">${esc(t("push.delete"))}</button>` : ""}
+            </div>
+          </form>
+        </section>` : ""}
+        ${app && testSpec ? `<section class="card stack">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <strong>${esc(t("push.testTitle", { name: chName(testSpec) }))}</strong>
+            <button type="button" class="btn" id="push-test-close">${esc(t("push.close"))}</button>
+          </div>
+          <form id="push-test-form" class="stack" style="gap:10px">
+            <label class="field"><span>${esc(t("push.token"))}</span><input type="text" name="token" required placeholder="${esc(t("push.tokenPh"))}" spellcheck="false" autocomplete="off"></label>
+            <div class="grid2">
+              <label class="field"><span>${esc(t("push.msgTitle"))}</span><input type="text" name="title" value="AppRecch Push Test"></label>
+              <label class="field"><span>${esc(t("push.msgBody"))}</span><input type="text" name="body" value="${esc(app.name)} 推送通道联调测试"></label>
+            </div>
+            <label class="chk small"><input type="checkbox" name="validate_only"><span>${esc(t("push.validateOnly"))}</span></label>
+            <div class="row" style="gap:8px">
+              <button class="btn primary" ${state.push.testBusy ? "disabled" : ""}>${esc(t(state.push.testBusy ? "push.sending" : "push.send"))}</button>
+            </div>
+          </form>
+          ${state.push.testRes ? `<div class="notice ${state.push.testRes.ok ? "ok" : "err"} small">
+            <div><strong>${esc(state.push.testRes.ok ? t("push.ok") : t("push.fail"))}</strong> (HTTP ${esc(state.push.testRes.status)})${state.push.testRes.message_id ? ` · ID: <span class="mono">${esc(state.push.testRes.message_id)}</span>` : ""}</div>
+            <div class="mono" style="margin-top:4px;word-break:break-all">${esc(state.push.testRes.detail)}</div>
+          </div>` : ""}
+        </section>` : ""}
+        ${app ? groups.map((g) => {
+          const items = state.push.channels.filter((c) => c.platform === g.id);
+          if (!items.length) return "";
+          return `<section class="stack" style="gap:10px">
+            <h2 class="small muted" style="margin:0;text-transform:uppercase;letter-spacing:.04em">${esc(g.title)}</h2>
+            <div class="grid3">${items.map((c) => {
+              const st = statusMap[c.id];
+              const ok = !!st?.configured;
+              return `<div class="card stack" style="gap:8px">
+                <div class="row" style="justify-content:space-between;align-items:center;gap:6px">
+                  <strong>${esc(chName(c))}</strong>
+                  <span class="pill ${ok ? "ok" : "neutral"}">${esc(ok ? t("push.configured") : t("push.notSet"))}</span>
+                </div>
+                <div class="muted small" style="line-height:1.45">${esc(chNote(c))}</div>
+                <div class="row" style="gap:6px;margin-top:auto;flex-wrap:wrap">
+                  <button type="button" class="btn" data-push-edit="${esc(c.id)}">${esc(t("push.edit"))}</button>
+                  ${ok ? `<button type="button" class="btn primary" data-push-test="${esc(c.id)}">${esc(t("push.test"))}</button>` : ""}
+                  <a class="btn ghost" href="${esc(c.console_url)}" target="_blank" rel="noreferrer">${esc(t("push.console"))} ↗</a>
+                </div>
+              </div>`;
+            }).join("")}</div>
+          </section>`;
+        }).join("") : ""}
+      </div>`;
+  },
 };
 
 // ---------- wiring after each render ----------
@@ -4313,6 +4501,13 @@ function wire(page) {
       if (!f || !state.appEdit) return;
       const d = new FormData(f);
       for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url", "icp_number", "icp_entity", "copyright_number"]) state.appEdit[k] = d.get(k) || "";
+      state.appEdit.review_info = {
+        login_type: d.get("rev_login_type") || "password",
+        account: d.get("rev_account") || "",
+        password: d.get("rev_password") || "",
+        access_code: d.get("rev_access_code") || "",
+        notes: d.get("rev_notes") || "",
+      };
       state.appEdit.store_ids = {};
       for (const id of STORE_ID_FIELDS) {
         const v = (d.get("sid_" + id) || "").trim();
@@ -5398,6 +5593,107 @@ function wire(page) {
     );
   }
 
+  if (page === "push") {
+    const app = currentApp();
+    const reloadPush = async () => {
+      if (!app) return;
+      try { state.push.statuses = await invoke("push_statuses", { app: app.id }); } catch {}
+      await render();
+    };
+    $$("[data-push-edit]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!app) return;
+        const ch = b.dataset.pushEdit;
+        state.push.editing = ch;
+        state.push.testChannel = null;
+        state.push.testRes = null;
+        try { state.push.editPublic = await invoke("push_public_values", { app: app.id, channel: ch }); } catch { state.push.editPublic = {}; }
+        render();
+      })
+    );
+    $$("[data-push-test]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.push.testChannel = b.dataset.pushTest;
+        state.push.editing = null;
+        state.push.testRes = null;
+        render();
+      })
+    );
+    $("#push-edit-cancel")?.addEventListener("click", () => { state.push.editing = null; render(); });
+    $("#push-test-close")?.addEventListener("click", () => { state.push.testChannel = null; state.push.testRes = null; render(); });
+    $("#push-export-close")?.addEventListener("click", () => { state.push.exportText = null; render(); });
+    $("#push-export-env")?.addEventListener("click", async () => {
+      if (!app) return;
+      try {
+        state.push.exportText = await invoke("push_export_env", { app: app.id });
+        state.push.exportKind = "env";
+        render();
+      } catch (e) { toast(errText(e)); }
+    });
+    $("#push-export-agc")?.addEventListener("click", async () => {
+      if (!app) return;
+      try {
+        state.push.exportText = await invoke("push_export_agc_json", { app: app.id });
+        state.push.exportKind = "agc";
+        render();
+      } catch (e) { toast(errText(e)); }
+    });
+    $("#push-export-copy")?.addEventListener("click", async () => {
+      if (state.push.exportText == null) return;
+      try {
+        await navigator.clipboard.writeText(state.push.exportText);
+        toast(t("push.copied"));
+      } catch (e) { toast(errText(e)); }
+    });
+    $("#push-edit-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!app || !state.push.editing) return;
+      const d = new FormData(ev.target);
+      const values = {};
+      for (const [k, v] of d.entries()) if (k.startsWith("pf_")) values[k.slice(3)] = String(v);
+      try {
+        await invoke("push_save", { app: app.id, channel: state.push.editing, values });
+        toast(t("push.saved"));
+        state.push.editing = null;
+        await reloadPush();
+      } catch (e) { toast(errText(e)); }
+    });
+    $("#push-edit-del")?.addEventListener("click", async () => {
+      if (!app || !state.push.editing) return;
+      try {
+        await invoke("push_delete", { app: app.id, channel: state.push.editing });
+        toast(t("push.deleted"));
+        state.push.editing = null;
+        await reloadPush();
+      } catch (e) { toast(errText(e)); }
+    });
+    $("#push-test-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!app || !state.push.testChannel) return;
+      const d = new FormData(ev.target);
+      state.push.testBusy = true;
+      state.push.testRes = null;
+      await render();
+      try {
+        state.push.testRes = await invoke("push_send_test", {
+          app: app.id,
+          channel: state.push.testChannel,
+          req: {
+            token: String(d.get("token") || "").trim(),
+            title: String(d.get("title") || "").trim(),
+            body: String(d.get("body") || "").trim(),
+            validate_only: d.get("validate_only") === "on",
+            click_url: null,
+          },
+        });
+      } catch (e) {
+        state.push.testRes = { ok: false, channel: state.push.testChannel, status: 0, message_id: null, detail: errText(e) };
+      }
+      state.push.testBusy = false;
+      await render();
+    });
+  }
+
   if (page === "settings") {
     $("#upd-check")?.addEventListener("click", () => checkForUpdate(false));
     $("#upd-install")?.addEventListener("click", () => installAvailableUpdate());
@@ -5471,8 +5767,37 @@ function wire(page) {
 // ---------- updater ----------
 function updateBannerHtml() {
   const info = state.upd.info;
-  if (!info?.available || state.upd.dismissed) return "";
+  if (!info?.available) return "";
   const cur = info.current_version || state.info?.version || "";
+  if (info.mandatory) {
+    const notes = info.body ? `<div class="upd-force-notes">${esc(info.body)}</div>` : "";
+    const err = state.upd.error ? `<div class="notice err small">${esc(state.upd.error)}</div>` : "";
+    const bar = state.upd.installing
+      ? `<div class="upd-force-progress"><div class="upd-force-bar" id="upd-force-bar" style="width:${state.upd.pct}%"></div></div>`
+      : "";
+    const btnText = state.upd.installing
+      ? t("upd.installing", { pct: state.upd.pct })
+      : state.upd.error
+      ? t("upd.forceRetry")
+      : t("upd.forceInstall", { v: info.version });
+    return `<div class="upd-force-mask" id="upd-force-modal" role="dialog" aria-modal="true" aria-labelledby="upd-force-title">
+      <div class="upd-force-card stack">
+        <div class="row" style="align-items:center;gap:8px">
+          <span class="upd-badge force">${esc(t("upd.forceTag"))}</span>
+          <span class="muted small mono">v${esc(cur)} → v${esc(info.version)}</span>
+        </div>
+        <h2 id="upd-force-title" style="margin:0">${esc(t("upd.forceTitle", { v: info.version }))}</h2>
+        <p class="sub" style="margin:0">${esc(t("upd.forceSub", { v: info.version, cur }))}</p>
+        ${notes}
+        ${bar}
+        ${err}
+        <div class="row" style="justify-content:flex-end;margin-top:4px">
+          <button type="button" class="btn primary" id="upd-force-install" ${state.upd.installing ? "disabled" : ""}>${esc(btnText)}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if (state.upd.dismissed && state.upd.dismissedVersion === info.version) return "";
   return `<div class="upd-banner" id="upd-banner" role="status">
     <div class="upd-banner-text">
       <span class="upd-badge">${esc(t("upd.bannerTag"))}</span>
@@ -5487,16 +5812,19 @@ function updateBannerHtml() {
 
 function wireUpdateBanner() {
   $("#upd-banner-install")?.addEventListener("click", () => installAvailableUpdate());
+  $("#upd-force-install")?.addEventListener("click", () => installAvailableUpdate());
   $("#upd-banner-later")?.addEventListener("click", () => {
     state.upd.dismissed = true;
+    state.upd.dismissedVersion = state.upd.info?.version || null;
     $("#upd-banner")?.remove();
   });
 }
 
 async function checkForUpdate(silent = false) {
   if (state.upd.busy || state.upd.installing) return;
+  const prevDismissedVer = state.upd.dismissed ? state.upd.dismissedVersion : null;
   if (!silent) {
-    state.upd = { busy: true, installing: false, info: null, error: null, pct: 0, dismissed: false };
+    state.upd = { busy: true, installing: false, info: null, error: null, pct: 0, dismissed: false, dismissedVersion: null };
     render();
   } else {
     state.upd.busy = true;
@@ -5504,10 +5832,19 @@ async function checkForUpdate(silent = false) {
   try {
     const info = await invoke("check_update");
     if (info?.available) {
-      state.upd = { busy: false, installing: false, info, error: null, pct: 0, dismissed: false };
-      render();
+      const keepDismissed = silent && !info.mandatory && prevDismissedVer && prevDismissedVer === info.version;
+      state.upd = {
+        busy: false,
+        installing: false,
+        info,
+        error: null,
+        pct: 0,
+        dismissed: Boolean(keepDismissed),
+        dismissedVersion: keepDismissed ? prevDismissedVer : null,
+      };
+      if (!keepDismissed || !silent) render();
     } else if (!silent) {
-      state.upd = { busy: false, installing: false, info, error: null, pct: 0, dismissed: false };
+      state.upd = { busy: false, installing: false, info, error: null, pct: 0, dismissed: false, dismissedVersion: null };
       render();
     } else {
       state.upd.busy = false;
@@ -5515,7 +5852,7 @@ async function checkForUpdate(silent = false) {
     }
   } catch (err) {
     if (!silent) {
-      state.upd = { busy: false, installing: false, info: null, error: errText(err), pct: 0, dismissed: false };
+      state.upd = { busy: false, installing: false, info: null, error: errText(err), pct: 0, dismissed: false, dismissedVersion: null };
       render();
     } else {
       state.upd.busy = false;
@@ -5541,6 +5878,10 @@ async function installAvailableUpdate() {
             if (btn) btn.textContent = label;
             const bannerBtn = $("#upd-banner-install");
             if (bannerBtn) bannerBtn.textContent = label;
+            const forceBtn = $("#upd-force-install");
+            if (forceBtn) forceBtn.textContent = label;
+            const forceBar = $("#upd-force-bar");
+            if (forceBar) forceBar.style.width = `${pct}%`;
           }
         }
       });
@@ -5615,8 +5956,9 @@ async function boot() {
   await render();
   // Each launch shows the cached state at once, then asks the stores again.
   refreshStatus(currentApp());
-  // Check for a newer AppRecch release on every app launch.
+  // Check for a newer AppRecch release on launch and every 1 hour thereafter.
   setTimeout(() => checkForUpdate(true), 1500);
+  setInterval(() => checkForUpdate(true), 60 * 60 * 1000);
 }
 
 boot();

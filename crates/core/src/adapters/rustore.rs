@@ -150,6 +150,9 @@ impl Adapter for RuStore {
         if !input.notes.trim().is_empty() {
             draft = draft.param("whatsNew", &input.notes);
         }
+        if let Some(mi) = input.review_info.combined_text(180) {
+            draft = draft.param("moderInfo", mi);
+        }
         Ok(vec![
             draft,
             PlannedCall::new(
@@ -177,6 +180,9 @@ impl Adapter for RuStore {
         let mut body = serde_json::Map::new();
         if !input.notes.trim().is_empty() {
             body.insert("whatsNew".into(), json!(input.notes));
+        }
+        if let Some(mi) = input.review_info.combined_text(180) {
+            body.insert("moderInfo".into(), json!(mi));
         }
         let draft_req = Request::post(format!("{API}/public/v1/application/{}/version", info.package))
             .header("Public-Token", &tok)

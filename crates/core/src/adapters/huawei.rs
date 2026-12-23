@@ -185,6 +185,9 @@ impl Huawei {
             Some(at) => submit.param("releaseTime", crate::release::china_time(at)),
             None => submit.param("releaseTime", "when approved"),
         };
+        if let Some(remark) = input.review_info.combined_text_bounded(10, 300) {
+            submit = submit.param("remark", remark);
+        }
         c.push(submit);
         c
     }
@@ -471,16 +474,23 @@ impl Adapter for Huawei {
             done.push("wait".into());
         }
 
+        let remark = input.review_info.combined_text_bounded(10, 300);
         let req = if hm {
             let mut body = json!({"releaseType": 1, "releasePhase": 0});
             if let Some(at) = input.release_at {
                 body["releaseTime"] = json!(crate::release::china_time(at));
+            }
+            if let Some(ref rm) = remark {
+                body["remark"] = json!(rm);
             }
             Request::post(format!("{api}/publish/v3/app-submit")).headers(&h).header("appId", &app_id).query("appId", &app_id).json(body)
         } else {
             let mut r = Request::post(format!("{api}/publish/v2/app-submit")).headers(&h).query("appId", &app_id).query("releaseType", "1");
             if let Some(at) = input.release_at {
                 r = r.query("releaseTime", &crate::release::china_time(at));
+            }
+            if let Some(ref rm) = remark {
+                r = r.query("remark", rm);
             }
             r
         };
