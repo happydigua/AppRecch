@@ -52,19 +52,33 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     if (200..300).contains(&r.status) && j["ok"].as_bool() != Some(false) {
         return Ok(j);
     }
-    let code = str_of(&j["code"])
+    let code = str_of(&j["body"]["errorCode"])
+        .or_else(|| str_of(&j["body"]["code"]))
+        .or_else(|| str_of(&j["code"]))
         .or_else(|| str_of(&j["errorCode"]))
         .or_else(|| str_of(&j["resultCode"]))
         .unwrap_or_else(|| r.status.to_string());
-    let msg = str_of(&j["message"])
+    let nested = str_of(&j["body"]["errorMessage"])
+        .or_else(|| str_of(&j["body"]["errorMsg"]))
+        .or_else(|| str_of(&j["body"]["message"]))
+        .or_else(|| str_of(&j["body"]["resultMessage"]))
+        .or_else(|| str_of(&j["errorMessage"]))
         .or_else(|| str_of(&j["errorMsg"]))
         .or_else(|| str_of(&j["resultMessage"]))
-        .or_else(|| str_of(&j["detail"]))
-        .or_else(|| {
-            let trimmed = r.text.trim();
-            (!trimmed.is_empty()).then(|| trimmed.chars().take(240).collect())
-        })
-        .unwrap_or_default();
+        .or_else(|| str_of(&j["detail"]));
+    let top_msg = str_of(&j["message"]).unwrap_or_default();
+    let msg = if let Some(n) = nested {
+        n
+    } else if !top_msg.is_empty() && !top_msg.starts_with("Request failed with status code") {
+        top_msg
+    } else {
+        let trimmed = r.text.trim();
+        if !trimmed.is_empty() {
+            trimmed.chars().take(400).collect()
+        } else {
+            top_msg
+        }
+    };
     let e = StoreError::api(code, format!("{what}: {msg}"));
     Err(if r.status == 401 || r.status == 403 {
         auth_failed(e)
@@ -653,5 +667,17 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].package, "com.example.ledger");
         assert_eq!(list[0].name.as_deref(), Some("轻记账"));
+    }
+
+    #[test]
+    fn surfaces_nested_400_error_body() {
+        let r = Response {
+            status: 400,
+            text: r#"{"message":"Request failed with status code 400","body":{"errorCode":"ERR_ICON","errorMessage":"Icon size must be 512x512"}}"#.into(),
+            headers: vec![],
+        };
+        let e = ok(&r, "contentUpdate (media)").unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("ERR_ICON"));
+        assert!(e.detail.contains("Icon size must be 512x512"), "{}", e.detail);
     }
 }
