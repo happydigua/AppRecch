@@ -199,6 +199,9 @@ pub struct App {
     /// Default test account and review notes reused across submissions.
     #[serde(default, skip_serializing_if = "ReviewInfo::is_empty")]
     pub review_info: ReviewInfo,
+    /// Last release notes (更新说明) used for this app, pre-filled on the next submission.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_release_notes: String,
 }
 
 /// Stores that take an app id of their own, in the order the UI shows them.
