@@ -1465,7 +1465,38 @@ impl ReleaseArgs {
             icp_number,
             icp_entity,
         };
+        remember_release_defaults(&app, &input);
         Ok((app, input))
+    }
+}
+
+/// Persists non-empty test account / review notes, release notes, and privacy URL
+/// back onto the app so subsequent submissions pre-fill them automatically.
+fn remember_release_defaults(app: &apps::App, input: &release::ReleaseInput) {
+    let mut updated = app.clone();
+    let mut changed = false;
+
+    let norm_rev = input.review_info.normalized();
+    if !norm_rev.is_empty() && norm_rev != app.review_info.normalized() {
+        updated.review_info = norm_rev;
+        changed = true;
+    }
+
+    let trimmed_notes = input.notes.trim();
+    if !trimmed_notes.is_empty() && trimmed_notes != app.last_release_notes.trim() {
+        updated.last_release_notes = trimmed_notes.to_string();
+        changed = true;
+    }
+
+    if let Some(u) = input.privacy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if u != app.privacy_url.trim() {
+            updated.privacy_url = u.to_string();
+            changed = true;
+        }
+    }
+
+    if changed {
+        let _ = apps::upsert(&apps_path(), updated);
     }
 }
 

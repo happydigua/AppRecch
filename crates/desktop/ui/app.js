@@ -806,7 +806,7 @@ function blankApp() {
   const stores = state.stores
     .filter((s) => s.available && (s.region === "mainland" || (s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))))
     .map((s) => s.id);
-  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", review_info: { login_type: "password", account: "", password: "", access_code: "", notes: "" }, store_ids: {}, stores };
+  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", review_info: { login_type: "password", account: "", password: "", access_code: "", notes: "" }, last_release_notes: "", store_ids: {}, stores };
 }
 
 // Resize a picked image to a 128px PNG data URL so apps.json stays small.
@@ -1644,7 +1644,7 @@ function ensureRelState(app) {
     state.rel = {
       app: app.id,
       step: 1,
-      notes: t("rel.defaultNotes"),
+      notes: (app.last_release_notes || "").trim() || t("rel.defaultNotes"),
       at: "",
       privacyUrl: "",
       stale: false,
@@ -1806,9 +1806,9 @@ function renderPublishConfig(app, pkgs, sel) {
           <div class="grid3">
             <label class="field"><span>${esc(t("apps.revType"))}</span><select id="rel-rev-type"><option value="password" ${(ri.login_type || "password") === "password" ? "selected" : ""}>${esc(t("apps.revTypePwd"))}</option><option value="sms" ${ri.login_type === "sms" ? "selected" : ""}>${esc(t("apps.revTypeSms"))}</option></select></label>
             <label class="field"><span>${esc(t("apps.revAccount"))}</span><input type="text" id="rel-rev-account" value="${esc(ri.account || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
-            <label class="field"><span>${esc(ri.login_type === "sms" ? t("apps.revCode") : t("apps.revPassword"))}</span><input type="text" id="${ri.login_type === "sms" ? "rel-rev-code" : "rel-rev-password"}" value="${esc(ri.login_type === "sms" ? (ri.access_code || "") : (ri.password || ""))}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(ri.login_type === "sms" ? t("apps.revSmsCode") : t("apps.revPassword"))}</span><input type="text" id="rel-rev-password" value="${esc(ri.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
           </div>
-          ${ri.login_type !== "sms" ? `<label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" id="rel-rev-code" value="${esc(ri.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>` : ""}
+          <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" id="rel-rev-code" value="${esc(ri.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
           <label class="field"><span>${esc(t("apps.revNotes"))}</span><textarea id="rel-rev-notes" rows="2" placeholder="${esc(t("apps.revNotesPh"))}">${esc(ri.notes || "")}</textarea></label>
         </div>
       </details>`;
@@ -2037,14 +2037,25 @@ function wireSubmit() {
     if ($("#rel-rev-code")) r.reviewInfo.access_code = $("#rel-rev-code").value;
     if ($("#rel-rev-notes")) r.reviewInfo.notes = $("#rel-rev-notes").value;
   };
+  const persistDefaults = () => {
+    if (!app.id) return;
+    app.review_info = { ...r.reviewInfo };
+    if ((r.notes || "").trim()) app.last_release_notes = r.notes.trim();
+    if ((r.privacyUrl || "").trim()) app.privacy_url = r.privacyUrl.trim();
+    invoke("save_app", { app }).then((lib) => {
+      if (lib && lib.apps) state.lib = lib;
+    }).catch(() => {});
+  };
   $("#rel-rev-type")?.addEventListener("change", () => {
     keep();
+    persistDefaults();
     if (Object.keys(r.plans).length) r.stale = true;
     render();
   });
   ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media", "#rel-rev-account", "#rel-rev-password", "#rel-rev-code", "#rel-rev-notes"].forEach((id) =>
     $(id)?.addEventListener("change", () => {
       keep();
+      if (id !== "#rel-at" && id !== "#rel-sync-media") persistDefaults();
       if (Object.keys(r.plans).length && !r.stale) {
         r.stale = true;
         render();
