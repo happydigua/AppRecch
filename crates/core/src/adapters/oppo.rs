@@ -30,6 +30,15 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     Err(StoreError::api(code, format!("{what}: {msg}")))
 }
 
+fn is_token_invalid(e: &StoreError) -> bool {
+    let lower = e.detail.to_ascii_lowercase();
+    lower.contains("access token")
+        || lower.contains("token无效")
+        || lower.contains("token失效")
+        || lower.contains("invalid token")
+        || matches!(e.code.as_deref(), Some("10001" | "10002" | "10003" | "10005"))
+}
+
 /// OPPO documents no value table for `audit_status`, so classify by the
 /// Chinese `audit_status_name`.
 pub fn status_from_name(name: &str) -> Status {
@@ -102,6 +111,29 @@ impl Oppo {
         };
         *self.token.lock().unwrap() = Some(tok.to_string());
         Ok(tok.to_string())
+    }
+
+    fn clear_token(&self) {
+        *self.token.lock().unwrap() = None;
+    }
+
+    fn post_signed(
+        &self,
+        t: &dyn Transport,
+        path: &str,
+        fields: Vec<(String, String)>,
+        what: &str,
+    ) -> Result<Value> {
+        let p = self.signed(t, fields.clone())?;
+        let first = ok(&send(t, &Request::post(format!("{API}{path}")).form(p))?, what);
+        match first {
+            Err(e) if is_token_invalid(&e) => {
+                self.clear_token();
+                let p2 = self.signed(t, fields)?;
+                ok(&send(t, &Request::post(format!("{API}{path}")).form(p2))?, what)
+            }
+            other => other,
+        }
     }
 
     fn signed(
@@ -278,8 +310,14 @@ impl Adapter for Oppo {
             if i > 0 {
                 std::thread::sleep(std::time::Duration::from_secs(POLL.0));
             }
-            let p = self.signed(t, vec![("pkg_name".into(), info.package.clone()), ("version_code".into(), version.clone())]).map_err(at("wait"))?;
-            let s = ok(&send(t, &Request::post(format!("{API}/resource/v1/app/task-state")).form(p)).map_err(at("wait"))?, "task-state").map_err(at("wait"))?;
+            let s = self
+                .post_signed(
+                    t,
+                    "/resource/v1/app/task-state",
+                    vec![("pkg_name".into(), info.package.clone()), ("version_code".into(), version.clone())],
+                    "task-state",
+                )
+                .map_err(at("wait"))?;
             match str_of(&s["task_state"]).as_deref() {
                 Some("2") => {
                     done.push("wait".into());
@@ -459,5 +497,44 @@ mod tests {
         release(&v, &t, "oppo", &info, &input, &mut done).unwrap();
         assert_eq!(done, ["upload_url", "upload", "submit", "wait"]);
         assert!(t.requests.lock().unwrap().iter().all(|r| r.url.ends_with("/token") || r.param("client_secret").is_none()));
+    }
+
+    #[test]
+    fn task_state_refreshes_expired_token() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let v = testutil::vault("oppo", &[("client_id", "cid"), ("client_secret", "os-secret")]);
+        let info = testutil::package("o.apk", "com.example.app", 191);
+        let input = testutil::input("oppo", "修复问题");
+        let token_calls = AtomicUsize::new(0);
+        let t = MockTransport::new(move |req| {
+            MockTransport::ok(if req.url.ends_with("/developer/v1/token") {
+                let n = token_calls.fetch_add(1, Ordering::SeqCst) + 1;
+                if n == 1 {
+                    r#"{"errno":0,"data":{"access_token":"tok1"}}"#
+                } else {
+                    r#"{"errno":0,"data":{"access_token":"tok2"}}"#
+                }
+            } else if req.url.ends_with("/app/info") {
+                r#"{"errno":0,"data":{"app_name":"示例"}}"#
+            } else if req.url.ends_with("/get-upload-url") {
+                r#"{"errno":0,"data":{"upload_url":"https://up.example/u","sign":"s1"}}"#
+            } else if req.url == "https://up.example/u" {
+                r#"{"errno":0,"data":{"url":"http://dl/x.apk","md5":"m5"}}"#
+            } else if req.url.ends_with("/app/upd") {
+                r#"{"errno":0,"data":{"success":true}}"#
+            } else if req.url.ends_with("/task-state") {
+                if req.param("access_token") == Some("tok1") {
+                    r#"{"errno":10002,"message":"Access Token无效"}"#
+                } else {
+                    assert_eq!(req.param("access_token"), Some("tok2"));
+                    r#"{"errno":0,"data":{"task_state":"2"}}"#
+                }
+            } else {
+                panic!("{}", req.url)
+            })
+        });
+        let mut done = vec![];
+        release(&v, &t, "oppo", &info, &input, &mut done).unwrap();
+        assert_eq!(done, ["upload_url", "upload", "submit", "wait"]);
     }
 }
