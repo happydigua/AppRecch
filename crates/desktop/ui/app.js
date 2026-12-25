@@ -2121,7 +2121,20 @@ function wireSubmit() {
     try {
       r.out[store] = await invoke("release_execute", { args: relArgs(app, store, pkg), confirm: p.confirm, allowRepeat: false });
     } catch (err) {
-      toast(errText(err));
+      const msg = errText(err);
+      const m = /was already sent to [^\s]+ (\d+) minutes ago/i.exec(msg);
+      if (m) {
+        const sname = storeName(findStore(store)) || store;
+        if (await askYes(t("rel.confirmRepeat", { store: sname, min: m[1] }))) {
+          try {
+            r.out[store] = await invoke("release_execute", { args: relArgs(app, store, pkg), confirm: p.confirm, allowRepeat: true });
+          } catch (err2) {
+            toast(errText(err2));
+          }
+        }
+      } else {
+        toast(msg);
+      }
     }
     r.busy[store] = false;
     delete r.prog[store];

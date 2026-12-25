@@ -530,10 +530,23 @@ pub fn execute(
     }
     let now = crate::cache::now();
     if !allow_repeat {
+        // Only guard against accidental duplicate submission when a recent run
+        // either succeeded or actually reached uploading/binding/submitting the package.
+        // Pre-upload failures (e.g. sync_media, auth, check, upload_url, process)
+        // never sent the package and should be retryable immediately.
+        let may_have_sent = |e: &JournalEntry| -> bool {
+            if e.ok {
+                return true;
+            }
+            if matches!(e.failed_step.as_deref(), Some("upload" | "bind" | "submit" | "wait")) {
+                return true;
+            }
+            e.done.iter().any(|s| matches!(s.as_str(), "upload" | "bind" | "submit"))
+        };
         if let Some(prev) = journal(journal_file)
             .iter()
             .rev()
-            .find(|e| e.store == input.store && e.file_sha256 == info.sha256 && e.failed_step.as_deref() != Some("process") && now.saturating_sub(e.at) < 3600)
+            .find(|e| e.store == input.store && e.file_sha256 == info.sha256 && may_have_sent(e) && now.saturating_sub(e.at) < 3600)
         {
             return Err(format!(
                 "this package was already sent to {} {} minutes ago; check the store console before sending it again",
@@ -687,9 +700,19 @@ mod tests {
             version_code: Some(5), at: crate::cache::now(), ok: false, failed_step: Some("upload".into()), done: vec![], reference: None,
         });
         let code = confirm_code("honor", &info, "修复问题", None);
-        let e = execute(&v, &t, &app(), &input(path), &code, &j, false).unwrap_err();
+        let e = execute(&v, &t, &app(), &input(path.clone()), &code, &j, false).unwrap_err();
         assert!(e.contains("already sent"));
         assert!(t.requests.lock().unwrap().is_empty());
+        // Pre-upload failure (like sync_media) should NOT block retrying immediately.
+        let j2 = path.with_file_name("releases_sync_fail.json");
+        let _ = std::fs::remove_file(&j2);
+        record(&j2, JournalEntry {
+            store: "honor".into(), app: "Ledger".into(), package: Some("com.example.ledger".into()), file_sha256: info.sha256.clone(), version_name: None,
+            version_code: Some(5), at: crate::cache::now(), ok: false, failed_step: Some("sync_media".into()), done: vec![], reference: None,
+        });
+        let out = execute(&v, &t, &app(), &input(path), &code, &j2, false).unwrap();
+        assert!(!out.ok);
+        assert_eq!(out.failed_step.as_deref(), Some("start"));
     }
 
     #[test]
