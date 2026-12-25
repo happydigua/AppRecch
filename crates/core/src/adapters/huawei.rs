@@ -628,6 +628,8 @@ impl Adapter for Huawei {
             app_name,
             version_name,
             version_code,
+            shelf_version_name: shelf_name,
+            shelf_version_code: shelf_code,
             status,
             raw_status: raw,
             reason,

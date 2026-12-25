@@ -152,6 +152,12 @@ pub struct RemoteState {
     pub app_name: Option<String>,
     pub version_name: Option<String>,
     pub version_code: Option<i64>,
+    /// The version users can download now, where the store reports it apart
+    /// from `version_*` (which may be one in review or rejected).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shelf_version_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shelf_version_code: Option<i64>,
     pub status: Option<Status>,
     /// The store's own status text, shown verbatim.
     pub raw_status: String,

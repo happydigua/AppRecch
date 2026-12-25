@@ -124,6 +124,9 @@ impl Adapter for Tencent {
             if let Some(n) = int_of(&u["audit_status"]) {
                 let (text, st) = map_audit(n);
                 s.status = Some(st);
+                // The detail call always reports the live version.
+                s.shelf_version_name = s.version_name.clone();
+                s.shelf_version_code = s.version_code;
                 s.raw_status = if text.is_empty() {
                     format!("audit_status={n}")
                 } else {
