@@ -270,9 +270,8 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
     let expected = app.package_for(&input.store).unwrap_or(&info.package).to_string();
     match adapters::query_with(vault, t, &input.store, &expected, app.store_app_id(&input.store)) {
         Ok(s) => {
-            p.live_version = s.version_name.clone();
-            p.live_version_code = s.version_code;
-            if let (Some(live), Some(new)) = (s.version_code, info.version_code) {
+            (p.live_version, p.live_version_code) = version_to_beat(&s);
+            if let (Some(live), Some(new)) = (p.live_version_code, info.version_code) {
                 if new <= live {
                     p.checks.push(check(Severity::Error, "version_not_higher", format!("version code {new} is not higher than the store's {live}")));
                 }
@@ -308,6 +307,17 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
     }
     p.package = Some(info);
     p
+}
+
+/// The version a new package must be higher than. A rejected version or a
+/// draft never reached users, so the same package may be sent again; then only
+/// the version on the shelf counts, and nothing when the store doesn't say.
+fn version_to_beat(s: &adapters::RemoteState) -> (Option<String>, Option<i64>) {
+    use crate::Status::*;
+    match s.status {
+        Some(Rejected | Draft) => (s.shelf_version_name.clone(), s.shelf_version_code),
+        _ => (s.version_name.clone(), s.version_code),
+    }
 }
 
 fn local_checks(app: &App, store: &str, info: &PackageInfo, out: &mut Vec<Check>) {
@@ -683,6 +693,51 @@ mod tests {
         assert!(!p.ok());
         assert!(p.confirm.is_empty());
         assert!(p.checks.iter().any(|c| c.code == "account_missing"));
+    }
+
+    /// Plans package version `code` at Huawei, whose app-info answers `info`.
+    fn huawei_plan(dir: &str, code: u32, info: &'static str) -> Plan {
+        let t = crate::http::MockTransport::new(move |req| {
+            crate::http::MockTransport::ok(if req.url.ends_with("/oauth2/v1/token") {
+                r#"{"access_token":"tok","expires_in":172799}"#
+            } else if req.url.ends_with("/appid-list") {
+                r#"{"ret":{"code":0,"msg":"success"},"appids":[{"key":"com.acme.ledger","value":"100000001"}]}"#
+            } else {
+                info
+            })
+        });
+        let v = adapters::testutil::vault("huawei", &[("client_id", "cid-1"), ("client_secret", "secret-123")]);
+        let a = App { stores: vec!["huawei_android".into()], ..app() };
+        plan(&v, &t, &a, &ReleaseInput { store: "huawei_android".into(), ..input(apk(dir, code)) })
+    }
+
+    fn too_low(p: &Plan) -> bool {
+        p.checks.iter().any(|c| c.code == "version_not_higher")
+    }
+
+    #[test]
+    fn a_rejected_version_can_be_sent_again() {
+        const REJECTED: &str = r#"{"ret":{"code":0},"appInfo":{"releaseState":8,"versionNumber":"1.8.0","versionCode":"180","onShelfVersionNumber":"1.7.2","onShelfVersionCode":"172"},"auditInfo":{"auditOpinion":"隐私政策缺少权限说明"}}"#;
+        let p = huawei_plan("rejected-same", 180, REJECTED);
+        assert!(!too_low(&p));
+        assert_eq!((p.live_version.as_deref(), p.live_version_code), (Some("1.7.2"), Some(172)));
+        assert!(!p.confirm.is_empty(), "{:?}", p.checks);
+        // The version on the shelf still has to be beaten.
+        assert!(too_low(&huawei_plan("rejected-low", 172, REJECTED)));
+        // Never released: nothing on the shelf to beat.
+        let first = r#"{"ret":{"code":0},"appInfo":{"releaseState":1,"versionNumber":"1.0","versionCode":"5"}}"#;
+        assert!(!too_low(&huawei_plan("rejected-first", 5, first)));
+        // Reopened in the console, the rejected version becomes a draft.
+        let draft = r#"{"ret":{"code":0},"appInfo":{"releaseState":7,"versionNumber":"1.8.0","versionCode":"180","onShelfVersionCode":"172"}}"#;
+        assert!(!too_low(&huawei_plan("draft", 180, draft)));
+    }
+
+    #[test]
+    fn a_live_or_reviewed_version_must_be_beaten() {
+        let live = r#"{"ret":{"code":0},"appInfo":{"releaseState":0,"versionNumber":"1.8.0","versionCode":"180","onShelfVersionNumber":"1.8.0","onShelfVersionCode":"180"}}"#;
+        assert!(too_low(&huawei_plan("live", 180, live)));
+        let review = r#"{"ret":{"code":0},"appInfo":{"releaseState":5,"versionNumber":"1.8.0","versionCode":"180","onShelfVersionNumber":"1.7.2","onShelfVersionCode":"172"}}"#;
+        assert!(too_low(&huawei_plan("review", 180, review)));
     }
 
     #[test]

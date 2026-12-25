@@ -497,6 +497,8 @@ impl Adapter for Honor {
             if status != Status::Live {
                 let shelf_name = s.version_name.clone();
                 let shelf_code = s.version_code;
+                s.shelf_version_name = shelf_name.clone();
+                s.shelf_version_code = shelf_code;
                 let rel_name = str_of(&rel["versionName"]).or_else(|| str_of(&rel["pkgVersionName"]));
                 let rel_code = int_of(&rel["versionCode"]).or_else(|| int_of(&rel["pkgVersionCode"]));
                 if rel_name.is_some() {
