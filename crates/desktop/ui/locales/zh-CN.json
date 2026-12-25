@@ -1073,5 +1073,6 @@
   "push.send": "发送测试推送",
   "push.sending": "发送中…",
   "push.ok": "推送请求成功",
-  "push.fail": "推送请求失败"
+  "push.fail": "推送请求失败",
+  "rel.confirmRepeat": "该安装包约 {min} 分钟前已向 {store} 发起过提交。确认已在商店后台核对且需要重新提交吗？"
 }

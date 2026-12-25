@@ -1073,5 +1073,6 @@
   "push.send": "Send test push",
   "push.sending": "Sending…",
   "push.ok": "Push accepted",
-  "push.fail": "Push failed"
+  "push.fail": "Push failed",
+  "rel.confirmRepeat": "This package was already sent to {store} about {min} minute(s) ago. Have you checked the store console and still want to submit again?"
 }
