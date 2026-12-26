@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "يلزم التحديث إلى v{v}",
   "upd.forceSub": "الإصدار الحالي v{cur} لم يعد مدعومًا. يرجى تثبيت هذا التحديث الإجباري لمتابعة استخدام AppRecch.",
   "upd.forceInstall": "تنزيل وتثبيت v{v}",
-  "upd.forceRetry": "إعادة محاولة التحديث"
+  "upd.forceRetry": "إعادة محاولة التحديث",
+  "rel.samsungFirst": "واجهة Samsung البرمجية لا تدعم النشر لأول مرة. أكمل الإصدار الأول يدويًا في Seller Portal، ثم حدّث التطبيق عبر AppRecch.",
+  "rel.samsungPortal": "فتح Seller Portal"
 }

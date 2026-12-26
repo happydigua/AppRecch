@@ -276,6 +276,19 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
                     p.checks.push(check(Severity::Error, "version_not_higher", format!("version code {new} is not higher than the store's {live}")));
                 }
             }
+            if input.store == "samsung" {
+                let live = s.status == Some(crate::Status::Live);
+                let dir = crate::clients::active_dir();
+                if live {
+                    set_not_in_service(&dir, &expected, false);
+                } else if crate::adapters::samsung::first_release_status(&s.raw_status) || not_in_service(&dir).contains(&expected) {
+                    p.checks.push(check(
+                        Severity::Error,
+                        "samsung_not_in_service",
+                        "Samsung's Developer API can't publish an app for the first time; make the first release in Seller Portal, then update it with AppRecch",
+                    ));
+                }
+            }
             if matches!(s.status, Some(crate::Status::InReview)) {
                 p.checks.push(check(Severity::Warning, "in_review", "a version is in review at this store now; submitting may be refused or replace it"));
             }
@@ -408,6 +421,35 @@ pub struct JournalEntry {
     pub done: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+}
+
+/// Packages Samsung said are not in service yet (first release must be
+/// made in Seller Portal). Kept per client; cleared once Samsung shows the
+/// app on sale.
+fn not_in_service_path(dir: &Path) -> PathBuf {
+    dir.join("samsung-not-in-service.json")
+}
+
+fn not_in_service(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(not_in_service_path(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn set_not_in_service(dir: &Path, package: &str, on: bool) {
+    let mut v = not_in_service(dir);
+    let had = v.iter().any(|p| p == package);
+    if on == had {
+        return;
+    }
+    if on {
+        v.push(package.to_string());
+    } else {
+        v.retain(|p| p != package);
+    }
+    let _ = std::fs::write(not_in_service_path(dir), serde_json::to_string_pretty(&v).unwrap_or_default());
+}
+
+fn is_not_in_service(e: &StoreError) -> bool {
+    e.code.as_deref() == Some(crate::adapters::samsung::NOT_IN_SERVICE)
 }
 
 pub fn journal_path() -> PathBuf {
@@ -591,6 +633,9 @@ pub fn execute(
                         crate::metadata::record_media_sync(&app_meta_dir, &input.store, "zh-CN", ic, sc);
                     }
                     Err(e) => {
+                        if is_not_in_service(&e) {
+                            set_not_in_service(journal_file.parent().unwrap_or(Path::new(".")), pkg, true);
+                        }
                         let out = Outcome {
                             store: input.store.clone(),
                             ok: false,
@@ -635,7 +680,12 @@ pub fn execute(
             }
             Outcome { store: input.store.clone(), ok: true, failed_step: None, error: None, reference, at: now, done }
         }
-        Err((step, e)) => Outcome { store: input.store.clone(), ok: false, failed_step: Some(step), error: Some(e), reference: None, at: now, done },
+        Err((step, e)) => {
+            if is_not_in_service(&e) {
+                set_not_in_service(journal_file.parent().unwrap_or(Path::new(".")), app.package_for(&input.store).unwrap_or(&info.package), true);
+            }
+            Outcome { store: input.store.clone(), ok: false, failed_step: Some(step), error: Some(e), reference: None, at: now, done }
+        }
     };
     record(
         journal_file,
@@ -684,6 +734,22 @@ mod tests {
 
     fn input(p: PathBuf) -> ReleaseInput {
         ReleaseInput { store: "honor".into(), package_path: p, notes: "修复问题".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn samsung_not_in_service_is_remembered_until_on_sale() {
+        let dir = std::env::temp_dir().join(format!("apprecch-nis-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(not_in_service(&dir).is_empty());
+        set_not_in_service(&dir, "com.a", true);
+        set_not_in_service(&dir, "com.a", true);
+        assert_eq!(not_in_service(&dir), vec!["com.a".to_string()]);
+        set_not_in_service(&dir, "com.a", false);
+        assert!(not_in_service(&dir).is_empty());
+        let e = StoreError::api(crate::adapters::samsung::NOT_IN_SERVICE, "x");
+        assert!(is_not_in_service(&e));
+        assert!(crate::adapters::samsung::first_release_status("REGISTERING"));
+        assert!(!crate::adapters::samsung::first_release_status("FOR_SALE"));
     }
 
     #[test]

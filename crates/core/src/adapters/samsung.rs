@@ -21,6 +21,20 @@ pub struct Samsung {
     token: Mutex<Option<String>>,
 }
 
+/// Error code for Samsung refusing an app that has never been on sale:
+/// its Developer API only updates apps already in service.
+pub const NOT_IN_SERVICE: &str = "not_in_service";
+
+fn is_not_in_service(msg: &str) -> bool {
+    let m = msg.to_ascii_lowercase();
+    m.contains("app in service") || m.contains("does not support new app registration")
+}
+
+/// Statuses that only occur before an app's first sale.
+pub fn first_release_status(raw: &str) -> bool {
+    matches!(raw, "REGISTERING" | "READY_FOR_REVIEW")
+}
+
 /// `contentStatus` to the unified status. Samsung adds values over time;
 /// unknown ones stay `Unknown` with the raw text shown.
 pub fn map_status(s: &str) -> Status {
@@ -79,6 +93,9 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
             top_msg
         }
     };
+    if is_not_in_service(&msg) {
+        return Err(StoreError::api(NOT_IN_SERVICE, format!("{what}: {msg}")));
+    }
     let e = StoreError::api(code, format!("{what}: {msg}"));
     Err(if r.status == 401 || r.status == 403 {
         auth_failed(e)
@@ -667,6 +684,17 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].package, "com.example.ledger");
         assert_eq!(list[0].name.as_deref(), Some("轻记账"));
+    }
+
+    #[test]
+    fn not_in_service_has_its_own_code() {
+        let r = Response {
+            status: 400,
+            text: r#"{"ok":false,"body":{"errorCode":"400","errorMessage":"You must have an app in service that is already registered on the Seller Portal. The Developer API does not support new app registration."}}"#.into(),
+            headers: vec![],
+        };
+        let e = ok(&r, "contentUpdate (media)").unwrap_err();
+        assert_eq!(e.code.as_deref(), Some(NOT_IN_SERVICE));
     }
 
     #[test]

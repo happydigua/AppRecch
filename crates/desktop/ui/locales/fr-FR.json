@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "Mise à jour vers v{v} requise",
   "upd.forceSub": "Votre version actuelle v{cur} n'est plus prise en charge. Veuillez installer cette mise à jour obligatoire pour continuer à utiliser AppRecch.",
   "upd.forceInstall": "Télécharger et installer v{v}",
-  "upd.forceRetry": "Réessayer la mise à jour"
+  "upd.forceRetry": "Réessayer la mise à jour",
+  "rel.samsungFirst": "L'API Samsung ne permet pas la première publication. Faites la première version à la main dans Seller Portal, puis mettez-la à jour avec AppRecch.",
+  "rel.samsungPortal": "Ouvrir Seller Portal"
 }

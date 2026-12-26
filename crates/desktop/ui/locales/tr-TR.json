@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "v{v} sürümüne güncelleme gerekli",
   "upd.forceSub": "Mevcut v{cur} sürümü artık desteklenmiyor. AppRecch'i kullanmaya devam etmek için bu zorunlu güncellemeyi yükleyin.",
   "upd.forceInstall": "v{v} indir ve yükle",
-  "upd.forceRetry": "Güncellemeyi yeniden dene"
+  "upd.forceRetry": "Güncellemeyi yeniden dene",
+  "rel.samsungFirst": "Samsung Developer API ilk yayını desteklemiyor. İlk sürümü Seller Portal'da elle yayınlayın, satışa çıktıktan sonra AppRecch ile güncelleyin.",
+  "rel.samsungPortal": "Seller Portal'ı aç"
 }

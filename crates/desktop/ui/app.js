@@ -1958,7 +1958,12 @@ function renderPublishPlans(app, pkgs, sel) {
           bodyHtml = `${pkg ? `<div class="muted small mono">${esc(pkg.file_name)}</div>` : ""}${renderUploadBox(store, r.prog?.[store])}`;
         } else if (o) {
           const stepPills = `<div class="pub-done-steps">${o.done.map((d) => `<span class="pub-done-step">✓ ${esc(stepName(d))}</span>`).join("")}${o.failed_step ? `<span class="pub-done-step bad">✗ ${esc(stepName(o.failed_step))}</span>` : ""}</div>`;
-          const failDetail = o.failed_step && o.error?.detail ? `<div class="bad small">${esc(o.error.detail)}</div>` : "";
+          const failDetail =
+            o.error?.code === "not_in_service"
+              ? `<div class="bad small wrap">${esc(t("rel.samsungFirst"))} <a href="#" data-open-url="https://seller.samsungapps.com">${esc(t("rel.samsungPortal"))} ↗</a></div>`
+              : o.failed_step && o.error?.detail
+                ? `<div class="bad small">${esc(o.error.detail)}</div>`
+                : "";
           const receiptBox = o.ok
             ? `<div class="pub-receipt"><div style="min-width:0;display:flex;align-items:center;gap:6px;flex:1"><span style="flex:none">${esc(t("pub.receiptLabel"))}</span><span class="pub-receipt-id" title="${esc(o.reference || "—")}">${esc(o.reference || "—")}</span></div>${o.reference ? `<button type="button" class="btn sm" data-copy-ref="${esc(o.reference)}">${esc(t("pub.copyRef"))}</button>` : ""}</div>`
             : `<div class="alert warn small">${esc(t("rel.failed"))}</div>`;
@@ -1976,7 +1981,7 @@ function renderPublishPlans(app, pkgs, sel) {
           bodyHtml = `
             <div class="muted small mono">${esc(pkg.file_name)}</div>
             ${p.media_diff?.changed ? `<div class="warnc small">↻ ${esc(t("rel.mediaChanged"))}</div>` : p.media_diff?.has_local ? `<div class="ok small">✓ ${esc(t("rel.mediaSynced"))}</div>` : ""}
-            ${errs.map((c) => (c.code === "account_missing" ? `<div class="bad small">✗ ${esc(t("rel.noAccount"))} ${credLink(store, app, t("dash.setupCreds"))}</div>` : `<div class="bad small">✗ ${esc(localizeCheck(c, store))}</div>`)).join("")}
+            ${errs.map((c) => (c.code === "samsung_not_in_service" ? `<div class="bad small wrap">✗ ${esc(t("rel.samsungFirst"))} <a href="#" data-open-url="https://seller.samsungapps.com">${esc(t("rel.samsungPortal"))} ↗</a></div>` : c.code === "account_missing" ? `<div class="bad small">✗ ${esc(t("rel.noAccount"))} ${credLink(store, app, t("dash.setupCreds"))}</div>` : `<div class="bad small">✗ ${esc(localizeCheck(c, store))}</div>`)).join("")}
             ${hasInReview ? `<div class="warnc small">⏸ ${esc(t("pub.inReviewNote"))}</div>` : ""}
             ${warns.map((c) => `<div class="warnc small">! ${esc(localizeCheck(c, store))}</div>`).join("")}
             ${calls ? `<details><summary class="small muted">${esc(t("rel.calls", { n: p.calls.length }))}</summary>

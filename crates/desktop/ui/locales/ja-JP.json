@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "v{v} への更新が必要です",
   "upd.forceSub": "現在のバージョン v{cur} はサポート終了しました。AppRecch を続行するにはこの必須アップデートをインストールしてください。",
   "upd.forceInstall": "v{v} をダウンロードして更新",
-  "upd.forceRetry": "更新を再試行"
+  "upd.forceRetry": "更新を再試行",
+  "rel.samsungFirst": "Samsung の Developer API は初回公開に対応していません。まず Seller Portal で初回リリースを手動で行い、販売開始後に AppRecch で更新してください。",
+  "rel.samsungPortal": "Seller Portal を開く"
 }
