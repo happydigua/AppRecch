@@ -617,6 +617,7 @@ impl Adapter for Huawei {
             icp_number: str_of(&info["icpNumber"])
                 .or_else(|| str_of(&info["recordNumber"]))
                 .or_else(|| str_of(&info["filingNumber"])),
+            icp_entity: str_of(&info["registeredEntityName"]),
             developer_name: str_of(&info["developerName"]).or_else(|| str_of(&info["devName"])),
             support_email: str_of(&info["developerEmail"]),
             support_phone: str_of(&info["developerPhone"]),

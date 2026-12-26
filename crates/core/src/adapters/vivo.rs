@@ -259,7 +259,7 @@ impl Adapter for Vivo {
             description: str_of(&d["detailDesc"]).or_else(|| str_of(&d["description"])),
             release_notes: str_of(&d["updateDesc"]),
             privacy_url: str_of(&d["privacyPolicyUrl"]).or_else(|| str_of(&d["privacyUrl"])),
-            icp_number: str_of(&d["icpNo"]).or_else(|| str_of(&d["recordNo"])),
+            icp_number: str_of(&d["icpNumber"]).or_else(|| str_of(&d["icpNo"])).or_else(|| str_of(&d["recordNo"])),
             ..Default::default()
         };
         Ok(RemoteState {
