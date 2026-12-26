@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "Vyžadována aktualizace na v{v}",
   "upd.forceSub": "Vaše aktuální verze v{cur} již není podporována. Chcete-li nadále používat AppRecch, nainstalujte tuto povinnou aktualizaci.",
   "upd.forceInstall": "Stáhnout a nainstalovat v{v}",
-  "upd.forceRetry": "Zkusit aktualizaci znovu"
+  "upd.forceRetry": "Zkusit aktualizaci znovu",
+  "rel.samsungFirst": "API Samsungu nepodporuje první vydání. První verzi vydejte ručně v Seller Portal, pak ji aktualizujte v AppRecch.",
+  "rel.samsungPortal": "Otevřít Seller Portal"
 }

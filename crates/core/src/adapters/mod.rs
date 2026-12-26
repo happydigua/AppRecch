@@ -12,7 +12,7 @@ mod meizu;
 mod microsoft;
 mod oppo;
 mod rustore;
-mod samsung;
+pub(crate) mod samsung;
 pub(crate) mod sign;
 mod tencent;
 mod vivo;

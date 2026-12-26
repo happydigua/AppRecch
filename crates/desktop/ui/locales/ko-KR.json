@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "v{v} 업데이트가 필요합니다",
   "upd.forceSub": "현재 버전 v{cur}은 더 이상 지원되지 않습니다. AppRecch를 계속 사용하려면 필수 업데이트를 설치해 주세요.",
   "upd.forceInstall": "v{v} 다운로드 및 설치",
-  "upd.forceRetry": "업데이트 다시 시도"
+  "upd.forceRetry": "업데이트 다시 시도",
+  "rel.samsungFirst": "삼성 개발자 API는 첫 출시를 지원하지 않습니다. Seller Portal에서 첫 출시를 직접 마친 뒤, 판매가 시작되면 AppRecch로 업데이트하세요.",
+  "rel.samsungPortal": "Seller Portal 열기"
 }

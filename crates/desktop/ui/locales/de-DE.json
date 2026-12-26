@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "Update auf v{v} erforderlich",
   "upd.forceSub": "Ihre aktuelle Version v{cur} wird nicht mehr unterstützt. Bitte installieren Sie dieses Pflichtupdate, um AppRecch weiter zu nutzen.",
   "upd.forceInstall": "v{v} herunterladen & installieren",
-  "upd.forceRetry": "Update erneut versuchen"
+  "upd.forceRetry": "Update erneut versuchen",
+  "rel.samsungFirst": "Die Samsung Developer API unterstützt keine Erstveröffentlichung. Veröffentliche die erste Version manuell im Seller Portal und aktualisiere sie danach mit AppRecch.",
+  "rel.samsungPortal": "Seller Portal öffnen"
 }

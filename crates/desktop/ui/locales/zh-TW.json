@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "需要升級到 v{v}",
   "upd.forceSub": "目前版本 v{cur} 已不再受支援，請先完成此次重要更新後再繼續使用 AppRecch。",
   "upd.forceInstall": "立即下載並升級到 v{v}",
-  "upd.forceRetry": "重試更新"
+  "upd.forceRetry": "重試更新",
+  "rel.samsungFirst": "三星開發者 API 不支援首次上架。請先在 Seller Portal 手動完成第一次發布，上架後再用 AppRecch 更新。",
+  "rel.samsungPortal": "開啟 Seller Portal"
 }

@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "Cần cập nhật lên v{v}",
   "upd.forceSub": "Phiên bản hiện tại v{cur} không còn được hỗ trợ. Vui lòng cài đặt bản cập nhật bắt buộc này để tiếp tục sử dụng AppRecch.",
   "upd.forceInstall": "Tải xuống & cài đặt v{v}",
-  "upd.forceRetry": "Thử cập nhật lại"
+  "upd.forceRetry": "Thử cập nhật lại",
+  "rel.samsungFirst": "API của Samsung không hỗ trợ phát hành lần đầu. Hãy phát hành lần đầu thủ công trên Seller Portal, sau đó cập nhật bằng AppRecch.",
+  "rel.samsungPortal": "Mở Seller Portal"
 }

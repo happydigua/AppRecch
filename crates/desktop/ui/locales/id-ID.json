@@ -1024,5 +1024,7 @@
   "upd.forceTitle": "Wajib perbarui ke v{v}",
   "upd.forceSub": "Versi saat ini v{cur} tidak lagi didukung. Pasang pembaruan wajib ini untuk terus menggunakan AppRecch.",
   "upd.forceInstall": "Unduh & pasang v{v}",
-  "upd.forceRetry": "Coba perbarui lagi"
+  "upd.forceRetry": "Coba perbarui lagi",
+  "rel.samsungFirst": "API Samsung tidak mendukung rilis pertama. Lakukan rilis pertama secara manual di Seller Portal, lalu perbarui dengan AppRecch.",
+  "rel.samsungPortal": "Buka Seller Portal"
 }
