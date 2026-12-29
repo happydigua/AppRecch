@@ -525,6 +525,8 @@ impl Adapter for Samsung {
                 }
                 bc
             },
+            PlannedCall::new("bind", "POST", format!("{API}/seller/v2/content/binary"))
+                .param("file", &info.file_name),
             PlannedCall::new("submit", "POST", format!("{API}/seller/contentSubmit")),
         ];
         if input.sync_media && (input.icon.is_some() || !input.screenshots.is_empty()) {
@@ -561,15 +563,33 @@ impl Adapter for Samsung {
             }
             payload["miitData"] = miit;
         }
-        payload["binaryList"] = json!([{
-            "gms": "N",
-            "filekey": apk_key,
-        }]);
+        // Step 1: contentUpdate creates/updates the REGISTERING draft (no binaryList allowed).
         let req = Request::post(format!("{API}/seller/contentUpdate"))
             .headers(&h)
             .header("Content-Type", "application/json")
             .json(payload);
         ok(&send(t, &req).map_err(|e| ("bind".into(), e))?, "contentUpdate")
+            .map_err(|e| ("bind".into(), e))?;
+
+        // Step 2: Register the uploaded APK via POST /seller/v2/content/binary.
+        let prev_bin = cur["binaryList"].as_array().and_then(|arr| arr.last());
+        let gms = prev_bin
+            .and_then(|b| str_of(&b["gms"]))
+            .filter(|g| g == "Y" || g == "N")
+            .unwrap_or_else(|| "N".to_string());
+        let mut bin_payload = json!({
+            "contentId": id,
+            "gms": gms,
+            "filekey": apk_key,
+        });
+        if let Some(seq) = prev_bin.and_then(|b| str_of(&b["binarySeq"])) {
+            bin_payload["binarySeqForDeviceInfo"] = json!(seq);
+        }
+        let breq = Request::post(format!("{API}/seller/v2/content/binary"))
+            .headers(&h)
+            .header("Content-Type", "application/json")
+            .json(bin_payload);
+        ok(&send(t, &breq).map_err(|e| ("bind".into(), e))?, "content/binary")
             .map_err(|e| ("bind".into(), e))?;
         done.push("bind".into());
 
@@ -707,5 +727,45 @@ mod tests {
         let e = ok(&r, "contentUpdate (media)").unwrap_err();
         assert_eq!(e.code.as_deref(), Some("ERR_ICON"));
         assert!(e.detail.contains("Icon size must be 512x512"), "{}", e.detail);
+    }
+
+    #[test]
+    fn release_uses_v2_binary_endpoint_without_binary_list_in_content_update() {
+        let v = creds();
+        let info = testutil::package("s.apk", "com.example.ledger", 10);
+        let input = testutil::input("samsung", "修复若干问题");
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/auth/accessToken") {
+                MockTransport::ok(r#"{"ok":true,"createdItem":{"accessToken":"tok"}}"#)
+            } else if req.url.ends_with("/seller/contentList") {
+                MockTransport::ok(r#"[{"contentId":"000001234567","contentName":"轻记账","contentStatus":"FOR_SALE"}]"#)
+            } else if req.url.contains("/seller/contentInfo") {
+                MockTransport::ok(r#"[{"contentId":"000001234567","appTitle":"轻记账","defaultLanguageCode":"ZHO","paid":"N","publicationType":"03","binaryList":[{"packageName":"com.example.ledger","binarySeq":"2","gms":"N","versionCode":"9"}]}]"#)
+            } else if req.url.ends_with("/seller/createUploadSessionId") {
+                MockTransport::ok(r#"{"sessionId":"sess-1","url":"https://seller.samsungapps.com/galaxyapi/fileUpload"}"#)
+            } else if req.url.ends_with("/galaxyapi/fileUpload") {
+                MockTransport::ok(r#"{"fileKey":"fk-123"}"#)
+            } else if req.url.ends_with("/seller/contentUpdate") {
+                let crate::http::Body::Json(body) = &req.body else { panic!("expected json") };
+                assert!(body.get("binaryList").is_none(), "contentUpdate must not include binaryList");
+                assert_eq!(body["newFeature"], "修复若干问题");
+                MockTransport::ok(r#"{"contentId":"000001234567","contentStatus":"REGISTERING"}"#)
+            } else if req.url.ends_with("/seller/v2/content/binary") {
+                let crate::http::Body::Json(body) = &req.body else { panic!("expected json") };
+                assert_eq!(body["contentId"], "000001234567");
+                assert_eq!(body["gms"], "N");
+                assert_eq!(body["filekey"], "fk-123");
+                assert_eq!(body["binarySeqForDeviceInfo"], "2");
+                MockTransport::ok(r#"{"resultCode":"0000","resultMessage":"Ok","data":{"binarySeq":"3"}}"#)
+            } else if req.url.ends_with("/seller/contentSubmit") {
+                MockTransport::ok(r#"{"contentId":"000001234567"}"#)
+            } else {
+                panic!("unexpected url: {}", req.url)
+            }
+        });
+        let mut done = vec![];
+        let id = super::super::release(&v, &t, "samsung", &info, &input, &mut done).unwrap();
+        assert_eq!(id.as_deref(), Some("000001234567"));
+        assert_eq!(done, ["auth", "app_id", "upload", "bind", "submit"]);
     }
 }
