@@ -541,7 +541,10 @@ pub fn infer_xiaomi_status(
     }
 }
 
+static JOURNAL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn record(path: &Path, e: JournalEntry) {
+    let _guard = JOURNAL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let mut list = journal(path);
     list.push(e);
     let keep = list.len().saturating_sub(500);
@@ -550,7 +553,12 @@ fn record(path: &Path, e: JournalEntry) {
         let _ = std::fs::create_dir_all(d);
     }
     if let Ok(t) = serde_json::to_string_pretty(list) {
-        let _ = std::fs::write(path, t);
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, &t).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        } else {
+            let _ = std::fs::write(path, t);
+        }
     }
 }
 

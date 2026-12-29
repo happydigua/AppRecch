@@ -1878,6 +1878,12 @@ window.__TAURI__?.event?.listen("release-progress", (e) => {
   updateUploadDom(pr.store, pr);
 });
 
+function releaseCredGroup(store) {
+  if (store === "huawei_android" || store === "huawei_harmony" || store === "appgallery_global") return "huawei";
+  if (store === "app_store" || store === "mac_app_store") return "apple";
+  return store;
+}
+
 function renderPublishPlans(app, pkgs, sel) {
   const r = ensureRelState(app);
   r.openMap ||= {};
@@ -1946,10 +1952,12 @@ function renderPublishPlans(app, pkgs, sel) {
       else if (hasInReview) statusTag = `<span class="tag s-pending">${esc(t("pub.statusInReview"))}</span>`;
       else if (p) statusTag = `<span class="tag s-live">${esc(t("pub.statusReady"))}</span>`;
 
+      const grp = releaseCredGroup(store);
+      const sameGroupBusy = Object.keys(r.busy).some((k) => r.busy[k] && releaseCredGroup(k) === grp);
       const inlineRight = isDone
         ? `${o.reference ? `<span class="pub-pipe-ref" title="${esc(o.reference)}">${esc(o.reference)}</span><button type="button" class="btn sm" data-copy-ref="${esc(o.reference)}">${esc(t("pub.copyRef"))}</button>` : ""}${statusTag}`
         : isReady
-        ? `${warns.length ? `<span class="warnc small" title="${esc(warns.map((w) => localizeCheck(w, store)).join("\n"))}">! ${warns.length}</span>` : ""}${statusTag}<button type="button" class="btn ${hasInReview ? "" : "primary"} sm" data-go-store="${esc(store)}" ${anyBusy ? "disabled" : ""}>${esc(hasInReview ? t("pub.forceSend") : t("rel.send", { store: sname(store) }))}</button>`
+        ? `${warns.length ? `<span class="warnc small" title="${esc(warns.map((w) => localizeCheck(w, store)).join("\n"))}">! ${warns.length}</span>` : ""}${statusTag}<button type="button" class="btn ${hasInReview ? "" : "primary"} sm" data-go-store="${esc(store)}" ${sameGroupBusy ? "disabled" : ""}>${esc(hasInReview ? t("pub.forceSend") : t("rel.send", { store: sname(store) }))}</button>`
         : statusTag;
 
       let bodyHtml = "";
@@ -2117,7 +2125,7 @@ function wireSubmit() {
   const sendOne = async (store) => {
     const p = r.plans[store];
     const pkg = pkgFor(store, pkgs);
-    if (!p?.confirm || !pkg || r.stale) return;
+    if (!p?.confirm || !pkg || r.stale || r.busy[store]) return;
     keep();
     r.prog ||= {};
     r.prog[store] = { store, phase: "starting", sent: 0, total: pkg.size || 0, pct: 0, bps: 0 };
@@ -2176,11 +2184,28 @@ function wireSubmit() {
     }),
   );
   $("#rel-send-all")?.addEventListener("click", async () => {
-    const targets = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs) && r.plans[s]?.confirm && !(r.plans[s]?.checks || []).some((c) => c.code === "in_review") && !r.out[s] && !r.stale);
+    const targets = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs) && r.plans[s]?.confirm && !(r.plans[s]?.checks || []).some((c) => c.code === "in_review") && !r.out[s] && !r.stale && !r.busy[s]);
     if (!targets.length) return;
     const names = targets.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
     if (!(await askYes(t("rel.confirmAll", { n: targets.length, stores: names })))) return;
-    for (const store of targets) await sendOne(store);
+    const grouped = new Map();
+    for (const store of targets) {
+      const g = releaseCredGroup(store);
+      if (!grouped.has(g)) grouped.set(g, []);
+      grouped.get(g).push(store);
+    }
+    const lanes = [...grouped.values()];
+    const concurrency = Math.min(4, lanes.length);
+    let nextLane = 0;
+    const worker = async () => {
+      while (nextLane < lanes.length) {
+        const lane = lanes[nextLane++];
+        for (const store of lane) {
+          await sendOne(store);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
     refreshStatus(app, targets);
   });
 }

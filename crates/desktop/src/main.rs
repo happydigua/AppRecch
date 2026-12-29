@@ -1470,9 +1470,12 @@ impl ReleaseArgs {
     }
 }
 
+static APPS_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Persists non-empty test account / review notes, release notes, and privacy URL
 /// back onto the app so subsequent submissions pre-fill them automatically.
 fn remember_release_defaults(app: &apps::App, input: &release::ReleaseInput) {
+    let _guard = APPS_WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let mut updated = app.clone();
     let mut changed = false;
 
