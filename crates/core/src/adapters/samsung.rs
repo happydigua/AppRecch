@@ -160,22 +160,39 @@ impl Samsung {
     fn find_content(&self, t: &dyn Transport, h: &[(String, String)], package: &str) -> Result<(String, Value)> {
         let req = Request::get(format!("{API}/seller/contentList")).headers(h);
         let list = ok(&send(t, &req)?, "contentList")?;
-        let ids: Vec<String> = list
-            .as_array()
-            .map(|a| a.iter().filter_map(|c| str_of(&c["contentId"])).collect())
-            .unwrap_or_default();
+        let mut ids: Vec<String> = Vec::new();
+        if let Some(arr) = list.as_array() {
+            for c in arr {
+                if let Some(id) = str_of(&c["contentId"]) {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+            }
+        }
         for id in ids {
             let req = Request::get(format!("{API}/seller/contentInfo"))
                 .headers(h)
                 .query("contentId", &id);
             let j = ok(&send(t, &req)?, "contentInfo")?;
-            let info = if j.is_array() { j[0].clone() } else { j };
-            let matched = info["binaryList"]
-                .as_array()
-                .map(|b| b.iter().any(|x| x["packageName"].as_str() == Some(package)))
-                .unwrap_or(false);
-            if matched {
-                return Ok((id, info));
+            let entries: Vec<&Value> = if let Some(arr) = j.as_array() {
+                arr.iter().collect()
+            } else {
+                vec![&j]
+            };
+            let matches_pkg = |info: &&Value| {
+                info["binaryList"]
+                    .as_array()
+                    .map(|b| b.iter().any(|x| x["packageName"].as_str() == Some(package)))
+                    .unwrap_or(false)
+            };
+            let chosen = entries
+                .iter()
+                .copied()
+                .find(|info| matches_pkg(info) && map_status(&str_of(&info["contentStatus"]).unwrap_or_default()) == Status::Live)
+                .or_else(|| entries.iter().copied().find(matches_pkg));
+            if let Some(info) = chosen {
+                return Ok((id, info.clone()));
             }
         }
         Err(StoreError::new(ErrorKind::AppNotFound, package))
@@ -254,16 +271,49 @@ impl Adapter for Samsung {
         let h = self.headers(t)?;
         let req = Request::get(format!("{API}/seller/contentList")).headers(&h);
         let list = ok(&send(t, &req)?, "contentList")?;
-        let ids: Vec<String> = list
-            .as_array()
-            .map(|a| a.iter().filter_map(|c| str_of(&c["contentId"])).collect())
-            .unwrap_or_default();
+        let mut ids: Vec<String> = Vec::new();
+        let mut live_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if let Some(arr) = list.as_array() {
+            for c in arr {
+                if let Some(id) = str_of(&c["contentId"]) {
+                    let st = str_of(&c["contentStatus"]).unwrap_or_default();
+                    if map_status(&st) == Status::Live {
+                        live_ids.insert(id.clone());
+                    }
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+            }
+        }
         for id in ids {
             let req = Request::get(format!("{API}/seller/contentInfo"))
                 .headers(&h)
                 .query("contentId", &id);
             let j = ok(&send(t, &req)?, "contentInfo")?;
-            let info = if j.is_array() { &j[0] } else { &j };
+            let entries: Vec<&Value> = if let Some(arr) = j.as_array() {
+                arr.iter().collect()
+            } else {
+                vec![&j]
+            };
+            let has_live_entry = live_ids.contains(&id)
+                || entries
+                    .iter()
+                    .any(|e| map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) == Status::Live);
+            let matches_pkg = |e: &&Value| {
+                e["binaryList"]
+                    .as_array()
+                    .map(|b| b.iter().any(|x| x["packageName"].as_str() == Some(package)))
+                    .unwrap_or(false)
+            };
+            let Some(info) = entries
+                .iter()
+                .copied()
+                .find(|e| matches_pkg(e) && map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) == Status::Live)
+                .or_else(|| entries.iter().copied().find(matches_pkg))
+            else {
+                continue;
+            };
             let binaries: Vec<&Value> = info["binaryList"]
                 .as_array()
                 .map(|b| {
@@ -278,7 +328,11 @@ impl Adapter for Samsung {
             else {
                 continue;
             };
-            let raw = str_of(&info["contentStatus"]).unwrap_or_default();
+            let raw = if has_live_entry {
+                "FOR_SALE".to_string()
+            } else {
+                str_of(&info["contentStatus"]).unwrap_or_default()
+            };
             let status = map_status(&raw);
             let reason = if status == Status::Rejected {
                 str_of(&info["reviewComment"])
@@ -767,5 +821,32 @@ mod tests {
         let id = super::super::release(&v, &t, "samsung", &info, &input, &mut done).unwrap();
         assert_eq!(id.as_deref(), Some("000001234567"));
         assert_eq!(done, ["auth", "app_id", "upload", "bind", "submit"]);
+    }
+
+    #[test]
+    fn query_prefers_for_sale_when_registering_draft_coexists() {
+        let v = creds();
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/auth/accessToken") {
+                MockTransport::ok(r#"{"ok":true,"createdItem":{"accessToken":"tok"}}"#)
+            } else if req.url.ends_with("/seller/contentList") {
+                MockTransport::ok(r#"[
+                    {"contentId":"000001234567","contentName":"曼尔菲菲","contentStatus":"READY_FOR_REVIEW"},
+                    {"contentId":"000001234567","contentName":"曼尔菲菲","contentStatus":"FOR_SALE"}
+                ]"#)
+            } else if req.url.contains("/seller/contentInfo") {
+                MockTransport::ok(r#"[
+                    {"contentId":"000001234567","contentStatus":"READY_FOR_REVIEW","binaryList":[{"packageName":"com.lv.manerfeifei","versionCode":"13526","versionName":"1.2.40"}]},
+                    {"contentId":"000001234567","contentStatus":"FOR_SALE","binaryList":[{"packageName":"com.lv.manerfeifei","versionCode":"13526","versionName":"1.2.40"}]}
+                ]"#)
+            } else {
+                panic!("unexpected url: {}", req.url)
+            }
+        });
+        let st = super::super::query(&v, &t, "samsung", "com.lv.manerfeifei").unwrap();
+        assert_eq!(st.status, Some(Status::Live));
+        assert_eq!(st.raw_status, "FOR_SALE");
+        assert_eq!(st.version_code, Some(13526));
+        assert!(!first_release_status(&st.raw_status));
     }
 }
