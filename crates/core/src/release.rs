@@ -277,15 +277,22 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
                 }
             }
             if input.store == "samsung" {
-                let live = s.status == Some(crate::Status::Live);
+                let in_service = s.status == Some(crate::Status::Live) || s.shelf_version_code.is_some();
                 let dir = crate::clients::active_dir();
-                if live {
+                if in_service {
                     set_not_in_service(&dir, &expected, false);
                 } else if crate::adapters::samsung::first_release_status(&s.raw_status) || not_in_service(&dir).contains(&expected) {
                     p.checks.push(check(
                         Severity::Error,
                         "samsung_not_in_service",
                         "Samsung's Developer API can't publish an app for the first time; make the first release in Seller Portal, then update it with AppRecch",
+                    ));
+                }
+                if in_service && matches!(s.status, Some(crate::Status::InReview | crate::Status::Pending)) {
+                    p.checks.push(check(
+                        Severity::Error,
+                        "samsung_in_review_locked",
+                        format!("三星应用商店当前已有版本处于审核或待发布状态（{}），三星开放接口在此期间禁止修改素材或提交新版本。请等待当前版本审核完成，或先前往 Samsung Seller Portal 取消/撤回当前审核后再提交。", s.raw_status),
                     ));
                 }
             }

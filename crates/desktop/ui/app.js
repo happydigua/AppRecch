@@ -1891,6 +1891,18 @@ function renderPublishPlans(app, pkgs, sel) {
   const cannot = sel.filter((s) => !RELEASABLE.includes(s));
   const sname = (id) => storeName(findStore(id)) || id;
   const isInReview = (s) => !!(r.plans[s]?.checks || []).some((c) => c.code === "in_review");
+  const isAlreadyHandledStore = (s) => {
+    const p = r.plans[s];
+    const o = r.out[s];
+    if (!p || o || r.busy[s]) return false;
+    const sameVer =
+      p.live_version_code != null &&
+      p.package?.version_code != null &&
+      Number(p.live_version_code) === Number(p.package.version_code);
+    if (!sameVer) return false;
+    const errs = (p.checks || []).filter((c) => c.severity === "error");
+    return errs.length > 0 && errs.every((c) => c.code === "version_not_higher" || c.code === "samsung_in_review_locked");
+  };
   const readyStores = can.filter((s) => pkgFor(s, pkgs) && r.plans[s]?.confirm && !isInReview(s) && !r.out[s] && !r.stale);
   const blockedCount = can.filter((s) => {
     const pkg = pkgFor(s, pkgs);
@@ -1898,6 +1910,7 @@ function renderPublishPlans(app, pkgs, sel) {
     const o = r.out[s];
     if (o) return !o.ok;
     if (!pkg) return true;
+    if (isAlreadyHandledStore(s)) return false;
     return p && !p.confirm;
   }).length;
   const sentCount = can.filter((s) => r.out[s]?.ok).length;
@@ -1914,23 +1927,33 @@ function renderPublishPlans(app, pkgs, sel) {
       const isPreviewing = !!r.busy[store] && !p;
       const isDone = !!(o && o.ok);
       const isFailed = !!(o && !o.ok);
-      const isBlocked = !pkg || (p && !p.confirm);
+      const isAlreadyHandled = isAlreadyHandledStore(store);
       const warns = p ? p.checks.filter((c) => c.severity === "warning") : [];
       const errs = p ? p.checks.filter((c) => c.severity === "error") : [];
-      const hasInReview = warns.some((c) => c.code === "in_review");
+      const hasInReview = warns.some((c) => c.code === "in_review") || errs.some((c) => c.code === "samsung_in_review_locked");
+      const isAlreadyInReview = isAlreadyHandled && hasInReview;
+      const isAlreadyLive = isAlreadyHandled && !hasInReview;
+      const isBlocked = !isAlreadyHandled && (!pkg || (p && !p.confirm));
       const isReady = !!(p?.confirm && !r.stale && !o && !isUploading);
 
       // Pipeline auto-collapse logic:
       // - Uploading: always open (hero spotlight)
+      // - Already submitted / live with the exact same version: auto-collapsed to 1 calm row
       // - Failed / Blocked: open by default so user sees reason immediately
       // - Done (submitted): auto-collapsed to 1-line green row (user can click to expand)
       // - Ready / Queued: compact 1-line row (user can click to expand details/warnings/API calls)
       const manual = r.openMap[store];
-      const isOpen = isUploading ? true : manual !== undefined ? !!manual : (isFailed || isBlocked || hasInReview);
+      const isOpen = isUploading
+        ? true
+        : manual !== undefined
+        ? !!manual
+        : isAlreadyHandled
+        ? false
+        : (isFailed || isBlocked || hasInReview);
 
       const cls = isUploading
         ? "is-uploading"
-        : isDone
+        : isDone || isAlreadyHandled
         ? "is-done"
         : isFailed || isBlocked
         ? "is-blocked"
@@ -1940,12 +1963,18 @@ function renderPublishPlans(app, pkgs, sel) {
 
       const liveV = p ? `${p.live_version || "—"}${p.live_version_code != null ? ` (${p.live_version_code})` : ""}` : "";
       const newV = p ? `${p.package?.version_name || "—"}${p.package?.version_code != null ? ` (${p.package.version_code})` : ""}` : "";
-      const verPill = p ? `<span class="pub-pipe-ver">${esc(liveV)} <span class="pub-ver-arrow">→</span> <b>${esc(newV)}</b></span>` : "";
+      const verPill = p
+        ? isAlreadyHandled
+          ? `<span class="pub-pipe-ver"><b>${esc(newV)}</b></span>`
+          : `<span class="pub-pipe-ver">${esc(liveV)} <span class="pub-ver-arrow">→</span> <b>${esc(newV)}</b></span>`
+        : "";
 
       let statusTag = "";
       if (isUploading) statusTag = `<span class="tag s-review">${esc(t("rel.sending"))}</span>`;
       else if (isPreviewing) statusTag = `<span class="row small muted"><span class="spin"></span>${esc(t("rel.previewing"))}</span>`;
       else if (isDone) statusTag = `<span class="tag s-live">✓ ${esc(t("pub.statusSent"))}</span>`;
+      else if (isAlreadyInReview) statusTag = `<span class="tag s-review">✓ ${esc(t("pub.statusAlreadyInReview"))}</span>`;
+      else if (isAlreadyLive) statusTag = `<span class="tag s-live">✓ ${esc(t("pub.statusAlreadyLive"))}</span>`;
       else if (isFailed) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusFailed"))}</span>`;
       else if (!pkg) statusTag = `<span class="tag s-rejected">${esc(t("pub.unmatched"))}</span>`;
       else if (isBlocked) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusBlocked"))}</span>`;
@@ -1978,6 +2007,10 @@ function renderPublishPlans(app, pkgs, sel) {
           bodyHtml = `${stepPills}${failDetail}${receiptBox}`;
         } else if (!pkg) {
           bodyHtml = `<div class="muted small">${esc(t("rel.noPkg"))}</div>`;
+        } else if (p && isAlreadyHandled) {
+          bodyHtml = `
+            <div class="muted small mono">${esc(pkg.file_name)}</div>
+            <div class="ok small">✓ ${esc(t(isAlreadyInReview ? "pub.alreadyInReviewDesc" : "pub.alreadyLiveDesc", { ver: newV }))}</div>`;
         } else if (p) {
           const calls = p.calls
             .map(

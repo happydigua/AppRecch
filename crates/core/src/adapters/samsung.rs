@@ -42,7 +42,8 @@ pub fn map_status(s: &str) -> Status {
     match s {
         "FOR_SALE" => Live,
         "READY_FOR_SALE" | "READY_FOR_CHANGE" => Pending,
-        "REGISTERING" | "UPDATING" | "RE_REGISTERING" | "READY_FOR_REVIEW" | "CANCELED" => Draft,
+        "REGISTERING" | "UPDATING" | "RE_REGISTERING" | "CANCELED" => Draft,
+        "READY_FOR_REVIEW" => InReview,
         "SUSPENDED" | "TERMINATED" => Withdrawn,
         _ if s.ends_with("_REJECTED") => Rejected,
         _ if s.ends_with("_SUSPENDED") => Withdrawn,
@@ -95,6 +96,12 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     };
     if is_not_in_service(&msg) {
         return Err(StoreError::api(NOT_IN_SERVICE, format!("{what}: {msg}")));
+    }
+    if msg.to_ascii_lowercase().contains("status is not registration") {
+        return Err(StoreError::api(
+            "in_review",
+            format!("{what}: {msg}（三星当前已有版本处于审核或待发布状态，接口不允许修改素材或提交更新；请等待审核完成，或先到 Samsung Seller Portal 取消/撤回当前审核后再试）"),
+        ));
     }
     let e = StoreError::api(code, format!("{what}: {msg}"));
     Err(if r.status == 401 || r.status == 403 {
@@ -158,12 +165,31 @@ impl Samsung {
     }
 
     fn find_content(&self, t: &dyn Transport, h: &[(String, String)], package: &str) -> Result<(String, Value)> {
+        let (id, info, _) = self.find_content_with_lock(t, h, package)?;
+        Ok((id, info))
+    }
+
+    /// Returns `(contentId, preferredInfo, blockingReviewStatus)` where
+    /// `blockingReviewStatus` is `Some(raw)` if any sibling entry for the same
+    /// `contentId` is already in review or waiting for release (Samsung rejects
+    /// `contentUpdate` with "The application status is not REGISTRATION" then).
+    fn find_content_with_lock(
+        &self,
+        t: &dyn Transport,
+        h: &[(String, String)],
+        package: &str,
+    ) -> Result<(String, Value, Option<String>)> {
         let req = Request::get(format!("{API}/seller/contentList")).headers(h);
         let list = ok(&send(t, &req)?, "contentList")?;
         let mut ids: Vec<String> = Vec::new();
+        let mut list_blocking: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         if let Some(arr) = list.as_array() {
             for c in arr {
                 if let Some(id) = str_of(&c["contentId"]) {
+                    let st = str_of(&c["contentStatus"]).unwrap_or_default();
+                    if matches!(map_status(&st), Status::InReview | Status::Pending) {
+                        list_blocking.entry(id.clone()).or_insert(st);
+                    }
                     if !ids.contains(&id) {
                         ids.push(id);
                     }
@@ -192,7 +218,14 @@ impl Samsung {
                 .find(|info| matches_pkg(info) && map_status(&str_of(&info["contentStatus"]).unwrap_or_default()) == Status::Live)
                 .or_else(|| entries.iter().copied().find(matches_pkg));
             if let Some(info) = chosen {
-                return Ok((id, info.clone()));
+                let blocking = entries
+                    .iter()
+                    .find_map(|e| {
+                        let st = str_of(&e["contentStatus"]).unwrap_or_default();
+                        matches!(map_status(&st), Status::InReview | Status::Pending).then_some(st)
+                    })
+                    .or_else(|| list_blocking.get(&id).cloned());
+                return Ok((id, info.clone(), blocking));
             }
         }
         Err(StoreError::new(ErrorKind::AppNotFound, package))
@@ -273,12 +306,16 @@ impl Adapter for Samsung {
         let list = ok(&send(t, &req)?, "contentList")?;
         let mut ids: Vec<String> = Vec::new();
         let mut live_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut list_active: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         if let Some(arr) = list.as_array() {
             for c in arr {
                 if let Some(id) = str_of(&c["contentId"]) {
                     let st = str_of(&c["contentStatus"]).unwrap_or_default();
-                    if map_status(&st) == Status::Live {
+                    let mapped = map_status(&st);
+                    if mapped == Status::Live {
                         live_ids.insert(id.clone());
+                    } else if matches!(mapped, Status::InReview | Status::Pending | Status::Rejected) {
+                        list_active.entry(id.clone()).or_insert(st);
                     }
                     if !ids.contains(&id) {
                         ids.push(id);
@@ -306,29 +343,45 @@ impl Adapter for Samsung {
                     .map(|b| b.iter().any(|x| x["packageName"].as_str() == Some(package)))
                     .unwrap_or(false)
             };
-            let Some(info) = entries
+            let live_entry = entries
                 .iter()
                 .copied()
-                .find(|e| matches_pkg(e) && map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) == Status::Live)
-                .or_else(|| entries.iter().copied().find(matches_pkg))
-            else {
-                continue;
-            };
-            let binaries: Vec<&Value> = info["binaryList"]
-                .as_array()
-                .map(|b| {
-                    b.iter()
-                        .filter(|x| x["packageName"].as_str() == Some(package))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let Some(bin) = binaries
+                .find(|e| matches_pkg(e) && map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) == Status::Live);
+            let non_live_entry = entries
                 .iter()
-                .max_by_key(|b| int_of(&b["versionCode"]).unwrap_or(0))
-            else {
+                .copied()
+                .find(|e| matches_pkg(e) && map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) != Status::Live);
+            // Prefer an active in-review / pending / rejected update entry for status
+            // reporting so the UI warns before submitting, while keeping the FOR_SALE
+            // shelf version populated so `samsung_not_in_service` never misfires.
+            let active_update = non_live_entry.filter(|e| {
+                let st = map_status(&str_of(&e["contentStatus"]).unwrap_or_default());
+                matches!(st, Status::InReview | Status::Pending | Status::Rejected)
+            });
+            let Some(info) = active_update.or(live_entry).or(non_live_entry) else {
                 continue;
             };
-            let raw = if has_live_entry {
+            let max_bin = |entry: &Value| -> Option<Value> {
+                entry["binaryList"]
+                    .as_array()
+                    .and_then(|b| {
+                        b.iter()
+                            .filter(|x| x["packageName"].as_str() == Some(package))
+                            .max_by_key(|x| int_of(&x["versionCode"]).unwrap_or(0))
+                            .cloned()
+                    })
+            };
+            let Some(bin) = max_bin(info) else {
+                continue;
+            };
+            let shelf_bin = live_entry.and_then(max_bin);
+            let shelf_version_name = shelf_bin.as_ref().and_then(|b| str_of(&b["versionName"]));
+            let shelf_version_code = shelf_bin.as_ref().and_then(|b| int_of(&b["versionCode"]));
+            let raw = if active_update.is_some() {
+                str_of(&info["contentStatus"]).unwrap_or_default()
+            } else if let Some(st) = list_active.get(&id) {
+                st.clone()
+            } else if has_live_entry {
                 "FOR_SALE".to_string()
             } else {
                 str_of(&info["contentStatus"]).unwrap_or_default()
@@ -408,6 +461,8 @@ impl Adapter for Samsung {
                 app_name: str_of(&info["appTitle"]),
                 version_name: str_of(&bin["versionName"]),
                 version_code: int_of(&bin["versionCode"]),
+                shelf_version_name,
+                shelf_version_code,
                 status: (!raw.is_empty()).then_some(status),
                 raw_status: raw,
                 reason,
@@ -532,12 +587,11 @@ impl Adapter for Samsung {
         screenshots: &[crate::metadata::MediaFile],
     ) -> Result<()> {
         let h = self.headers(t)?;
-        let (id, info) = self.find_content(t, &h, package)?;
-        let cur_status = str_of(&info["contentStatus"]).unwrap_or_default();
-        if map_status(&cur_status) == Status::InReview {
+        let (id, info, blocking) = self.find_content_with_lock(t, &h, package)?;
+        if let Some(st) = blocking {
             return Err(StoreError::api(
                 "in_review",
-                format!("三星应用商店当前正在审核中（{cur_status}），审核期间不允许通过接口修改图标或截图，请等待审核完成后再同步。"),
+                format!("三星应用商店当前已有版本处于审核或待发布状态（{st}），三星接口在此期间不允许修改图标或截图，请等待审核完成或先到 Samsung Seller Portal 取消当前审核后再同步。"),
             ));
         }
         let mut payload = base_update_payload(&id, &info);
@@ -598,7 +652,18 @@ impl Adapter for Samsung {
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let h = self.headers(t).map_err(|e| ("auth".into(), e))?;
         done.push("auth".into());
-        let (id, cur) = self.find_content(t, &h, &info.package).map_err(|e| ("app_id".into(), e))?;
+        let (id, cur, blocking) = self
+            .find_content_with_lock(t, &h, &info.package)
+            .map_err(|e| ("app_id".into(), e))?;
+        if let Some(st) = blocking {
+            return Err((
+                "check".into(),
+                StoreError::api(
+                    "in_review",
+                    format!("三星应用商店当前已有版本处于审核或待发布状态（{st}），三星接口在此期间不允许提交新版本。请等待当前审核完成，或先前往 Samsung Seller Portal 取消/撤回当前审核后再提交。"),
+                ),
+            ));
+        }
         done.push("app_id".into());
         let apk_key = self
             .upload_file(t, &h, &input.package_path, "application/vnd.android.package-archive")
@@ -824,7 +889,7 @@ mod tests {
     }
 
     #[test]
-    fn query_prefers_for_sale_when_registering_draft_coexists() {
+    fn query_reports_in_review_and_keeps_shelf_version_when_ready_for_review_coexists_with_for_sale() {
         let v = creds();
         let t = MockTransport::new(|req| {
             if req.url.ends_with("/auth/accessToken") {
@@ -836,7 +901,7 @@ mod tests {
                 ]"#)
             } else if req.url.contains("/seller/contentInfo") {
                 MockTransport::ok(r#"[
-                    {"contentId":"000001234567","contentStatus":"READY_FOR_REVIEW","binaryList":[{"packageName":"com.lv.manerfeifei","versionCode":"13526","versionName":"1.2.40"}]},
+                    {"contentId":"000001234567","contentStatus":"READY_FOR_REVIEW","binaryList":[{"packageName":"com.lv.manerfeifei","versionCode":"13527","versionName":"1.2.41"}]},
                     {"contentId":"000001234567","contentStatus":"FOR_SALE","binaryList":[{"packageName":"com.lv.manerfeifei","versionCode":"13526","versionName":"1.2.40"}]}
                 ]"#)
             } else {
@@ -844,9 +909,10 @@ mod tests {
             }
         });
         let st = super::super::query(&v, &t, "samsung", "com.lv.manerfeifei").unwrap();
-        assert_eq!(st.status, Some(Status::Live));
-        assert_eq!(st.raw_status, "FOR_SALE");
-        assert_eq!(st.version_code, Some(13526));
-        assert!(!first_release_status(&st.raw_status));
+        assert_eq!(st.status, Some(Status::InReview));
+        assert_eq!(st.raw_status, "READY_FOR_REVIEW");
+        assert_eq!(st.version_code, Some(13527));
+        assert_eq!(st.shelf_version_code, Some(13526));
+        assert_eq!(st.shelf_version_name.as_deref(), Some("1.2.40"));
     }
 }
