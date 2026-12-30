@@ -34,6 +34,10 @@ struct Payload {
     /// Extra store accounts (their sets are saved as `<set>#<id>`).
     #[serde(default)]
     accounts: Vec<crate::clients::Account>,
+    #[serde(default)]
+    workspace: BTreeMap<String, String>,
+    #[serde(default)]
+    auxiliary: BTreeMap<String, Values>,
 }
 
 /// What an export or import touched. Ids only, never values.
@@ -78,12 +82,15 @@ pub fn export_all(
         files: BTreeMap::new(),
         signing: vec![],
         accounts: vec![],
+        workspace: BTreeMap::new(),
+        auxiliary: BTreeMap::new(),
     };
     let mut warnings = vec![];
     // The signing vault sits in the client's folder, next to its extra
     // store accounts.
     if let Some(dir) = signing_dir.and_then(Path::parent) {
         payload.accounts = crate::clients::accounts(dir);
+        pack_workspace(dir, vault, &mut payload)?;
     }
     if let Some(d) = signing_dir {
         let (packed, w) = crate::signing::pack(d, vault);
@@ -96,7 +103,7 @@ pub fn export_all(
         .chain(payload.accounts.iter().filter_map(|a| Some((a.key(), creds::set(&a.set)?))))
         .collect();
     for (key, set) in keys {
-        let Some(values) = vault.load(&key)? else {
+        let Some(values) = vault.stored(&key)? else {
             continue;
         };
         for f in set
@@ -114,13 +121,14 @@ pub fn export_all(
                             .files
                             .insert(format!("{key}.{}", f.key), b64.encode(bytes));
                     }
-                    Err(e) => warnings.push(format!("{key}.{}: {e}", f.key)),
+                    Err(_) => return Err(format!("Cannot back up referenced credential file {key}.{}", f.key)),
                 }
             }
         }
         payload.sets.insert(key, values);
     }
-    if payload.sets.is_empty() && payload.signing.is_empty() {
+    if payload.sets.is_empty() && payload.signing.is_empty() && payload.workspace.is_empty() && payload.auxiliary.is_empty()
+    {
         return Err("no credentials saved yet".into());
     }
     let summary = Summary {
@@ -134,6 +142,9 @@ pub fn export_all(
     };
     let plain = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
 
+    if plain.len() > 512 * 1024 * 1024 {
+        return Err("Backup exceeds the 512 MiB limit".into());
+    }
     let enc = age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_owned()));
     let mut out = vec![];
     let armor = age::armor::ArmoredWriter::wrap_output(&mut out, age::armor::Format::AsciiArmor)
@@ -165,21 +176,25 @@ pub fn import_all(
     files_dir: &Path,
     signing_dir: Option<&Path>,
 ) -> Result<Summary, String> {
-    let reader = age::armor::ArmoredReader::new(data);
-    let dec = age::Decryptor::new(reader)
-        .map_err(|_| "not an AppRecch credentials export".to_string())?;
-    let id = age::scrypt::Identity::new(SecretString::from(passphrase.to_owned()));
-    let mut r = dec
-        .decrypt(std::iter::once(&id as &dyn age::Identity))
-        .map_err(|_| "wrong passphrase or damaged file".to_string())?;
-    let mut plain = vec![];
-    r.read_to_end(&mut plain).map_err(|e| e.to_string())?;
-    let mut payload: Payload = serde_json::from_slice(&plain)
-        .map_err(|_| "not an AppRecch credentials export".to_string())?;
-    if payload.format != FORMAT {
-        return Err("not an AppRecch credentials export".into());
+    let mut payload = decode(data, passphrase)?;
+    let restore_dir = signing_dir.and_then(Path::parent);
+    let _lock = crate::private::lock(&files_dir.join(".restore.lock"), false)?;
+    let mut pending = BTreeMap::new();
+    if let Some(dir) = restore_dir {
+        check_paths(dir, &payload)?;
     }
-
+    let files = validated_workspace(&payload)?;
+    if !files.is_empty() || !payload.auxiliary.is_empty() {
+        let dir = restore_dir.ok_or("Choose a client to restore this backup")?;
+        if files.iter().any(|(rel, _)| dir.join(rel).exists())
+            || payload
+                .auxiliary
+                .keys()
+                .any(|k| vault.stored(k).map_or(true, |v| v.is_some()))
+        {
+            return Err("Workspace conflict. Restore into an empty client to keep both copies.".into());
+        }
+    }
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut summary = Summary {
         sets: vec![],
@@ -189,14 +204,19 @@ pub fn import_all(
     if let Some(d) = signing_dir {
         let (done, w) = crate::signing::unpack(d, vault, std::mem::take(&mut payload.signing));
         summary.signing = done;
-        summary.warnings.extend(w);
+        if !w.is_empty() {
+            return Err("Unable to restore all signing items. Check the signature vault.".into());
+        }
     }
     // Extra accounts: reuse the id when it's free here, else add a new one.
     let mut remap: BTreeMap<String, String> = BTreeMap::new();
     if let Some(dir) = signing_dir.and_then(Path::parent) {
         let have = crate::clients::accounts(dir);
         for a in &payload.accounts {
-            if let Some(h) = have.iter().find(|h| h.set == a.set && h.label == a.label) {
+            if let Some(h) = have
+                .iter()
+                .find(|h| h.set == a.set && !a.label.is_empty() && h.label == a.label)
+            {
                 remap.insert(a.key(), h.key());
             } else if let Ok(n) = crate::clients::add_account(dir, &a.set, &a.label) {
                 remap.insert(a.key(), n.key());
@@ -231,26 +251,29 @@ pub fn import_all(
             let Some(content) = payload.files.get(&fkey) else {
                 continue;
             };
-            let written = b64
-                .decode(content)
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| {
-                    std::fs::create_dir_all(files_dir).map_err(|e| e.to_string())?;
-                    let ext = values
-                        .get(f.key)
-                        .and_then(|p| Path::new(p).extension())
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("bin")
-                        .to_string();
-                    let path = files_dir.join(format!("{}-{}.{ext}", target.replace('#', "-"), f.key));
-                    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-                    Ok(path)
-                });
+            let written = b64.decode(content).map_err(|e| e.to_string()).and_then(|bytes| {
+                let dir = files_dir.join(target.replace('#', "-"));
+                crate::private::protect(&dir)?;
+                let ext = values
+                    .get(f.key)
+                    .and_then(|p| Path::new(p).extension())
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("bin")
+                    .to_string();
+                let ext = if ext.len() <= 12 && ext.bytes().all(|c| c.is_ascii_alphanumeric()) {
+                    ext.as_str()
+                } else {
+                    "bin"
+                };
+                let path = dir.join(format!("{}-{}.{ext}", f.key, crate::private::id()));
+                crate::private::export(&path, &bytes)?;
+                Ok(path)
+            });
             match written {
                 Ok(path) => {
                     values.insert(f.key.to_string(), path.display().to_string());
                 }
-                Err(e) => summary.warnings.push(format!("{fkey}: {e}")),
+                Err(e) => return Err(format!("{fkey}: {e}")),
             }
         }
         let values = match creds::validate(&set_id, &values) {
@@ -262,18 +285,240 @@ pub fn import_all(
                 continue;
             }
         };
-        vault.save(&target, &values)?;
+        pending.insert(target.clone(), values);
         summary.sets.push(target);
     }
+    if let Some(dir) = restore_dir {
+        pending.extend(payload.auxiliary);
+        let mut files = files;
+        // Publish the app index last, after its referenced workspace files.
+        files.sort_by_key(|(rel, _)| rel == "apps.json");
+        for (rel, mut bytes) in files {
+            if rel == "apps.json" {
+                let mut lib: crate::apps::Library = serde_json::from_slice(&bytes).map_err(|_| "Invalid app library")?;
+                for app in &mut lib.apps {
+                    for (set, account) in &mut app.accounts {
+                        if let Some(target) = remap.get(&format!("{set}#{account}")) {
+                            if let Some((_, new_id)) = target.split_once('#') {
+                                *account = new_id.to_string();
+                            }
+                        }
+                    }
+                }
+                bytes = serde_json::to_vec_pretty(&lib).map_err(|e| e.to_string())?;
+            }
+            crate::private::export(&dir.join(rel), &bytes)?;
+        }
+    }
+    vault.save_many(&pending)?;
     Ok(summary)
+}
+
+fn decode(data: &[u8], passphrase: &str) -> Result<Payload, String> {
+    let reader = age::armor::ArmoredReader::new(data);
+    let dec = age::Decryptor::new(reader).map_err(|_| "not an AppRecch credentials export".to_string())?;
+    let id = age::scrypt::Identity::new(SecretString::from(passphrase.to_owned()));
+    let r = dec
+        .decrypt(std::iter::once(&id as &dyn age::Identity))
+        .map_err(|_| "wrong passphrase or damaged file".to_string())?;
+    let mut plain = vec![];
+    const MAX_BYTES: u64 = 512 * 1024 * 1024;
+    r.take(MAX_BYTES + 1).read_to_end(&mut plain).map_err(|e| e.to_string())?;
+    if plain.len() as u64 > MAX_BYTES {
+        return Err("Backup exceeds the 512 MiB limit".into());
+    }
+    let payload: Payload = serde_json::from_slice(&plain).map_err(|_| "not an AppRecch credentials export".to_string())?;
+    if payload.format != FORMAT {
+        return Err("not an AppRecch credentials export".into());
+    }
+
+    if !matches!(payload.version, 1 | 2) {
+        return Err("Unsupported backup version".into());
+    }
+    Ok(payload)
+}
+
+const PORTABLE: &[&str] = &["apps.json", "miniprograms.json", "releases.json"];
+const AUX: &[&str] = &["review.", "push.", "mp:"];
+
+fn pack_workspace(dir: &Path, vault: &dyn Vault, p: &mut Payload) -> Result<(), String> {
+    let b64 = base64::engine::general_purpose::STANDARD;
+    for name in PORTABLE {
+        let path = dir.join(name);
+        if path.is_file() && !path.is_symlink() {
+            if *name == "apps.json" {
+                crate::apps::load(&path)?;
+            }
+            p.workspace
+                .insert(name.to_string(), b64.encode(std::fs::read(path).map_err(|e| e.to_string())?));
+        }
+    }
+    let mut pending = vec![dir.join("metadata")];
+    while let Some(path) = pending.pop() {
+        if path.is_symlink() {
+            continue;
+        }
+        if path.is_dir() {
+            for entry in std::fs::read_dir(path).map_err(|e| e.to_string())? {
+                pending.push(entry.map_err(|e| e.to_string())?.path());
+            }
+        } else if path.is_file() {
+            let rel = path
+                .strip_prefix(dir)
+                .map_err(|_| "Invalid media folder")?
+                .to_str()
+                .ok_or("Invalid filename")?
+                .replace('\\', "/");
+            if !portable_path(&rel) {
+                return Err("Unsupported media filename".into());
+            }
+            p.workspace
+                .insert(rel, b64.encode(std::fs::read(path).map_err(|e| e.to_string())?));
+        }
+    }
+    for prefix in AUX {
+        for k in vault.entries(prefix)? {
+            if let Some(mut values) = vault.stored(&k)? {
+                if k.starts_with("mp:") || k.starts_with("push.") {
+                    for (name, v) in values.iter_mut() {
+                        if [
+                            "private_key",
+                            "key_file",
+                            "service_account",
+                            "service_account_json",
+                            "p8_file",
+                            "p8_key",
+                        ]
+                        .contains(&name.as_str())
+                            && !creds::is_inline_file_content(v)
+                            && Path::new(v).is_file()
+                        {
+                            *v = std::fs::read_to_string(&*v).map_err(|_| "Unable to include a referenced key file")?;
+                        }
+                    }
+                }
+                p.auxiliary.insert(k, values);
+            }
+        }
+    }
+    if !p.workspace.is_empty() || !p.auxiliary.is_empty() {
+        p.version = 2;
+    }
+    Ok(())
+}
+
+fn portable_path(rel: &str) -> bool {
+    PORTABLE.contains(&rel)
+        || (rel.starts_with("metadata/")
+            && rel.split('/').all(|part| {
+                !part.is_empty()
+                    && !matches!(part, "." | "..")
+                    && !part.contains([':', '\\', '\0'])
+                    && !part.ends_with([' ', '.'])
+            }))
+}
+
+fn check_paths(dir: &Path, p: &Payload) -> Result<(), String> {
+    for name in p
+        .workspace
+        .keys()
+        .map(String::as_str)
+        .chain(["credential-files", "signing/files"])
+    {
+        let mut path = dir.to_owned();
+        for part in name.split('/') {
+            path.push(part);
+            if path.is_symlink() {
+                return Err("Cannot restore through a symbolic link".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validated_workspace(p: &Payload) -> Result<Vec<(String, Vec<u8>)>, String> {
+    for a in &p.accounts {
+        if creds::set(&a.set).is_none()
+            || a.id.is_empty()
+            || !a.id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        {
+            return Err("Invalid account id".into());
+        }
+    }
+    for (key, v) in &p.sets {
+        if let Some(set) = creds::set(key.split('#').next().unwrap_or(key)) {
+            for field in set.fields.iter().filter(|f| matches!(f.kind, FieldKind::File)) {
+                let Some(raw) = v.get(field.key) else { continue };
+                if !raw.is_empty() && !creds::is_inline_file_content(raw) {
+                    let packed = p
+                        .files
+                        .get(&format!("{key}.{}", field.key))
+                        .ok_or("Missing referenced credential file")?;
+                    base64::engine::general_purpose::STANDARD
+                        .decode(packed)
+                        .map_err(|_| "Damaged credential file")?;
+                }
+            }
+        }
+    }
+    if p.auxiliary.keys().any(|k| !AUX.iter().any(|prefix| k.starts_with(prefix))) {
+        return Err("Invalid auxiliary key".into());
+    }
+    p.workspace
+        .iter()
+        .map(|(rel, data)| {
+            if !portable_path(rel) {
+                return Err("Invalid backup path".into());
+            }
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .map_err(|_| "Invalid backup data")?;
+            if rel == "apps.json" {
+                let lib: crate::apps::Library = serde_json::from_slice(&bytes).map_err(|_| "Invalid app library")?;
+                if lib
+                    .apps
+                    .iter()
+                    .any(|a| a.id.is_empty() || !a.id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+                {
+                    return Err("Invalid app id".into());
+                }
+            }
+            Ok((rel.clone(), bytes))
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct Preview {
+    pub accounts: usize,
+    pub signing: usize,
+    pub files: usize,
+    pub extra: usize,
+    pub conflicts: usize,
+}
+
+pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Preview, String> {
+    let p = decode(data, pass)?;
+    let files = validated_workspace(&p)?;
+    check_paths(dir, &p)?;
+    let mut conflicts = files.iter().filter(|(rel, _)| dir.join(rel).exists()).count();
+    for k in p.sets.keys().chain(p.auxiliary.keys()) {
+        if v.stored(k)?.is_some() {
+            conflicts += 1;
+        }
+    }
+    Ok(Preview {
+        accounts: p.sets.len(),
+        signing: p.signing.len(),
+        files: files.len(),
+        extra: p.auxiliary.len(),
+        conflicts,
+    })
 }
 
 /// Where imported files (e.g. certificates) are written.
 pub fn default_files_dir() -> std::path::PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("AppRecch")
-        .join("credential-files")
+    crate::clients::active_dir().join("credential-files")
 }
 
 /// Default export file name, e.g. `AppRecch-credentials-20261214.age`.
@@ -283,7 +528,11 @@ pub fn default_file_name() -> String {
         .map(|d| (d.as_secs() / 86_400) as i64)
         .unwrap_or(0);
     let (y, m, d) = civil_from_days(days);
-    format!("AppRecch-credentials-{y:04}{m:02}{d:02}.age")
+    format!(
+        "AppRecch-credentials-{y:04}{m:02}{d:02}-{}-{}.age",
+        crate::clients::active(),
+        crate::private::id()
+    )
 }
 
 /// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).

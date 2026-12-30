@@ -6,12 +6,10 @@
 //! accounts at the same store; an app picks one per store.
 //!
 //! Data written before clients existed is moved into the "default"
-//! client the first time AppRecch runs, after copying the old files to a
-//! dated backup folder.
+//! client on first use without creating a second plaintext copy.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -65,22 +63,28 @@ pub fn dir_in(root: &Path, id: &str) -> PathBuf {
     root.join("clients").join(id)
 }
 
-static OVERRIDE: RwLock<Option<String>> = RwLock::new(None);
-
-/// Use this client for the rest of the process (CLI `--client`), without
-/// changing the saved current client.
-pub fn set_override(id: Option<String>) {
-    *OVERRIDE.write().unwrap() = id;
+thread_local! {
+    static OVERRIDE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The client every path and secret lookup uses right now.
-pub fn active() -> String {
-    if let Some(id) = OVERRIDE.read().unwrap().clone() {
-        return id;
+/// Pin a single operation, including its worker threads, to one client.
+pub fn set_override(id: Option<String>) {
+    OVERRIDE.set(id);
+}
+
+pub struct Scope(Option<String>, std::marker::PhantomData<std::rc::Rc<()>>);
+impl Drop for Scope {
+    fn drop(&mut self) {
+        set_override(self.0.take());
     }
-    load_or_migrate(&root(), &crate::creds::RawKeychain)
-        .map(|c| c.current)
-        .unwrap_or_else(|_| DEFAULT.into())
+}
+pub fn enter(id: String) -> Scope {
+    Scope(OVERRIDE.replace(Some(id)), std::marker::PhantomData)
+}
+pub fn active() -> String {
+    OVERRIDE
+        .with_borrow(|x| x.clone())
+        .unwrap_or_else(|| list(&root()).map(|c| c.current).unwrap_or_else(|_| "_unavailable".into()))
 }
 
 pub fn active_dir() -> PathBuf {
@@ -94,55 +98,71 @@ pub fn load(root: &Path) -> Option<Clients> {
 }
 
 fn save(root: &Path, c: &Clients) -> Result<(), String> {
-    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let tmp = root.join("clients.json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(c).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, index_path(root)).map_err(|e| e.to_string())
+    crate::private::directory(root)?;
+    crate::private::write(&index_path(root), &serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?)
 }
 
-/// Files that belong to a client, relative to the data folder.
-const CLIENT_FILES: [&str; 4] = ["apps.json", "status-cache.json", "backup-destinations.json", "signing"];
+const CLIENT_FILES: &[&str] = &[
+    "apps.json",
+    "status-cache.json",
+    "backup-destinations.json",
+    "signing",
+    "releases.json",
+    "metadata",
+    "miniprograms.json",
+];
+const LEGACY_KEYS: &[&str] = &["signing.", "backup.", "review.", "push.", "mp:"];
 
-/// Loads clients.json, creating it (and moving older data into the
-/// default client) the first time. Safe to call any number of times.
+/// Move legacy files without duplicating plaintext. A failed move is resumable.
 pub fn load_or_migrate(root: &Path, raw: &dyn Vault) -> Result<Clients, String> {
+    if let Some(c) = load(root) {
+        if c.clients
+            .iter()
+            .any(|x| x.id.is_empty() || !x.id.bytes().all(|ch| ch.is_ascii_alphanumeric() || ch == b'-' || ch == b'_'))
+            || !c.clients.iter().any(|x| x.id == c.current)
+        {
+            return Err("Invalid client index".into());
+        }
+        return Ok(c);
+    }
+    let _lock = crate::private::lock(&root.join(".clients-migration.lock"), true)?;
     if let Some(c) = load(root) {
         return Ok(c);
     }
+    if index_path(root).exists() {
+        return Err("Invalid client list. Repair the file before continuing".into());
+    }
     let dest = dir_in(root, DEFAULT);
-    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-    let old: Vec<&str> = CLIENT_FILES.iter().copied().filter(|f| root.join(f).exists()).collect();
-    if !old.is_empty() {
-        let backup = root.join(format!("pre-clients-backup-{}", crate::cache::now()));
-        for f in &old {
-            copy_all(&root.join(f), &backup.join(f))?;
+    crate::private::protect(&dest)?;
+    for name in CLIENT_FILES {
+        let src = root.join(name);
+        if !src.exists() {
+            continue;
         }
-        for f in &old {
-            let to = dest.join(f);
-            if !to.exists() {
-                std::fs::rename(root.join(f), &to).map_err(|e| e.to_string())?;
-            }
+        let dst = dest.join(name);
+        if src.is_symlink() || dst.exists() {
+            return Err(format!("Cannot safely migrate {name}. Check both copies"));
         }
+        std::fs::rename(src, dst).map_err(|e| e.to_string())?;
     }
-    // Keychain: copy each saved set and secret to its namespaced entry.
-    // The old entries are left in place (read-only from now on).
     let vault = ClientVault::new(raw, DEFAULT);
-    for s in creds::sets() {
-        if let Ok(Some(v)) = raw.load(s.id) {
-            if vault.load(s.id).ok().flatten().is_none() {
-                vault.save(s.id, &v)?;
+    let mut keys: Vec<String> = creds::sets().iter().map(|s| s.id.to_string()).collect();
+    for prefix in LEGACY_KEYS {
+        keys.extend(raw.entries(prefix)?);
+    }
+    for key in keys {
+        if let Some(values) = raw.stored(&key)? {
+            if let Some(saved) = vault.stored(&key)? {
+                if saved != values {
+                    return Err("Conflicting legacy credentials. Select a backup before migration".into());
+                }
+            } else {
+                vault.save(&key, &values)?;
             }
-        }
-    }
-    let mut other: Vec<String> = vec![];
-    if let Ok(dests) = crate::cloud::list(&dest.join("backup-destinations.json")) {
-        other.extend(dests.iter().map(|d| format!("backup.{}", d.id)));
-    }
-    other.extend(crate::signing::list(&dest.join("signing")).iter().map(|i| format!("signing.{}", i.id)));
-    for id in other {
-        if let Ok(Some(v)) = raw.load(&id) {
-            vault.save(&id, &v)?;
+            if vault.stored(&key)?.as_ref() != Some(&values) {
+                return Err("Cannot verify credential migration".into());
+            }
+            raw.delete(&key)?;
         }
     }
     let c = Clients {
@@ -158,24 +178,8 @@ pub fn load_or_migrate(root: &Path, raw: &dyn Vault) -> Result<Clients, String> 
     Ok(c)
 }
 
-fn copy_all(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
-        std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
-        for e in std::fs::read_dir(from).map_err(|e| e.to_string())? {
-            let e = e.map_err(|e| e.to_string())?;
-            copy_all(&e.path(), &to.join(e.file_name()))?;
-        }
-        Ok(())
-    } else {
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        std::fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string())
-    }
-}
-
 pub fn list(root: &Path) -> Result<Clients, String> {
-    load_or_migrate(root, &crate::creds::RawKeychain)
+    load_or_migrate(root, &crate::creds::FileVault(root.join("secrets.json")))
 }
 
 /// Finds a client by id or name (case-insensitive).
@@ -195,18 +199,9 @@ fn new_id(name: &str, taken: &[Client]) -> String {
         .take(16)
         .collect::<String>()
         .to_lowercase();
-    let mut h: u64 = 1469598103934665603;
-    for b in format!("{name}{}", crate::cache::now()).bytes() {
-        h = (h ^ b as u64).wrapping_mul(1099511628211);
-    }
-    let mut id = if base.is_empty() {
-        format!("c-{:08x}", h as u32)
-    } else {
-        base
-    };
-    while taken.iter().any(|c| c.id == id) || id == DEFAULT {
-        id = format!("{id}-{:04x}", h as u16);
-        h = h.rotate_left(7);
+    let mut id = format!("{}-{}", if base.is_empty() { "c" } else { &base }, crate::private::id());
+    while taken.iter().any(|c| c.id == id) {
+        id = crate::private::id();
     }
     id
 }
@@ -226,7 +221,7 @@ pub fn add(root: &Path, name: &str, note: &str) -> Result<Client, String> {
         note: note.trim().into(),
         color: None,
     };
-    std::fs::create_dir_all(dir_in(root, &client.id)).map_err(|e| e.to_string())?;
+    crate::private::protect(&dir_in(root, &client.id))?;
     c.clients.push(client.clone());
     save(root, &c)?;
     Ok(client)
@@ -254,8 +249,7 @@ pub fn set_current(root: &Path, id: &str) -> Result<Clients, String> {
     Ok(c)
 }
 
-/// Removes a client from the list. Its folder is moved to
-/// `deleted-clients/` (not erased) and its saved secrets are deleted.
+/// Permanently remove the selected client and all its private files.
 pub fn remove(root: &Path, raw: &dyn Vault, id: &str) -> Result<Clients, String> {
     let mut c = list(root)?;
     if c.clients.len() == 1 {
@@ -264,18 +258,21 @@ pub fn remove(root: &Path, raw: &dyn Vault, id: &str) -> Result<Clients, String>
     let Some(i) = c.clients.iter().position(|x| x.id == id) else {
         return Err("no such client".into());
     };
-    let v = ClientVault::new(raw, id);
-    for a in accounts(&dir_in(root, id)) {
-        let _ = v.delete(&a.key());
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("invalid client id".into());
     }
-    for s in creds::sets() {
-        let _ = v.delete(s.id);
+    raw.purge(&format!("client.{id}."))?;
+    if id == DEFAULT {
+        for s in creds::sets() {
+            raw.delete(s.id)?;
+        }
+        for prefix in LEGACY_KEYS {
+            raw.purge(prefix)?;
+        }
     }
     let from = dir_in(root, id);
     if from.exists() {
-        let to = root.join("deleted-clients").join(format!("{id}-{}", crate::cache::now()));
-        std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
-        std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        std::fs::remove_dir_all(from).map_err(|e| e.to_string())?;
     }
     c.clients.remove(i);
     if c.current == id {
@@ -315,8 +312,22 @@ pub fn add_account(dir: &Path, set: &str, label: &str) -> Result<Account, String
     if creds::set(set).is_none() {
         return Err(format!("unknown account type {set}"));
     }
+    let counter = dir.join(format!(".next-{set}"));
+    let _lock = crate::private::lock(&dir.join(".account-create.lock"), true)?;
     let mut list = accounts(dir);
-    let n = (2..).find(|n| !list.iter().any(|a| a.set == set && a.id == format!("a{n}"))).unwrap();
+    let n = std::fs::read_to_string(&counter)
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(2)
+        .max(
+            list.iter()
+                .filter(|a| a.set == set)
+                .filter_map(|a| a.id.strip_prefix('a')?.parse::<u64>().ok())
+                .max()
+                .unwrap_or(1)
+                + 1,
+        );
+    crate::private::write(&counter, (n + 1).to_string().as_bytes())?;
     let a = Account {
         id: format!("a{n}"),
         set: set.into(),
@@ -324,8 +335,11 @@ pub fn add_account(dir: &Path, set: &str, label: &str) -> Result<Account, String
     };
     list.push(a.clone());
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    std::fs::write(accounts_path(dir), serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    crate::private::write(
+        &accounts_path(dir),
+        &serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(a)
 }
 
@@ -333,8 +347,11 @@ pub fn rename_account(dir: &Path, set: &str, id: &str, label: &str) -> Result<()
     let mut list = accounts(dir);
     let a = list.iter_mut().find(|a| a.set == set && a.id == id).ok_or("no such account")?;
     a.label = label.trim().into();
-    std::fs::write(accounts_path(dir), serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    crate::private::write(
+        &accounts_path(dir),
+        &serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn remove_account(dir: &Path, vault: &dyn Vault, set: &str, id: &str) -> Result<(), String> {
@@ -344,9 +361,17 @@ pub fn remove_account(dir: &Path, vault: &dyn Vault, set: &str, id: &str) -> Res
     if list.len() == before {
         return Err("no such account".into());
     }
+    let path = dir.join("apps.json");
+    let apps = crate::apps::load(&path)?;
+    if apps.apps.iter().any(|a| a.accounts.get(set).is_some_and(|k| k == id)) {
+        return Err("Reassign the apps bound to this account before deleting it.".into());
+    }
     vault.delete(&format!("{set}#{id}"))?;
-    std::fs::write(accounts_path(dir), serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    crate::private::write(
+        &accounts_path(dir),
+        &serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
 }
 
 // ---- secret id namespacing ----
@@ -387,6 +412,26 @@ pub fn client_env(client: &str, set_id: &str) -> Option<Values> {
 }
 
 impl Vault for ClientVault<'_> {
+    fn save_many(&self, pending: &BTreeMap<String, Values>) -> Result<(), String> {
+        self.inner.save_many(
+            &pending
+                .iter()
+                .map(|(k, v)| (namespaced(&self.client, k), v.clone()))
+                .collect(),
+        )
+    }
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        let namespace = format!("client.{}.", self.client);
+        Ok(self
+            .inner
+            .entries(&format!("{namespace}{prefix}"))?
+            .into_iter()
+            .filter_map(|k| k.strip_prefix(&namespace).map(str::to_owned))
+            .collect())
+    }
+    fn stored(&self, id: &str) -> Result<Option<Values>, String> {
+        self.inner.stored(&namespaced(&self.client, id))
+    }
     fn load(&self, id: &str) -> Result<Option<Values>, String> {
         if !id.contains('#') {
             if let Some(v) = client_env(&self.client, id) {
@@ -424,6 +469,17 @@ impl Vault for AccountVault<'_> {
     }
     fn delete(&self, id: &str) -> Result<(), String> {
         self.inner.delete(id)
+    }
+}
+
+pub fn app_vault<'a>(app: &crate::apps::App, store: &str, inner: &'a dyn Vault) -> Box<dyn Vault + 'a> {
+    match creds::set_for_store(store).and_then(|set| Some((set, app.accounts.get(set)?))) {
+        Some((set, account)) => Box::new(AccountVault {
+            inner,
+            set: set.into(),
+            account: account.clone(),
+        }),
+        None => Box::new(ClientVaultRef(inner)),
     }
 }
 
@@ -481,10 +537,9 @@ mod tests {
             .filter_map(|e| e.ok())
             .filter(|e| e.file_name().to_string_lossy().starts_with("pre-clients-backup-"))
             .collect();
-        assert_eq!(backups.len(), 1);
-        assert!(backups[0].path().join("apps.json").is_file());
+        assert!(backups.is_empty());
         assert!(raw.load("client.default.oppo.default").unwrap().is_some());
-        assert!(raw.load("oppo").unwrap().is_some(), "old entry kept");
+        assert!(raw.load("oppo").unwrap().is_none());
         // Idempotent: a second run changes nothing.
         std::fs::write(root.join("apps.json"), "new").unwrap();
         load_or_migrate(&root, &raw).unwrap();
@@ -520,12 +575,20 @@ mod tests {
         let acc = add_account(&dir_in(&root, &acme.id), "huawei", "海外主体").unwrap();
         assert_eq!(acc.key(), "huawei#a2");
         assert_eq!(add_account(&dir_in(&root, &acme.id), "huawei", "x").unwrap().id, "a3");
-        ClientVault::new(&raw, &acme.id).save("huawei", &vals("client_id", "x")).unwrap();
+        ClientVault::new(&raw, &acme.id)
+            .save("huawei", &vals("client_id", "x"))
+            .unwrap();
+        for key in ["backup.b", "signing.s", "push.a.oppo", "review.a", "mp:demo", "huawei#a2"] {
+            ClientVault::new(&raw, &acme.id).save(key, &vals("field", "fixture")).unwrap();
+        }
         let c = remove(&root, &raw, &acme.id).unwrap();
+        assert!(raw.entries(&format!("client.{}.", acme.id)).unwrap().is_empty());
         assert_eq!(c.current, DEFAULT);
         assert!(raw.load(&format!("client.{}.huawei.default", acme.id)).unwrap().is_none());
-        assert!(root.join("deleted-clients").is_dir());
+        assert!(!dir_in(&root, &acme.id).exists());
         assert!(remove(&root, &raw, DEFAULT).is_err());
+        let again = add(&root, "Acme 科技", "").unwrap();
+        assert_ne!(acme.id, again.id);
     }
 }
 

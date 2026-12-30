@@ -140,25 +140,49 @@ impl Apple {
         Ok((str_of(&app["id"]).unwrap_or_default(), str_of(&app["attributes"]["name"])))
     }
 
-    fn find_valid_build(
-        &self,
-        t: &dyn Transport,
-        app_id: &str,
-        version_code: Option<i64>,
-    ) -> Result<Option<String>> {
-        let mut breq = Request::get(format!("{API}/builds"))
+    fn find_valid_build(&self, t: &dyn Transport, app_id: &str, info: &PackageInfo) -> Result<Option<String>> {
+        let version = info
+            .build_version
+            .clone()
+            .or_else(|| info.version_code.map(|x| x.to_string()))
+            .filter(|x| !x.is_empty())
+            .ok_or_else(|| StoreError::new(ErrorKind::Local, "Missing build identifier"))?;
+        let short = info
+            .version_name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| StoreError::new(ErrorKind::Local, "Missing marketing version"))?;
+        let req = Request::get(format!("{API}/builds"))
             .query("filter[app]", app_id)
             .query("filter[processingState]", "VALID")
-            .query("sort", "-uploadedDate")
-            .query("limit", "10");
-        if let Some(vc) = version_code {
-            breq = breq.query("filter[version]", &vc.to_string());
-        }
-        let bj = self.get(t, breq, "builds")?;
-        Ok(bj["data"]
+            .query("filter[version]", &version)
+            .query("include", "preReleaseVersion")
+            .query("fields[preReleaseVersions]", "version,platform")
+            .query("limit", "200");
+        let response = self.get(t, req, "builds")?;
+        let mut matches = vec![];
+        for b in response["data"]
             .as_array()
-            .and_then(|a| a.first())
-            .and_then(|b| str_of(&b["id"])))
+            .ok_or_else(|| StoreError::api("builds", "Invalid build list"))?
+        {
+            if b["attributes"]["version"].as_str() != Some(&version) || b["attributes"]["processingState"] != "VALID" {
+                continue;
+            }
+            let id = b["relationships"]["preReleaseVersion"]["data"]["id"]
+                .as_str()
+                .ok_or_else(|| StoreError::api("builds", "Cannot confirm build platform"))?;
+            let pre = response["included"]
+                .as_array()
+                .and_then(|a| a.iter().find(|p| p["type"] == "preReleaseVersions" && p["id"] == id))
+                .ok_or_else(|| StoreError::api("builds", "Cannot confirm build version"))?;
+            if pre["attributes"]["platform"] == self.platform && pre["attributes"]["version"] == short {
+                matches.push(str_of(&b["id"]).ok_or_else(|| StoreError::api("builds", "Missing build id"))?);
+            }
+        }
+        if matches.len() > 1 || response["links"]["next"].is_string() {
+            return Err(StoreError::api("builds", "Ambiguous build selection"));
+        }
+        Ok(matches.pop())
     }
 
     /// Uploads an `.ipa` or `.pkg` directly via Apple's WWDC25 Build Uploads REST API
@@ -195,15 +219,12 @@ impl Apple {
         } else {
             "com.apple.ipa"
         };
-        let short_ver = info
-            .version_name
-            .as_deref()
-            .filter(|s| !s.is_empty())
-            .unwrap_or("1.0.0");
+        let short_ver = info.version_name.as_deref().filter(|s| !s.is_empty()).unwrap_or("1.0.0");
         let bundle_ver = info
-            .version_code
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "1".into());
+            .build_version
+            .clone()
+            .or_else(|| info.version_code.map(|v| v.to_string()))
+            .ok_or_else(|| StoreError::new(ErrorKind::Local, "Missing build identifier"))?;
 
         // 1. Reserve buildUpload
         let bu = self.send_json(
@@ -342,7 +363,7 @@ impl Apple {
                 return Err(StoreError::api("BUILD_UPLOAD_FAILED", detail));
             }
             if st == "COMPLETE" {
-                if let Some(bid) = self.find_valid_build(t, app_id, info.version_code)? {
+                if let Some(bid) = self.find_valid_build(t, app_id, info)? {
                     return Ok(Some(bid));
                 }
             }
@@ -928,10 +949,17 @@ impl Adapter for Apple {
         let mut calls = vec![
             PlannedCall::new("check", "GET", format!("{API}/builds"))
                 .param("bundleId", &info.package)
-                .param("version", info.version_code.map(|v| v.to_string()).unwrap_or_default()),
+                .param(
+                    "version",
+                    info.build_version
+                        .clone()
+                        .or_else(|| info.version_code.map(|v| v.to_string()))
+                        .unwrap_or_default(),
+                ),
             PlannedCall::new("upload", "POST", format!("{API}/buildUploads"))
                 .param("platform", self.platform)
                 .param("file", &info.file_name),
+            PlannedCall::new("compliance", "GET", format!("{API}/builds/{{buildId}}")),
             PlannedCall::new("draft", "POST", format!("{API}/appStoreVersions"))
                 .param("platform", self.platform)
                 .param("versionString", info.version_name.as_deref().unwrap_or("")),
@@ -968,9 +996,7 @@ impl Adapter for Apple {
         let (app_id, _) = self.find_app(t, &info.package).map_err(|e| ("app_id".into(), e))?;
         done.push("app_id".into());
 
-        let existing_build = self
-            .find_valid_build(t, &app_id, info.version_code)
-            .map_err(|e| ("check".into(), e))?;
+        let existing_build = self.find_valid_build(t, &app_id, info).map_err(|e| ("check".into(), e))?;
         done.push("check".into());
 
         let build_id = if let Some(bid) = existing_build {
@@ -1008,6 +1034,25 @@ impl Adapter for Apple {
                 ),
             ));
         };
+
+        // This declaration belongs to the publisher. Never guess or write it.
+        let bj = self
+            .get(
+                t,
+                Request::get(format!("{API}/builds/{build_id}")).query("fields[builds]", "usesNonExemptEncryption"),
+                "check build encryption",
+            )
+            .map_err(|e| ("compliance".into(), e))?;
+        if !bj["data"]["attributes"]["usesNonExemptEncryption"].is_boolean() {
+            return Err((
+                "compliance".into(),
+                StoreError::new(
+                    ErrorKind::Local,
+                    "Confirm export compliance in App Store Connect before submitting.",
+                ),
+            ));
+        }
+        done.push("compliance".into());
 
         let vj = self
             .get(
@@ -1069,31 +1114,6 @@ impl Adapter for Apple {
             })?
         };
         done.push("draft".into());
-
-        // Auto-declare standard non-exempt encryption = false when the uploaded build
-        // has no ITSAppUsesNonExemptEncryption value yet, avoiding reviewSubmission rejection.
-        if let Ok(bj) = self.get(
-            t,
-            Request::get(format!("{API}/builds/{build_id}"))
-                .query("fields[builds]", "usesNonExemptEncryption"),
-            "check build encryption",
-        ) {
-            if bj["data"]["attributes"]["usesNonExemptEncryption"].is_null() {
-                let _ = self.send_json(
-                    t,
-                    crate::http::Method::Patch,
-                    format!("{API}/builds/{build_id}"),
-                    json!({
-                        "data": {
-                            "type": "builds",
-                            "id": build_id,
-                            "attributes": { "usesNonExemptEncryption": false }
-                        }
-                    }),
-                    "set export compliance",
-                );
-            }
-        }
 
         let bind_body = json!({
             "data": { "type": "builds", "id": build_id }
@@ -1410,8 +1430,17 @@ mod tests {
 
     #[test]
     fn release_uploads_ipa_via_build_uploads_api() {
+        upload_with_compliance(true)
+    }
+
+    #[test]
+    fn unknown_compliance_does_not_declare_or_submit() {
+        upload_with_compliance(false)
+    }
+
+    fn upload_with_compliance(known: bool) {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let d = tmp("upload");
+        let d = tmp(if known { "upload" } else { "compliance" });
         let ipa_path = d.join("demo.ipa");
         let payload = b"0123456789ABCDEF";
         std::fs::write(&ipa_path, payload).unwrap();
@@ -1425,7 +1454,9 @@ mod tests {
                 if builds_calls.fetch_add(1, Ordering::SeqCst) == 0 {
                     MockTransport::ok(r#"{"data":[]}"#)
                 } else {
-                    MockTransport::ok(r#"{"data":[{"type":"builds","id":"b-new","attributes":{"version":"42","processingState":"VALID"}}]}"#)
+                    MockTransport::ok(
+                        r#"{"data":[{"type":"builds","id":"b-new","attributes":{"version":"42","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"id":"pre"}}}}],"included":[{"type":"preReleaseVersions","id":"pre","attributes":{"version":"1.2.15","platform":"IOS"}}]}"#,
+                    )
                 }
             } else if req.url.ends_with("/buildUploads") && req.method == crate::http::Method::Post {
                 MockTransport::ok(r#"{"data":{"type":"buildUploads","id":"bu-1"}}"#)
@@ -1449,9 +1480,12 @@ mod tests {
             } else if req.url.ends_with("/appStoreVersions") && req.method == crate::http::Method::Post {
                 MockTransport::ok(r#"{"data":{"type":"appStoreVersions","id":"v-1"}}"#)
             } else if req.url.ends_with("/builds/b-new") && req.method == crate::http::Method::Get {
-                MockTransport::ok(r#"{"data":{"type":"builds","id":"b-new","attributes":{"usesNonExemptEncryption":null}}}"#)
-            } else if req.url.ends_with("/builds/b-new") && req.method == crate::http::Method::Patch {
-                MockTransport::ok(r#"{"data":{"type":"builds","id":"b-new","attributes":{"usesNonExemptEncryption":false}}}"#)
+                if !known {
+                    return MockTransport::ok(r#"{"data":{"attributes":{"usesNonExemptEncryption":null}}}"#);
+                }
+                MockTransport::ok(
+                    r#"{"data":{"type":"builds","id":"b-new","attributes":{"usesNonExemptEncryption":false}}}"#,
+                )
             } else if req.url.ends_with("/appStoreVersions/v-1/relationships/build") {
                 MockTransport::ok("")
             } else if req.url.ends_with("/appStoreVersions/v-1/appStoreVersionLocalizations") {
@@ -1486,7 +1520,14 @@ mod tests {
         };
         let mut done = vec![];
         let adapter = Apple::new(creds(&d).load("apple").unwrap().unwrap(), "IOS");
-        let sub_id = adapter.release(&t, &info, &input, &mut done).unwrap();
+        let result = adapter.release(&t, &info, &input, &mut done);
+        if !known {
+            assert_eq!(result.unwrap_err().0, "compliance");
+            assert!(t.requests.lock().unwrap().last().unwrap().url.ends_with("/builds/b-new"));
+            let _ = std::fs::remove_dir_all(d);
+            return;
+        }
+        let sub_id = result.unwrap();
         assert_eq!(sub_id.as_deref(), Some("rs-1"));
         assert!(done.contains(&"upload".to_string()));
         assert!(done.contains(&"submit".to_string()));
@@ -1497,5 +1538,38 @@ mod tests {
             assert_eq!(v["data"]["attributes"]["sourceFileChecksums"]["file"]["hash"].as_str(), Some(expected_md5.as_str()));
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn builds_require_exact_platform_version_and_build() {
+        let d = tmp("match");
+        let adapter = Apple::new(creds(&d).load("apple").unwrap().unwrap(), "IOS");
+        let mut info = PackageInfo {
+            version_name: Some("2.3".into()),
+            build_version: Some("2.3.42".into()),
+            ..Default::default()
+        };
+        let mock = |n: usize| {
+            MockTransport::new(move |_| {
+                let entry = json!({"id":"correct","attributes":{"version":"2.3.42","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"id":"pre"}}}});
+                let data = json!({"data":vec![entry;n],"included":[{"id":"pre","type":"preReleaseVersions","attributes":{"version":"2.3","platform":"IOS"}}]});
+                MockTransport::ok(&data.to_string())
+            })
+        };
+        assert_eq!(
+            adapter.find_valid_build(&mock(1), "app", &info).unwrap().as_deref(),
+            Some("correct")
+        );
+        assert!(adapter.find_valid_build(&mock(2), "app", &info).is_err());
+        let mac = Apple::new(creds(&d).load("apple").unwrap().unwrap(), "MAC_OS");
+        assert!(mac.find_valid_build(&mock(1), "app", &info).unwrap().is_none());
+        info.build_version = Some("42".into());
+        assert!(adapter.find_valid_build(&mock(1), "app", &info).unwrap().is_none());
+        info.build_version = Some("2.3.42".into());
+        info.version_name = Some("3".into());
+        assert!(adapter.find_valid_build(&mock(1), "app", &info).unwrap().is_none());
+        info.build_version = None;
+        assert!(adapter.find_valid_build(&mock(1), "app", &info).is_err());
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

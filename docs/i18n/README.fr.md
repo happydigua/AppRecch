@@ -31,7 +31,7 @@ AppRecch est un gestionnaire de publication **100 % local et sans serveur interm
 - **Mini-programmes WeChat, Alipay et Douyin** : détection automatique de la plateforme, de l'AppID et de la version (`manifest.json` / `package.json`) depuis le dossier local, envoi en un clic et accès direct à la console de soumission.
 - **Assistant de publication en 3 étapes + vérifications locales** : détection des nouveaux paquets, exclusion automatique des boutiques déjà en cours de validation, contrôles de signature/métadonnées et progression réelle en temps réel.
 - **Fiches boutique, captures d'écran et certificats centralisés** : synchronisation des textes et visuels avec adaptation aux formats exigés, et coffre local pour clés Android, HarmonyOS et Apple.
-- **100 % local et sauvegarde chiffrée** : zéro serveur tiers ; secrets stockés localement (`0600`) avec export chiffré `age` ou sauvegarde vers votre propre bucket COS / OSS / S3.
+- **Export et restauration locale chiffrée (fichier .age)**  L’archive chiffrée inclut les applications, médias, historique, signatures et accès aux boutiques, notifications et mini-applications. Variables d’environnement, clés cloud et paquets sont exclus. [0.1.16](../upgrade-0.1.16.md#english)
 - **Application de bureau + CLI (`--json`) + serveur MCP** : prêt pour Claude Code, Codex, Gemini CLI et Cursor.
 
 ---

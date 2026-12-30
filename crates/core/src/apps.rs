@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::store;
+use crate::{creds::Vault, store};
 
 /// Test account and review notes sent to app stores during submission.
 /// Saved as defaults on [`App`] and optionally overridden per [`crate::release::ReleaseInput`].
@@ -197,8 +197,13 @@ pub struct App {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub copyright_number: String,
     /// Default test account and review notes reused across submissions.
-    #[serde(default, skip_serializing_if = "ReviewInfo::is_empty")]
+    // Write-only input and legacy field. Never serialize to a public result.
+    #[serde(default, skip_serializing)]
     pub review_info: ReviewInfo,
+    #[serde(default, skip_serializing)]
+    pub clear_review: bool,
+    #[serde(default)]
+    pub review_configured: bool,
     /// Last release notes (更新说明) used for this app, pre-filled on the next submission.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub last_release_notes: String,
@@ -242,23 +247,74 @@ pub fn default_path() -> PathBuf {
     crate::clients::active_dir().join("apps.json")
 }
 
-pub fn load(path: &Path) -> Result<Library, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
+fn review_store(path: &Path, id: &str) -> Result<(crate::creds::FileVault, String), String> {
+    let dir = path.parent().ok_or("no application directory")?;
+    let clients = dir
+        .parent()
+        .filter(|p| p.ends_with("clients"))
+        .ok_or("review credentials require a client")?;
+    let client = dir.file_name().and_then(|s| s.to_str()).ok_or("invalid client")?;
+    let root = clients.parent().ok_or("no data directory")?;
+    Ok((
+        crate::creds::FileVault(root.join("secrets.json")),
+        crate::clients::namespaced(client, &format!("review.{id}")),
+    ))
+}
+
+pub fn review(path: &Path, app: &App) -> Result<ReviewInfo, String> {
+    if !app.review_configured {
+        return Ok(ReviewInfo::default());
     }
+    let (v, k) = review_store(path, &app.id)?;
+    let value = v
+        .load(&k)?
+        .ok_or("Saved reviewer credentials unavailable. Update the app before submitting.")?;
+    serde_json::from_value(serde_json::json!(value)).map_err(|_| "Invalid saved reviewer data".into())
+}
+
+fn persist_review(path: &Path, app: &mut App) -> Result<(), String> {
+    let input = std::mem::take(&mut app.review_info).normalized();
+    if input.is_empty() && !app.clear_review {
+        return Ok(());
+    }
+    let (v, k) = review_store(path, &app.id)?;
+    if app.clear_review {
+        v.delete(&k)?;
+        app.clear_review = false;
+        app.review_configured = false;
+    } else {
+        let values = serde_json::from_value(serde_json::json!(input)).map_err(|_| "Invalid reviewer data")?;
+        v.save(&k, &values)?;
+        app.review_configured = true;
+    }
+    Ok(())
+}
+
+pub fn load(path: &Path) -> Result<Library, String> {
+    let mut lib: Library = match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|_| "Invalid application library".to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Library::default()),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    // Keep the legacy file until every secret has been saved.
+    if lib.apps.iter().any(|a| !a.review_info.is_empty()) {
+        for a in &mut lib.apps {
+            a.clear_review = false;
+            persist_review(path, a)?;
+        }
+        save(path, &lib)?;
+    }
+    Ok(lib)
 }
 
 fn save(path: &Path, lib: &Library) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(lib).map_err(|e| e.to_string())?;
-    // Write then rename, so a crash never leaves a half-written file.
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::private::write(path, &serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?)
+}
+
+pub fn public_summary(a: &App) -> serde_json::Value {
+    serde_json::json!({"id":a.id,"name":a.name,"stores":a.stores,"store_ids":a.store_ids,
+        "android_package":a.android_package,"harmony_bundle":a.harmony_bundle,"ios_bundle_id":a.ios_bundle_id,
+        "review_configured":a.review_configured})
 }
 
 fn new_id() -> String {
@@ -323,9 +379,15 @@ pub fn upsert(path: &Path, mut app: App) -> Result<Library, String> {
         .iter_mut()
         .find(|a| !app.id.is_empty() && a.id == app.id)
     {
-        Some(existing) => *existing = app,
+        Some(existing) => {
+            app.review_configured = existing.review_configured;
+            persist_review(path, &mut app)?;
+            *existing = app;
+        }
         None => {
             app.id = new_id();
+            app.review_configured = false;
+            persist_review(path, &mut app)?;
             lib.current = Some(app.id.clone());
             lib.apps.push(app);
         }
@@ -336,6 +398,15 @@ pub fn upsert(path: &Path, mut app: App) -> Result<Library, String> {
 
 pub fn delete(path: &Path, id: &str) -> Result<Library, String> {
     let mut lib = load(path)?;
+    if let Some(app) = lib.apps.iter().find(|a| a.id == id) {
+        if let Ok((v, k)) = review_store(path, &app.id) {
+            v.delete(&k)?;
+            let (prefix, _) = k.split_once("review.").ok_or("Invalid review key")?;
+            v.purge(&format!("{prefix}push.{id}."))?;
+        } else if app.review_configured {
+            return Err("Missing credential store".into());
+        }
+    }
     lib.apps.retain(|a| a.id != id);
     if lib.current.as_deref() == Some(id) {
         lib.current = lib.apps.first().map(|a| a.id.clone());

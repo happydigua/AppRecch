@@ -140,6 +140,25 @@ impl Microsoft {
     }
 }
 
+fn package_archive(info: &PackageInfo, path: &std::path::Path) -> std::result::Result<tempfile::NamedTempFile, String> {
+    if info.file_name.contains(['/', '\\']) || info.file_name.is_empty() {
+        return Err("Invalid package filename".into());
+    }
+    let mut output = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+    let mut z = zip::ZipWriter::new(output.as_file_mut());
+    z.start_file(
+        &info.file_name,
+        zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .large_file(info.size > u32::MAX as u64),
+    )
+    .map_err(|e| e.to_string())?;
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    std::io::copy(&mut f, &mut z).map_err(|e| e.to_string())?;
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(output)
+}
+
 impl Adapter for Microsoft {
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.auth(t)?;
@@ -199,6 +218,7 @@ impl Adapter for Microsoft {
         let sub = str_of(&app["pendingApplicationSubmission"]["id"])
             .or_else(|| str_of(&app["lastPublishedApplicationSubmission"]["id"]));
         let mut state = RemoteState {
+            package: str_of(&app["packageIdentityName"]).unwrap_or_default(),
             app_id: Some(app_id.clone()),
             app_name: str_of(&app["primaryName"]),
             ..Default::default()
@@ -318,19 +338,24 @@ impl Adapter for Microsoft {
     }
 
     fn release_calls(&self, info: &PackageInfo, input: &ReleaseInput) -> Result<Vec<PlannedCall>> {
+        let target = input.store_app_id.as_deref().unwrap_or(&info.package);
         Ok(vec![
-            PlannedCall::new("draft", "POST", format!("{API}/applications/{}/submissions", info.package)),
-            PlannedCall::new("upload", "PUT", "https://<azure-blob-sas-url>")
-                .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
+            PlannedCall::new("draft", "POST", format!("{API}/applications/{}/submissions", target)),
             {
-                let mut bc = PlannedCall::new("bind", "PUT", format!("{API}/applications/{}/submissions/{{subId}}", info.package))
+                let mut bc = PlannedCall::new("bind", "PUT", format!("{API}/applications/{}/submissions/{{subId}}", target))
                     .param("releaseNotes", &input.notes);
                 if let Some(nc) = input.review_info.combined_text(4000) {
                     bc = bc.param("notesForCertification", nc);
                 }
                 bc
             },
-            PlannedCall::new("submit", "POST", format!("{API}/applications/{}/submissions/{{subId}}/commit", info.package)),
+            PlannedCall::new("upload", "PUT", "https://<azure-blob-sas-url>")
+                .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
+            PlannedCall::new(
+                "submit",
+                "POST",
+                format!("{API}/applications/{}/submissions/{{subId}}/commit", target),
+            ),
         ])
     }
 
@@ -343,7 +368,17 @@ impl Adapter for Microsoft {
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(|e| ("auth".into(), e))?;
         done.push("auth".into());
-        let app = self.find_app(t, &info.package).map_err(|e| ("app_id".into(), e))?;
+        let app = self
+            .find_app(t, input.store_app_id.as_deref().unwrap_or(&info.package))
+            .map_err(|e| ("app_id".into(), e))?;
+        if app["packageIdentityName"].as_str() != Some(info.package.as_str()) {
+            return Err((
+                "check".into(),
+                StoreError::new(ErrorKind::Local, "Windows identity does not match the selected Store ID"),
+            ));
+        }
+        let archive = package_archive(info, &input.package_path)
+            .map_err(|e| ("package".into(), StoreError::new(ErrorKind::Local, e)))?;
         let app_id = str_of(&app["id"]).unwrap_or_default();
         done.push("app_id".into());
 
@@ -365,19 +400,6 @@ impl Adapter for Microsoft {
                 StoreError::api("no_upload_url", "submission detail: missing fileUploadUrl"),
             )
         })?;
-        let mut ureq = Request::with_method(crate::http::Method::Put, upload_url)
-            .header("x-ms-blob-type", "BlockBlob")
-            .header("Content-Type", "application/octet-stream");
-        ureq.body = crate::http::Body::File(input.package_path.clone());
-        let ur = send(t, &ureq).map_err(|e| ("upload".into(), e))?;
-        if !(200..300).contains(&ur.status) {
-            return Err((
-                "upload".into(),
-                StoreError::api(ur.status.to_string(), format!("blob upload failed: {}", ur.text)),
-            ));
-        }
-        done.push("upload".into());
-
         if let Some(pkgs) = sub["applicationPackages"].as_array_mut() {
             pkgs.push(json!({
                 "fileName": info.file_name,
@@ -412,6 +434,19 @@ impl Adapter for Microsoft {
             .map_err(|e| ("bind".into(), e))?;
         done.push("bind".into());
 
+        let mut ureq = Request::with_method(crate::http::Method::Put, upload_url)
+            .header("x-ms-blob-type", "BlockBlob")
+            .header("Content-Type", "application/octet-stream");
+        ureq.body = crate::http::Body::File(archive.path().to_owned());
+        let ur = send(t, &ureq).map_err(|e| ("upload".into(), e))?;
+        if !(200..300).contains(&ur.status) {
+            return Err((
+                "upload".into(),
+                StoreError::api(ur.status.to_string(), "Archive upload failed"),
+            ));
+        }
+        done.push("upload".into());
+
         let creq = Request::post(format!("{API}/applications/{app_id}/submissions/{sub_id}/commit"))
             .header("Authorization", &format!("Bearer {tok}"));
         ok(&send(t, &creq).map_err(|e| ("submit".into(), e))?, "commit submission")
@@ -432,7 +467,7 @@ mod tests {
             &[
                 ("tenant_id", "tenant-1"),
                 ("client_id", "client-1"),
-                ("client_secret", "secret-123456"),
+                ("client_secret", "mock"),
             ],
         )
     }
@@ -499,5 +534,61 @@ mod tests {
         let t = MockTransport::new(|_| MockTransport::ok("{}"));
         let e = super::super::list_apps(&v, &t, "oppo").unwrap_err();
         assert_eq!(e.kind, super::super::ErrorKind::Unsupported);
+    }
+
+    #[test]
+    fn register_then_upload_a_zip_then_commit() {
+        use crate::http::{Body, Method};
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("example.msix");
+        std::fs::write(&file, b"fixture-bytes").unwrap();
+        let t = MockTransport::new(|req| {
+            if req.url.contains("login.microsoftonline.com") {
+                return MockTransport::ok(r#"{"access_token":"mock"}"#);
+            }
+            if req.url.ends_with("/applications?top=100") {
+                return MockTransport::ok(
+                    r#"{"value":[{"id":"store-id","packageIdentityName":"Demo.App","pendingApplicationSubmission":{"id":"submission-id"}}]}"#,
+                );
+            }
+            if req.url.ends_with("/applications/store-id/submissions/submission-id") {
+                if req.method == Method::Get {
+                    return MockTransport::ok(
+                        r#"{"fileUploadUrl":"https://blob.example.invalid/test","applicationPackages":[]}"#,
+                    );
+                }
+                assert_eq!(req.method, Method::Put);
+                let Body::Json(body) = &req.body else {
+                    panic!("expected metadata")
+                };
+                assert_eq!(body["applicationPackages"][0]["fileName"], "example.msix");
+                assert_eq!(body["applicationPackages"][0]["fileStatus"], "PendingUpload");
+            } else if req.url == "https://blob.example.invalid/test" {
+                assert!(!req.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("Authorization")));
+                let Body::File(zip) = &req.body else {
+                    panic!("missing archive")
+                };
+                let mut archive = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
+                assert_eq!(archive.len(), 1);
+                assert_eq!(archive.by_index(0).unwrap().name(), "example.msix");
+            } else {
+                assert!(req.url.ends_with("/applications/store-id/submissions/submission-id/commit"));
+            }
+            MockTransport::ok("{}")
+        });
+        let info = PackageInfo {
+            package: "Demo.App".into(),
+            file_name: "example.msix".into(),
+            ..Default::default()
+        };
+        let input = ReleaseInput {
+            store_app_id: Some("store-id".into()),
+            package_path: file,
+            ..Default::default()
+        };
+        let mut done = vec![];
+        let adapter = Microsoft::new(creds().load("microsoft").unwrap().unwrap());
+        adapter.release(&t, &info, &input, &mut done).unwrap();
+        assert!(done.ends_with(&["bind".into(), "upload".into(), "submit".into()]));
     }
 }

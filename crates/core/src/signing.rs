@@ -125,27 +125,11 @@ pub fn list(dir: &Path) -> Vec<Item> {
 }
 
 fn write_index(dir: &Path, items: &[Item]) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join("signing.json.tmp");
-    std::fs::write(
-        &tmp,
-        serde_json::to_string_pretty(items).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, index_path(dir)).map_err(|e| e.to_string())
+    crate::private::write(&index_path(dir),&serde_json::to_vec_pretty(items).map_err(|e|e.to_string())?)
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+fn write_private(path:&Path,bytes:&[u8])->Result<(),String>{
+    crate::private::write(path,bytes)
 }
 
 /// Reads a signing file without saving anything. Keystores in PKCS#12
@@ -461,14 +445,22 @@ pub fn add_bytes(
     if let Some(l) = label.map(str::trim).filter(|l| !l.is_empty()) {
         item.label = l.to_string();
     }
-    write_private(&stored_file(dir, &item), bytes)?;
+    let file=stored_file(dir,&item);
+    crate::private::export(&file,bytes)?;
     if let Some(pw) = password.filter(|p| !p.is_empty()) {
         let mut v = Values::new();
         v.insert("password".into(), pw.to_string());
-        vault.save(&secret_id(&item.id), &v)?;
+        if let Err(e)=vault.save(&secret_id(&item.id),&v){
+            let _=std::fs::remove_file(file);
+            return Err(e);
+        }
     }
     items.push(item.clone());
-    write_index(dir, &items)?;
+    if let Err(e)=write_index(dir,&items){
+        let _=std::fs::remove_file(file);
+        let _=vault.delete(&secret_id(&item.id));
+        return Err(e);
+    }
     Ok(item)
 }
 
@@ -526,7 +518,9 @@ pub fn remove(dir: &Path, vault: &dyn Vault, id: &str) -> Result<Vec<Item>, Stri
         return Err("no such item".into());
     };
     let it = items.remove(i);
-    let _ = std::fs::remove_file(stored_file(dir, &it));
+    for path in [stored_file(dir,&it), dir.join("files").join(format!("{}.key.pem",it.id))] {
+        if let Err(e)=std::fs::remove_file(path){if e.kind()!=std::io::ErrorKind::NotFound{return Err(e.to_string());}}
+    }
     vault.delete(&secret_id(id))?;
     write_index(dir, &items)?;
     Ok(items)
@@ -540,6 +534,8 @@ pub(crate) struct Packed {
     pub file: String,
     #[serde(default)]
     pub password: Option<String>,
+    #[serde(default)]
+    pub legacy_pair:Option<String>,
 }
 
 pub(crate) fn pack(dir: &Path, vault: &dyn Vault) -> (Vec<Packed>, Vec<String>) {
@@ -551,11 +547,16 @@ pub(crate) fn pack(dir: &Path, vault: &dyn Vault) -> (Vec<Packed>, Vec<String>) 
         match std::fs::read(stored_file(dir, &item)) {
             Ok(bytes) => {
                 let password = vault
-                    .load(&secret_id(&item.id))
+                    .stored(&secret_id(&item.id))
                     .ok()
                     .flatten()
                     .and_then(|v| v.get("password").cloned());
+                let pair=dir.join("files").join(format!("{}.key.pem",item.id));
+                let legacy_pair=if pair.is_file(){
+                    match std::fs::read(pair){Ok(bytes)=>Some(b64.encode(bytes)),Err(_)=>{ warnings.push("Unable to include legacy key pair".into());continue;}}
+                } else {None};
                 out.push(Packed {
+                    legacy_pair,
                     item,
                     file: b64.encode(bytes),
                     password,
@@ -578,6 +579,9 @@ pub(crate) fn unpack(
     let mut warnings = vec![];
     let mut items = list(dir);
     for p in packed {
+        if p.item.id.len()!=16 || !p.item.id.starts_with("sig-") || !p.item.id[4..].bytes().all(|b|b.is_ascii_hexdigit()) {
+            warnings.push("Invalid signing identifier".into());continue;
+        }
         if items.iter().any(|i| i.file_sha256 == p.item.file_sha256) {
             done.push(p.item.label);
             continue;
@@ -585,7 +589,14 @@ pub(crate) fn unpack(
         let r = b64
             .decode(&p.file)
             .map_err(|e| e.to_string())
-            .and_then(|bytes| write_private(&stored_file(dir, &p.item), &bytes))
+            .and_then(|bytes| {
+                let digest=hex::encode(Sha256::digest(&bytes));
+                if digest!=p.item.file_sha256 || !digest.starts_with(&p.item.id[4..]) {return Err("Signing file mismatch".into());}
+                if let Some(pair)=p.legacy_pair {
+                    write_private(&dir.join("files").join(format!("{}.key.pem",p.item.id)),&b64.decode(pair).map_err(|_|"Invalid key pair")?)?;
+                }
+                write_private(&stored_file(dir,&p.item), &bytes)
+            })
             .and_then(|_| match &p.password {
                 Some(pw) => {
                     let mut v = Values::new();
@@ -841,53 +852,32 @@ pub fn generate_harmony_key_and_csr(common_name: &str, org: &str) -> Result<(Vec
 }
 
 /// Packages a PKCS#8 PEM private key and a DER X.509 certificate into a
-/// password-protected `.p12` using the local `openssl` binary if available.
+/// password-protected PKCS#12 in memory without child processes or temporary keys.
 pub fn try_build_p12(
     key_pem: &[u8],
     cer_der: &[u8],
     password: &str,
     alias: &str,
 ) -> Result<Vec<u8>, String> {
-    let dir = std::env::temp_dir().join(format!(
-        "apprecch-p12-{}-{}",
-        std::process::id(),
-        crate::cache::now()
-    ));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let key_path = dir.join("k.pem");
-    let cer_path = dir.join("c.der");
-    let cer_pem_path = dir.join("c.pem");
-    let out_path = dir.join("out.p12");
-    let res = (|| -> Result<Vec<u8>, String> {
-        write_private(&key_path, key_pem)?;
-        std::fs::write(&cer_path, cer_der).map_err(|e| e.to_string())?;
-        let conv = std::process::Command::new("openssl")
-            .args(["x509", "-inform", "DER", "-in"])
-            .arg(&cer_path)
-            .arg("-out")
-            .arg(&cer_pem_path)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !conv.status.success() {
-            return Err(String::from_utf8_lossy(&conv.stderr).into_owned());
-        }
-        let exp = std::process::Command::new("openssl")
-            .args(["pkcs12", "-export", "-inkey"])
-            .arg(&key_path)
-            .arg("-in")
-            .arg(&cer_pem_path)
-            .arg("-out")
-            .arg(&out_path)
-            .args(["-name", alias, "-passout", &format!("pass:{password}")])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !exp.status.success() {
-            return Err(String::from_utf8_lossy(&exp.stderr).into_owned());
-        }
-        std::fs::read(&out_path).map_err(|e| e.to_string())
-    })();
-    let _ = std::fs::remove_dir_all(&dir);
-    res
+    use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+    use p12_keystore::{KeyStore, KeyStoreEntry, PrivateKeyChain, Certificate, PrivateKey};
+    if password.trim().chars().count()<12{return Err("Use at least 12 characters for PKCS#12".into());}
+    let pem=std::str::from_utf8(key_pem).map_err(|_|"Invalid private key")?;
+    let der=rsa::RsaPrivateKey::from_pkcs8_pem(pem).and_then(|k|k.to_pkcs8_der()).map_err(|_|"Invalid private key")?;
+    let key=PrivateKey::from_der(der.as_bytes()).map_err(|_|"Invalid PKCS#8 key")?;
+    let cert=Certificate::from_der(cer_der).map_err(|_|"Invalid signing certificate")?;
+    let mut store=KeyStore::new();
+    let chain=PrivateKeyChain::new(Sha256::digest(cer_der).to_vec(),key,[cert]);
+    store.add_entry(alias,KeyStoreEntry::PrivateKeyChain(chain));
+    store.writer(password).write().map_err(|_|"Could not create encrypted PKCS#12".into())
+}
+
+/// Public test key pairs are never signing identities for a submission.
+pub(crate) fn public_test_certificate(fp:&str)->bool{
+    [
+        "FA:A2:93:10:19:B8:0F:A9:F8:D0:18:6C:77:87:BB:EB:C0:5B:1B:A8:2E:AB:76:B7:E9:CE:17:EF:D9:62:E6:FD",
+        "E9:09:5D:CE:87:91:51:86:73:44:4E:BA:08:F0:58:AB:3D:46:46:CB:CA:31:55:E2:3D:50:6E:F3:07:F5:F0:C6",
+    ].iter().any(|known| crate::package::same_fingerprint(known,fp))
 }
 
 #[cfg(test)]
@@ -914,6 +904,7 @@ mod tests {
         assert_eq!(i.kind, Kind::Keystore);
         assert_eq!(i.certs[0].alias, "upload");
         assert_eq!(i.certs[0].sha256, JKS_SHA256);
+        assert!(public_test_certificate(&i.certs[0].sha256));
         assert!(i.certs[0].subject.contains("AppRecch Test"));
         assert!(i.expires.is_some());
         assert!(inspect_bytes("upload.jks", JKS, Some("testpass")).is_ok());

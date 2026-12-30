@@ -27,6 +27,8 @@ use crate::package::{self, PackageInfo};
 pub struct ReleaseInput {
     pub store: String,
     pub package_path: PathBuf,
+    #[serde(default)]
+    pub store_app_id: Option<String>,
     /// What's new in this version (shown in the store).
     #[serde(default)]
     pub notes: String,
@@ -46,7 +48,7 @@ pub struct ReleaseInput {
     #[serde(default)]
     pub sync_media: bool,
     /// Optional test account & reviewer notes submitted to stores that support them.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub review_info: ReviewInfo,
     /// Optional MIIT APP ICP filing number (auto-populated from App; written through to Honor & Samsung).
     #[serde(default)]
@@ -159,6 +161,13 @@ pub struct Outcome {
 /// Stores that can take a new version through their API here.
 pub const RELEASABLE: [&str; 15] = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "meizu", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
 
+pub fn supports_schedule(store: &str) -> bool {
+    matches!(
+        store,
+        "huawei_android" | "huawei_harmony" | "appgallery_global" | "honor" | "xiaomi" | "oppo" | "vivo"
+    )
+}
+
 fn check(sev: Severity, code: &str, msg: impl Into<String>) -> Check {
     Check { severity: sev, code: code.into(), message: msg.into() }
 }
@@ -166,6 +175,10 @@ fn check(sev: Severity, code: &str, msg: impl Into<String>) -> Check {
 /// Reads the package and the store's current state, and lists the calls a
 /// release would make. Sends nothing that changes anything.
 pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInput) -> Plan {
+    let input = &ReleaseInput {
+        store_app_id: app.store_app_id(&input.store).map(str::to_owned),
+        ..input.clone()
+    };
     let mut p = Plan {
         store: input.store.clone(),
         app: app.name.clone(),
@@ -182,6 +195,16 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
     if !RELEASABLE.contains(&input.store.as_str()) {
         p.checks.push(check(Severity::Error, "unsupported", format!("{} can't take a new version through its API here yet", input.store)));
         return p;
+    }
+    if let Some(at) = input.release_at {
+        if !supports_schedule(&input.store) || at <= crate::cache::now() {
+            p.checks.push(check(
+                Severity::Error,
+                "invalid_schedule",
+                "Schedule unavailable for this channel or in the past",
+            ));
+            return p;
+        }
     }
     let info = match package::parse(&input.package_path) {
         Ok(i) => i,
@@ -268,8 +291,17 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
     }
     // Store's current version (read-only).
     let expected = app.package_for(&input.store).unwrap_or(&info.package).to_string();
+    let mut remote = String::new();
     match adapters::query_with(vault, t, &input.store, &expected, app.store_app_id(&input.store)) {
         Ok(s) => {
+            remote = snapshot(&s);
+            if input.store == "microsoft" && s.package != info.package {
+                p.checks.push(check(
+                    Severity::Error,
+                    "package_mismatch",
+                    "Check the Windows package identity against the selected Store ID",
+                ));
+            }
             (p.live_version, p.live_version_code) = version_to_beat(&s);
             if let (Some(live), Some(new)) = (p.live_version_code, info.version_code) {
                 if new <= live {
@@ -307,7 +339,11 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
             if matches!(e.kind, ErrorKind::NotConfigured | ErrorKind::AuthFailed) {
                 p.checks.push(check(Severity::Error, "account_missing", format!("the store account isn't set up or was refused: {e}")));
             } else {
-                p.checks.push(check(Severity::Warning, "query_failed", format!("couldn't read the store's current version: {e}")));
+                p.checks.push(check(
+                    Severity::Error,
+                    "query_failed",
+                    format!("couldn't read the store's current version: {e}"),
+                ));
             }
         }
     }
@@ -323,7 +359,10 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
         Err(e) => p.checks.push(check(Severity::Error, "plan_failed", e.to_string())),
     }
     if p.ok() {
-        p.confirm = confirm_code_full(&input.store, &info, &p.notes, input.release_at, input.sync_media, &input.review_info);
+        match confirmation(vault, app, &info, input, &remote) {
+            Ok(code) => p.confirm = format!("{code}.{remote}"),
+            Err(e) => p.checks.push(check(Severity::Error, "confirmation_failed", e)),
+        }
     }
     p.package = Some(info);
     p
@@ -332,7 +371,7 @@ pub fn plan(vault: &dyn Vault, t: &dyn Transport, app: &App, input: &ReleaseInpu
 /// The version a new package must be higher than. A rejected version or a
 /// draft never reached users, so the same package may be sent again; then only
 /// the version on the shelf counts, and nothing when the store doesn't say.
-fn version_to_beat(s: &adapters::RemoteState) -> (Option<String>, Option<i64>) {
+pub fn version_to_beat(s: &adapters::RemoteState) -> (Option<String>, Option<i64>) {
     use crate::Status::*;
     match s.status {
         Some(Rejected | Draft) => (s.shelf_version_name.clone(), s.shelf_version_code),
@@ -341,31 +380,54 @@ fn version_to_beat(s: &adapters::RemoteState) -> (Option<String>, Option<i64>) {
 }
 
 fn local_checks(app: &App, store: &str, info: &PackageInfo, out: &mut Vec<Check>) {
-    use package::Kind::*;
     let harmony = store == "huawei_harmony";
     let apple = matches!(store, "app_store" | "mac_app_store");
-    let aab_ok = matches!(store, "huawei_android" | "google_play" | "appgallery_global");
-    let (ok_kind, want) = if harmony {
-        (matches!(info.kind, App), ".app")
-    } else if apple {
-        (matches!(info.kind, Ipa), ".ipa")
-    } else if aab_ok {
-        (matches!(info.kind, Apk | Aab), ".apk or .aab")
-    } else {
-        (matches!(info.kind, Apk), ".apk")
-    };
+    let kinds = crate::precheck::accepted_kinds(store);
+    let ok_kind = kinds.contains(&info.kind);
+    let want = kinds.iter().map(|k| format!("{k:?}")).collect::<Vec<_>>().join(" / ");
+    if apple
+        && (info.build_version.as_deref().unwrap_or("").is_empty() || info.version_name.as_deref().unwrap_or("").is_empty())
+    {
+        out.push(check(
+            Severity::Error,
+            "missing_build",
+            "Missing Apple bundle version or build identifier",
+        ));
+    }
+    if store == "amazon" && app.store_app_id(store).is_none() {
+        out.push(check(Severity::Error, "no_package", "Amazon App ID is required"));
+    }
     if !ok_kind {
         out.push(check(Severity::Error, "wrong_kind", format!("{store} takes {want}, not {}", info.file_name)));
     }
     match app.package_for(store) {
-        Some(p) if p != info.package => out.push(check(Severity::Error, "package_mismatch", format!("the package is {}, but this app is {p} at {store}", info.package))),
-        None => out.push(check(Severity::Error, "no_package", format!("this app has no package name for {store}"))),
+        Some(p) if p != info.package && store != "microsoft" => out.push(check(
+            Severity::Error,
+            "package_mismatch",
+            format!("the package is {}, but this app is {p} at {store}", info.package),
+        )),
+        None => out.push(check(
+            Severity::Error,
+            "no_package",
+            format!("this app has no package name for {store}"),
+        )),
         _ => {}
     }
-    if info.version_code.is_none() {
+    if info.version_code.is_none() && info.build_version.is_none() {
         out.push(check(Severity::Warning, "no_version_code", "couldn't read the version code"));
     }
-    let platform_fp = app.signing.get(if harmony { "harmony" } else if apple { "ios" } else { "android" });
+    if info
+        .cert_sha256
+        .as_deref()
+        .is_some_and(crate::signing::public_test_certificate)
+    {
+        out.push(check(
+            Severity::Error,
+            "signature_mismatch",
+            "Public test signing certificates cannot be used for submission",
+        ));
+    }
+    let platform_fp = app.signing.get(info.kind.platform());
     match (platform_fp, &info.cert_sha256) {
         (Some(want), Some(got)) if !package::same_fingerprint(want, got) => {
             out.push(check(Severity::Error, "signature_mismatch", "the package is signed with a different certificate than this app's saved fingerprint; the store will refuse it as an update"))
@@ -379,36 +441,72 @@ fn local_checks(app: &App, store: &str, info: &PackageInfo, out: &mut Vec<Check>
 }
 
 /// Changes whenever anything that would be sent changes.
-pub fn confirm_code(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>) -> String {
-    let mut h = Sha256::new();
-    for part in [store, &info.sha256, notes, &release_at.map(|x| x.to_string()).unwrap_or_default()] {
-        h.update(part.as_bytes());
-        h.update([0]);
+pub(crate) fn target(vault: &dyn Vault, app: &App, store: &str) -> Result<Vec<u8>, String> {
+    let set = crate::creds::set_for_store(store).ok_or("Unknown store")?;
+    let values = vault.load(set)?.unwrap_or_default();
+    let mut files = vec![];
+    for (name, path) in &values {
+        if name.ends_with("_file") && Path::new(path).is_file() {
+            files.push((name, adapters::sha256_file(Path::new(path))?));
+        }
     }
-    hex::encode(&h.finalize()[..6])
+    serde_json::to_vec(&(
+        crate::clients::active(),
+        &app.id,
+        store,
+        app.package_for(store),
+        &app.store_ids,
+        &app.accounts,
+        values.clone(),
+        files,
+    ))
+    .map_err(|_| "Cannot identify submission target".to_string())
 }
 
-fn confirm_code_full(store: &str, info: &PackageInfo, notes: &str, release_at: Option<u64>, sync_media: bool, review_info: &ReviewInfo) -> String {
-    let ri_fp = review_info.fingerprint();
-    if !sync_media && ri_fp.is_empty() {
-        return confirm_code(store, info, notes, release_at);
+fn snapshot(s: &adapters::RemoteState) -> String {
+    let state = (
+        &s.app_id,
+        &s.package,
+        &s.version_name,
+        s.version_code,
+        &s.shelf_version_name,
+        s.shelf_version_code,
+        &s.status,
+        &s.raw_status,
+    );
+    hex::encode(&Sha256::digest(serde_json::to_vec(&state).expect("store fields"))[..16])
+}
+
+fn confirmation(
+    vault: &dyn Vault,
+    app: &App,
+    info: &PackageInfo,
+    input: &ReleaseInput,
+    remote: &str,
+) -> Result<String, String> {
+    use hmac::{Hmac, Mac};
+    let mut h = Hmac::<Sha256>::new_from_slice(&target(vault, app, &input.store)?).expect("HMAC accepts all key sizes");
+    h.update(
+        &serde_json::to_vec(&(&info.sha256, input, &input.review_info, &app.icp_number, remote))
+            .map_err(|_| "Invalid release input")?,
+    );
+    for path in input.icon.iter().chain(&input.screenshots) {
+        h.update(adapters::sha256_file(path)?.as_bytes());
     }
-    let mut h = Sha256::new();
-    let at = release_at.map(|x| x.to_string()).unwrap_or_default();
-    for part in [store, &info.sha256, notes, &at] {
-        h.update(part.as_bytes());
-        h.update([0]);
+    if input.sync_media {
+        let dir = crate::metadata::app_dir(&app.id);
+        let assets = crate::metadata::load_media(&dir, false);
+        let changes = crate::metadata::diff_media_sync(&dir, &input.store);
+        h.update(&[
+            assets.icon.is_some() as u8,
+            changes.icon_changed as u8,
+            changes.screenshots_changed as u8,
+        ]);
+        for f in assets.icon.iter().chain(&assets.screenshots) {
+            h.update(f.sha256.as_bytes());
+        }
     }
-    if sync_media {
-        h.update(b"sync_media=1");
-        h.update([0]);
-    }
-    if !ri_fp.is_empty() {
-        h.update(b"review=");
-        h.update(ri_fp.as_bytes());
-        h.update([0]);
-    }
-    hex::encode(&h.finalize()[..6])
+    Ok(hex::encode(&h.finalize().into_bytes()[..16]))
 }
 
 // ---- journal: what was submitted, to refuse accidental duplicates ----
@@ -550,23 +648,33 @@ pub fn infer_xiaomi_status(
 
 static JOURNAL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn record(path: &Path, e: JournalEntry) {
-    let _guard = JOURNAL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let mut list = journal(path);
-    list.push(e);
-    let keep = list.len().saturating_sub(500);
-    let list = &list[keep..];
-    if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
+fn read_journal(path: &Path) -> Result<Vec<JournalEntry>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|_| "Invalid submission log. Check the store and repair the log before submitting".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e.to_string()),
     }
-    if let Ok(t) = serde_json::to_string_pretty(list) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, &t).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        } else {
-            let _ = std::fs::write(path, t);
+}
+
+fn record(path: &Path, e: JournalEntry) -> Result<(), String> {
+    let _guard = JOURNAL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let _file = crate::private::lock(&path.with_extension("journal.lock"), true)?;
+    let mut list = read_journal(path)?;
+    if e.failed_step.as_deref() != Some("in_progress") {
+        if let Some(i) = list.iter().rposition(|x| {
+            x.store == e.store
+                && x.file_sha256 == e.file_sha256
+                && x.at == e.at
+                && x.failed_step.as_deref() == Some("in_progress")
+        }) {
+            list.remove(i);
         }
     }
+    list.push(e);
+    let bytes = serde_json::to_vec(&list).map_err(|_| "Cannot encode submission log")?;
+    crate::private::write(path, &bytes)
+        .map_err(|_| "Unable to save submission status. Check the store before retrying".into())
 }
 
 /// Makes the calls of a plan. `confirm` must be the plan's code; the
@@ -580,19 +688,28 @@ pub fn execute(
     journal_file: &Path,
     allow_repeat: bool,
 ) -> Result<Outcome, String> {
+    let input = &ReleaseInput {
+        store_app_id: app.store_app_id(&input.store).map(str::to_owned),
+        ..input.clone()
+    };
+    if !RELEASABLE.contains(&input.store.as_str()) || (input.release_at.is_some() && !supports_schedule(&input.store)) {
+        return Err("Unsupported channel or schedule".into());
+    }
+    let _lease = crate::private::lock(&journal_file.with_extension(format!("{}.lock", input.store)), false)?;
     let info = package::parse(&input.package_path)?;
     let mut checks = vec![];
     local_checks(app, &input.store, &info, &mut checks);
     if let Some(c) = checks.iter().find(|c| c.severity == Severity::Error) {
         return Err(c.message.clone());
     }
-    let notes = input.notes.trim();
+
     if let Some(at) = input.release_at {
         if at <= crate::cache::now() {
             return Err("the scheduled release time has passed; preview again".into());
         }
     }
-    if confirm.is_empty() || confirm != confirm_code_full(&input.store, &info, notes, input.release_at, input.sync_media, &input.review_info) {
+    let (code, remote) = confirm.split_once('.').ok_or("Invalid code. Please preview again")?;
+    if remote.is_empty() || code != confirmation(vault, app, &info, input, remote)? {
         return Err("the package, notes or schedule changed since the preview; preview again".into());
     }
     let now = crate::cache::now();
@@ -610,11 +727,11 @@ pub fn execute(
             }
             e.done.iter().any(|s| matches!(s.as_str(), "upload" | "bind" | "submit"))
         };
-        if let Some(prev) = journal(journal_file)
-            .iter()
-            .rev()
-            .find(|e| e.store == input.store && e.file_sha256 == info.sha256 && may_have_sent(e) && now.saturating_sub(e.at) < 3600)
-        {
+        if let Some(prev) = read_journal(journal_file)?.iter().rev().find(|e| {
+            e.store == input.store
+                && e.file_sha256 == info.sha256
+                && (e.failed_step.as_deref() == Some("in_progress") || (may_have_sent(e) && now.saturating_sub(e.at) < 3600))
+        }) {
             return Err(format!(
                 "this package was already sent to {} {} minutes ago; check the store console before sending it again",
                 input.store,
@@ -622,6 +739,28 @@ pub fn execute(
             ));
         }
     }
+    let expected = app.package_for(&input.store).unwrap_or(&info.package);
+    let current = adapters::query_with(vault, t, &input.store, expected, app.store_app_id(&input.store))
+        .map_err(|_| "Unable to verify current store state. Please preview again")?;
+    if remote != snapshot(&current) || code != confirmation(vault, app, &info, input, remote)? {
+        return Err("Store or local state changed. Please preview again".into());
+    }
+    record(
+        journal_file,
+        JournalEntry {
+            store: input.store.clone(),
+            app: app.name.clone(),
+            package: Some(info.package.clone()),
+            file_sha256: info.sha256.clone(),
+            version_name: info.version_name.clone(),
+            version_code: info.version_code,
+            at: now,
+            ok: false,
+            failed_step: Some("in_progress".into()),
+            done: vec![],
+            reference: None,
+        },
+    )?;
     let mut done = vec![];
     let app_meta_dir = crate::metadata::app_dir(&app.id);
     // Auto-sync changed local media before submitting (Xiaomi & OPPO upload adapted media inside release()).
@@ -675,14 +814,24 @@ pub fn execute(
                                 done: out.done.clone(),
                                 reference: out.reference.clone(),
                             },
-                        );
+                        )?;
                         return Ok(out);
                     }
                 }
             }
         }
     }
-    let r = adapters::release(vault, t, &input.store, &info, &ReleaseInput { notes: notes.to_string(), ..input.clone() }, &mut done);
+    let r = adapters::release(
+        vault,
+        t,
+        &input.store,
+        &info,
+        &ReleaseInput {
+            notes: input.notes.trim().to_string(),
+            ..input.clone()
+        },
+        &mut done,
+    );
     let out = match r {
         Ok(reference) => {
             if (input.store == "xiaomi" || input.store == "oppo" || input.store == "meizu")
@@ -717,7 +866,7 @@ pub fn execute(
             done: out.done.clone(),
             reference: out.reference.clone(),
         },
-    );
+    )?;
     Ok(out)
 }
 
@@ -831,24 +980,52 @@ mod tests {
         let _ = std::fs::remove_file(&j);
         let e = execute(&v, &t, &app(), &input(path.clone()), "000000000000", &j, false).unwrap_err();
         assert!(e.contains("preview again"));
-        record(&j, JournalEntry {
-            store: "honor".into(), app: "Ledger".into(), package: Some("com.example.ledger".into()), file_sha256: info.sha256.clone(), version_name: None,
-            version_code: Some(5), at: crate::cache::now(), ok: false, failed_step: Some("upload".into()), done: vec![], reference: None,
-        });
-        let code = confirm_code("honor", &info, "修复问题", None);
+        record(
+            &j,
+            JournalEntry {
+                store: "honor".into(),
+                app: "Ledger".into(),
+                package: Some("com.example.ledger".into()),
+                file_sha256: info.sha256.clone(),
+                version_name: None,
+                version_code: Some(5),
+                at: crate::cache::now(),
+                ok: false,
+                failed_step: Some("upload".into()),
+                done: vec![],
+                reference: None,
+            },
+        )
+        .unwrap();
+        let code = format!(
+            "{}.before",
+            confirmation(&v, &app(), &info, &input(path.clone()), "before").unwrap()
+        );
         let e = execute(&v, &t, &app(), &input(path.clone()), &code, &j, false).unwrap_err();
         assert!(e.contains("already sent"));
         assert!(t.requests.lock().unwrap().is_empty());
         // Pre-upload failure (like sync_media) should NOT block retrying immediately.
         let j2 = path.with_file_name("releases_sync_fail.json");
         let _ = std::fs::remove_file(&j2);
-        record(&j2, JournalEntry {
-            store: "honor".into(), app: "Ledger".into(), package: Some("com.example.ledger".into()), file_sha256: info.sha256.clone(), version_name: None,
-            version_code: Some(5), at: crate::cache::now(), ok: false, failed_step: Some("sync_media".into()), done: vec![], reference: None,
-        });
-        let out = execute(&v, &t, &app(), &input(path), &code, &j2, false).unwrap();
-        assert!(!out.ok);
-        assert_eq!(out.failed_step.as_deref(), Some("start"));
+        record(
+            &j2,
+            JournalEntry {
+                store: "honor".into(),
+                app: "Ledger".into(),
+                package: Some("com.example.ledger".into()),
+                file_sha256: info.sha256.clone(),
+                version_name: None,
+                version_code: Some(5),
+                at: crate::cache::now(),
+                ok: false,
+                failed_step: Some("sync_media".into()),
+                done: vec![],
+                reference: None,
+            },
+        )
+        .unwrap();
+        let err = execute(&v, &t, &app(), &input(path), &code, &j2, false).unwrap_err();
+        assert!(err.contains("verify current store"));
     }
 
     #[test]
@@ -911,5 +1088,134 @@ mod tests {
         };
         infer_xiaomi_status(&mut st_rej, &[entry], Some("Demo"));
         assert_eq!(st_rej.status, Some(Status::Rejected));
+    }
+
+    #[test]
+    fn preview_omits_reviewer_and_binds_all_submission_inputs() {
+        let pkg = apk("binding", 4);
+        let info = package::parse(&pkg).unwrap();
+        let icon = pkg.with_file_name("asset.png");
+        std::fs::write(&icon, "before").unwrap();
+        let mut a = app();
+        let mut args = ReleaseInput {
+            store: "oppo".into(),
+            icon: Some(icon.clone()),
+            review_info: ReviewInfo {
+                password: "private-review-pass".into(),
+                account: "private-review-user".into(),
+                access_code: "private-review-code".into(),
+                notes: "private-review-notes".into(),
+                ..Default::default()
+            },
+            ..input(pkg)
+        };
+        let v = adapters::testutil::vault("oppo", &[("client_id", "client"), ("client_secret", "fixture")]);
+        let wire = serde_json::to_string(&(adapters::release_calls(&v, "oppo", &info, &args).unwrap(), &args)).unwrap();
+        assert!(!wire.contains("private-review-"));
+        assert!(wire.contains("***"));
+        let code = |app: &App, req: &ReleaseInput| confirmation(&v, app, &info, req, "before").unwrap();
+        let old = code(&a, &args);
+        {
+            let _guard = crate::clients::enter("other".into());
+            assert_ne!(old, code(&a, &args));
+        }
+        for field in ["id", "account", "store", "filing", "privacy", "password", "icon"] {
+            let before = code(&a, &args);
+            match field {
+                "id" => a.id = "new".into(),
+                "account" => {
+                    a.accounts.insert("oppo".into(), "a2".into());
+                }
+                "store" => {
+                    a.store_ids.insert("oppo".into(), "other".into());
+                }
+                "filing" => args.icp_number = Some("fixture".into()),
+                "privacy" => args.privacy_url = Some("https://example.invalid/".into()),
+                "password" => args.review_info.password.push('!'),
+                _ => std::fs::write(&icon, "after").unwrap(),
+            }
+            assert_ne!(before, code(&a, &args));
+        }
+        let before = code(&a, &args);
+        assert_ne!(before, confirmation(&v, &a, &info, &args, "changed").unwrap());
+        v.save("oppo", &[("client_secret".into(), "changed".into())].into()).unwrap();
+        assert_ne!(before, code(&a, &args));
+    }
+
+    #[test]
+    fn schedules_fail_closed_before_network() {
+        let t = crate::http::MockTransport::new(|_| panic!("no calls allowed"));
+        let v = crate::creds::MemoryVault::default();
+        assert_eq!(RELEASABLE.iter().filter(|s| supports_schedule(s)).count(), 7);
+        for store in RELEASABLE.iter().filter(|s| !supports_schedule(s)) {
+            let args = ReleaseInput {
+                store: store.to_string(),
+                release_at: Some(crate::cache::now() + 3600),
+                ..Default::default()
+            };
+            let p = plan(&v, &t, &app(), &args);
+            assert!(p.confirm.is_empty());
+            assert!(p.checks.iter().any(|c| c.code == "invalid_schedule"));
+            assert!(execute(&v, &t, &app(), &args, "bad", Path::new("unused"), false).is_err());
+        }
+    }
+
+    #[test]
+    fn journal_is_durable_and_interrupted_submissions_need_confirmation() {
+        let dir = tempfile::tempdir().unwrap();
+        let j = dir.path().join("releases.json");
+        let args = input(apk("interrupted", 12));
+        let info = package::parse(&args.package_path).unwrap();
+        let v = crate::creds::MemoryVault::default();
+        let code = format!("{}.before", confirmation(&v, &app(), &info, &args, "before").unwrap());
+        let mut e = JournalEntry {
+            store: "honor".into(),
+            app: "Ledger".into(),
+            package: None,
+            file_sha256: info.sha256.clone(),
+            version_name: None,
+            version_code: Some(12),
+            at: 0,
+            ok: false,
+            failed_step: Some("in_progress".into()),
+            done: vec![],
+            reference: None,
+        };
+        let t = crate::http::MockTransport::new(|_| panic!("no requests"));
+        let run = || execute(&v, &t, &app(), &args, &code, &j, false).unwrap_err();
+        let lock = crate::private::lock(&j.with_extension("honor.lock"), false).unwrap();
+        assert!(run().contains("already in progress"));
+        drop(lock);
+        std::fs::write(&j, "bad").unwrap();
+        assert!(run().contains("Invalid submission log"));
+        assert!(record(&j, e.clone()).is_err());
+        assert_eq!(std::fs::read_to_string(&j).unwrap(), "bad");
+        let old = JournalEntry {
+            ok: true,
+            failed_step: None,
+            ..e.clone()
+        };
+        std::fs::write(&j, serde_json::to_vec(&vec![old; 500]).unwrap()).unwrap();
+        record(&j, e.clone()).unwrap();
+        assert!(run().contains("already sent"));
+        e.ok = true;
+        e.failed_step = None;
+        record(&j, e).unwrap();
+        assert_eq!(journal(&j).len(), 501);
+        assert!(journal(&j).last().unwrap().ok);
+    }
+
+    #[test]
+    fn drafts_and_rejections_only_compare_the_live_version() {
+        for status in [crate::Status::Draft, crate::Status::Rejected] {
+            let mut state = adapters::RemoteState {
+                status: Some(status),
+                version_code: Some(10),
+                ..Default::default()
+            };
+            assert_eq!(version_to_beat(&state).1, None);
+            state.shelf_version_code = Some(8);
+            assert_eq!(version_to_beat(&state).1, Some(8));
+        }
     }
 }

@@ -284,6 +284,38 @@ pub fn set_for_store(store_id: &str) -> Option<&'static str> {
 
 /// Where credentials are kept.
 pub trait Vault: Sync {
+    /// Only persisted entries belong in backups, never deployment overrides.
+    fn stored(&self, id: &str) -> Result<Option<Values>, String> {
+        self.load(id)
+    }
+    fn entries(&self, _prefix: &str) -> Result<Vec<String>, String> {
+        Err("vault cannot enumerate stored entries".into())
+    }
+    fn purge(&self, prefix: &str) -> Result<(), String> {
+        for k in self.entries(prefix)? {
+            self.delete(&k)?;
+        }
+        Ok(())
+    }
+    /// Commit restored credentials together. File-backed implementations replace one vault file.
+    fn save_many(&self, pending: &BTreeMap<String, Values>) -> Result<(), String> {
+        let mut old = Vec::new();
+        for k in pending.keys() {
+            old.push((k, self.stored(k)?));
+        }
+        for (i, (k, v)) in pending.iter().enumerate() {
+            if let Err(e) = self.save(k, v) {
+                for (id, value) in old[..i].iter().rev() {
+                    match value {
+                        Some(v) => self.save(id, v)?,
+                        None => self.delete(id)?,
+                    }
+                }
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
     fn load(&self, set_id: &str) -> Result<Option<Values>, String>;
     fn save(&self, set_id: &str, values: &Values) -> Result<(), String>;
     fn delete(&self, set_id: &str) -> Result<(), String>;
@@ -322,24 +354,46 @@ pub fn env_values_with(prefix: &str, set_id: &str) -> Option<Values> {
 }
 
 impl Vault for Keychain {
+    fn save_many(&self, pending: &BTreeMap<String, Values>) -> Result<(), String> {
+        let client = crate::clients::active();
+        if client == "_unavailable" {
+            return Err("Client unavailable".into());
+        }
+        crate::clients::ClientVault::new(&RawKeychain, &client).save_many(pending)
+    }
+    fn stored(&self, id: &str) -> Result<Option<Values>, String> {
+        RawKeychain.load(&crate::clients::namespaced(&crate::clients::active(), id))
+    }
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        crate::clients::ClientVault::new(&RawKeychain, &crate::clients::active()).entries(prefix)
+    }
     fn load(&self, set_id: &str) -> Result<Option<Values>, String> {
         // APPRECCH_<CLIENT>_<SET>_<FIELD>, then APPRECCH_<SET>_<FIELD>,
         // then the client's saved entry.
         let client = crate::clients::active();
+        if client == "_unavailable" {
+            return Err("Client unavailable".into());
+        }
         let v = crate::clients::ClientVault::new(&RawKeychain, &client);
         if !set_id.contains('#') {
             if let Some(x) = crate::clients::client_env(&client, set_id) {
                 return Ok(Some(x));
             }
-            if let Some(x) = env_values(set_id) {
-                return Ok(Some(x));
+            if client == crate::clients::DEFAULT {
+                if let Some(x) = env_values(set_id) {
+                    return Ok(Some(x));
+                }
             }
         }
         v.load(set_id)
     }
 
     fn save(&self, set_id: &str, values: &Values) -> Result<(), String> {
-        crate::clients::ClientVault::new(&RawKeychain, &crate::clients::active()).save(set_id, values)
+        let client = crate::clients::active();
+        if client == "_unavailable" {
+            return Err("Client unavailable".into());
+        }
+        crate::clients::ClientVault::new(&RawKeychain, &client).save(set_id, values)
     }
 
     fn delete(&self, set_id: &str) -> Result<(), String> {
@@ -366,42 +420,48 @@ fn read_all(path: &std::path::Path) -> Result<BTreeMap<String, Values>, String> 
 
 fn write_all(path: &std::path::Path, all: &BTreeMap<String, Values>) -> Result<(), String> {
     let dir = path.parent().ok_or("no folder")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join(format!(".secrets.{}.tmp", std::process::id()));
-    let text = serde_json::to_string_pretty(all).map_err(|e| e.to_string())?;
-    {
-        use std::io::Write;
-        let mut o = std::fs::OpenOptions::new();
-        o.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            o.mode(0o600);
-            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-        }
-        let mut f = o.open(&tmp).map_err(|e| e.to_string())?;
-        f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-    }
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::private::protect(dir)?;
+    crate::private::write(path, &serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?)
 }
 
 /// A vault in one local file (see [`secrets_path`]).
 pub struct FileVault(pub std::path::PathBuf);
 
 impl Vault for FileVault {
+    fn save_many(&self, pending: &BTreeMap<String, Values>) -> Result<(), String> {
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let _g = FILE_LOCK.lock().unwrap();
+        let _file = crate::private::lock(&self.0.with_extension("lock"), true)?;
+        let mut all = read_all(&self.0)?;
+        all.extend(pending.clone());
+        write_all(&self.0, &all)
+    }
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        Ok(read_all(&self.0)?.into_keys().filter(|k| k.starts_with(prefix)).collect())
+    }
+    fn purge(&self, prefix: &str) -> Result<(), String> {
+        let _g = FILE_LOCK.lock().unwrap();
+        let _file = crate::private::lock(&self.0.with_extension("lock"), true)?;
+        let mut all = read_all(&self.0)?;
+        all.retain(|k, _| !k.starts_with(prefix));
+        write_all(&self.0, &all)
+    }
     fn load(&self, id: &str) -> Result<Option<Values>, String> {
         let _g = FILE_LOCK.lock().unwrap();
         Ok(read_all(&self.0)?.remove(id))
     }
     fn save(&self, id: &str, values: &Values) -> Result<(), String> {
         let _g = FILE_LOCK.lock().unwrap();
+        let _file = crate::private::lock(&self.0.with_extension("lock"), true)?;
         let mut all = read_all(&self.0)?;
         all.insert(id.to_string(), values.clone());
         write_all(&self.0, &all)
     }
     fn delete(&self, id: &str) -> Result<(), String> {
         let _g = FILE_LOCK.lock().unwrap();
+        let _file = crate::private::lock(&self.0.with_extension("lock"), true)?;
         let mut all = read_all(&self.0)?;
         if all.remove(id).is_some() {
             write_all(&self.0, &all)?;
@@ -411,6 +471,15 @@ impl Vault for FileVault {
 }
 
 impl Vault for RawKeychain {
+    fn save_many(&self, pending: &BTreeMap<String, Values>) -> Result<(), String> {
+        FileVault(secrets_path()).save_many(pending)
+    }
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        FileVault(secrets_path()).entries(prefix)
+    }
+    fn purge(&self, prefix: &str) -> Result<(), String> {
+        FileVault(secrets_path()).purge(prefix)
+    }
     fn load(&self, id: &str) -> Result<Option<Values>, String> {
         FileVault(secrets_path()).load(id)
     }
@@ -427,6 +496,16 @@ impl Vault for RawKeychain {
 pub struct MemoryVault(pub Mutex<BTreeMap<String, Values>>);
 
 impl Vault for MemoryVault {
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|k| k.starts_with(prefix))
+            .cloned()
+            .collect())
+    }
     fn load(&self, set_id: &str) -> Result<Option<Values>, String> {
         Ok(self.0.lock().unwrap().get(set_id).cloned())
     }
@@ -480,8 +559,10 @@ pub fn validate(set_id: &str, values: &Values) -> Result<Values, Vec<&'static st
 /// Replace every secret value found in `text` with `***`.
 pub fn redact(text: &str, values: &Values) -> String {
     let mut out = text.to_string();
-    for v in values.values() {
-        if v.len() >= 6 {
+    let mut longest: Vec<_> = values.values().collect();
+    longest.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    for v in longest {
+        if !v.is_empty() {
             out = out.replace(v.as_str(), "***");
         }
     }

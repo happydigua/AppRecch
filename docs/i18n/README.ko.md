@@ -34,7 +34,7 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 - **크로스 플랫폼 서명 및 인증서 보관함**: Android(`.jks`, `.keystore`, `.p12`), HarmonyOS(`.p12`, `.cer`, `.p7b`), Apple 인증서 · Bundle ID · 기기 · 프로비저닝 프로파일을 로컬 및 App Store Connect API로 통합 관리합니다.
 - **스토어 문구 및 미디어 동기화**: 라이브 스토어 문구와 스크린샷을 가져와 로컬 자산과 비교하고 규격 검사 및 자동 변환 후 함께 배포합니다.
 - **데스크톱 + CLI + MCP 단일 Rust 코어**: Tauri 2 앱, `--json` 지원 CLI(`apprecch`), AI 코딩 도구용 stdio MCP 서버를 하나의 코어로 제공합니다.
-- **100% 로컬 실행**: 서버를 거치지 않으며 OS 키체인 암호 프롬프트도 띄우지 않습니다. 자격 증명은 로컬 전용 파일(`0600`)에 저장되며 [age](https://age-encryption.org) 암호화 내보내기/가져오기 및 개인 COS/OSS/S3 버킷 백업을 지원합니다.
+- **로컬 암호화 내보내기 및 복원 (.age 파일)**  암호화 백업에는 앱, 미디어, 기록, 서명, 스토어, 푸시 및 미니 프로그램 자격 증명이 포함됩니다. 환경 변수, 클라우드 키와 설치 파일은 제외됩니다. [0.1.16](../upgrade-0.1.16.md#english)
 - **다국어 UI 기본 지원**: English, 简体中文, 한국어, Português (Brasil) 4개 언어 완벽 동기화.
 
 ---
@@ -44,7 +44,7 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 | 스토어 | 플랫폼 | 상태 / 반려 사유 | 업로드 및 제출 | 문구 / 미디어 동기화 | 비고 |
 | --- | --- | :---: | :---: | :---: | --- |
 | **App Store** | iOS | 지원 | 지원 (`.ipa`) | 지원 | Build Uploads API 직전송; 인증서/프로파일 관리 지원 |
-| **Mac App Store** | macOS | 지원 | 지원 (`.ipa` / `.pkg`) | 지원 | App Store Connect API 키 공유 |
+| **Mac App Store** | macOS | 지원 | 지원 (`.pkg`) | 지원 | App Store Connect API 키 공유 |
 | **Google Play** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Service Account JSON |
 | **Huawei AppGallery (CN)** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | 지원 | 지원 (`.app`) | 지원 | AGC 자격 증명 공유 |
@@ -55,7 +55,7 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 | **vivo** | Android | 지원 | 지원 (`.apk`) | 콘솔에서 수동 관리 | vivo Publishing API |
 | **Samsung Galaxy Store** | Android | 지원 | 지원 (`.apk`) | — | Seller Portal API |
 | **Amazon Appstore** | Android | 지원 | 지원 (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | 지원 | 지원 (`.msix` / `.appx`) | — | Store Submission API |
+| **Microsoft Store** | Windows | 지원 | 지원 (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
 | **RuStore** | Android | 지원 | 지원 (`.apk`) | — | RuStore Public API |
 | **Tencent MyApp** | Android | 읽기 전용 | — | — | 어댑터 구현 완료, 실계정 검증 대기 |
 | **ONE store / GetApps Global** | Android | — | — | — | 공개 배포 API 없음 |

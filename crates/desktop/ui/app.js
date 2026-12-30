@@ -130,10 +130,14 @@ async function askYes(text) {
   return d?.ask ? d.ask(text, { title: "AppRecch", kind: "warning" }) : window.confirm(text);
 }
 
+let clientEpoch = 0;
 async function invoke(cmd, args) {
+  const epoch = clientEpoch;
   const tauri = window.__TAURI__;
   if (!tauri || !tauri.core) throw new Error(t("need.tauri"));
-  return tauri.core.invoke(cmd, args);
+  const result = await tauri.core.invoke(cmd, args);
+  if (clientEpoch !== epoch) throw new Error(t("client.label"));
+  return result;
 }
 
 function toast(msg) {
@@ -431,7 +435,16 @@ const currentClient = () => state.clients.clients.find((c) => c.id === state.cli
 
 // Everything shown belongs to the current client: reload it all.
 async function switchClient(id) {
+  clientEpoch++;
   state.clients = await invoke("set_current_client", { id });
+  clientEpoch++;
+  state.querying = false;
+  state.sigPw = {};
+  state.sigPwEdit = null;
+  state.appleSign = { loaded:false,busy:false,error:null,tab:"certs",data:null };
+  state.rel = null;
+  state.cfg = null;
+  state.mcpPlan = null;
   let cache;
   [state.lib, cache] = await Promise.all([invoke("list_apps"), invoke("cached_status")]);
   state.statusByApp = {};
@@ -827,7 +840,10 @@ function iconFromFile(file) {
   });
 }
 
-const fromCache = (c) => ({ rows: c.rows, at: new Date(c.checked_at * 1000) });
+const fromCache = (c) => ({
+  rows: c.rows.map(row => ({...row, checkedAt: new Date((c.checked_by_store?.[row.store] ?? c.checked_at) * 1000)})),
+  at: new Date(c.checked_at * 1000)
+});
 
 async function refreshStatus(app, stores) {
   if (!app || !app.stores.length || state.querying) return;
@@ -996,13 +1012,12 @@ async function cfgLoad(file) {
   if (!(location.hash || "").startsWith("#stores")) location.hash = "#stores";
   else await render();
   try {
-    const report = await invoke("import_config", { content: file.content, dryRun: true });
+    const report = await invoke("import_config", { content: file.content, sourcePath:file.path || null, dryRun: true });
     if (state.cfg?.content !== file.content) return;
     state.cfg = { file, name: file.name, content: file.content, report };
-    // Real accounts are kept at once: each is checked with its store and
-    // saved only if the store accepts it.
-    if (report.verdict !== "blocked") return cfgLive([], false);
+
   } catch (err) {
+    if (state.cfg?.file !== file) return;
     state.cfg = { file, name: file.name, content: file.content };
     toast(errText(err));
   }
@@ -1015,7 +1030,7 @@ async function cfgLive(force, again) {
   state.cfg = { ...c, live: true, retrying: force };
   await render();
   try {
-    const out = await invoke("import_config_live", { content: c.content, force, again });
+    const out = await invoke("import_config_live", { content: c.content, sourcePath:c.file.path || null, force, again });
     if (state.cfg?.content !== c.content) return;
     const prev = again ? c.outcome?.checked || [] : [];
     const checked = [...prev.filter((p) => !out.checked.some((x) => x.account === p.account && x.client === p.client)), ...out.checked];
@@ -1025,6 +1040,7 @@ async function cfgLive(force, again) {
     state.lib = await invoke("list_apps");
     renderSidebar();
   } catch (err) {
+    if (state.cfg?.file !== c.file) return;
     state.cfg = { ...c, live: false };
     toast(errText(err));
   }
@@ -1621,21 +1637,17 @@ function wireMedia() {
 
 // ---------- submit to stores ----------
 // Stores whose API takes a new version here. Mirrors core's RELEASABLE.
+const SCHEDULED = new Set(["huawei_android","huawei_harmony","appgallery_global","honor","xiaomi","oppo","vivo"]);
 const RELEASABLE = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "meizu", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
 
 // The package a store takes, among those added.
 function pkgFor(store, pkgs) {
-  const ok =
-    store === "huawei_harmony"
-      ? ["app", "hap"]
-      : store === "app_store" || store === "mac_app_store"
-      ? ["ipa", "pkg"]
-      : store === "microsoft"
-      ? ["msix", "msixbundle", "appx"]
-      : store === "huawei_android" || store === "google_play" || store === "appgallery_global"
-      ? ["apk", "aab"]
-      : ["apk"];
-  return pkgs.find((p) => ok.includes(p.kind));
+  const kinds = ({
+    huawei_harmony:["app"], app_store:["ipa"], mac_app_store:["pkg"],
+    microsoft:["msixbundle","msix","appx"], google_play:["aab","apk"],
+    huawei_android:["apk","aab"], appgallery_global:["apk","aab"],
+  })[store] || ["apk"];
+  return kinds.map(kind => pkgs.find(p=>p.kind===kind)).find(Boolean);
 }
 
 function ensureRelState(app) {
@@ -1752,10 +1764,10 @@ function relArgs(app, store, pkg) {
     store,
     path: pkg.path,
     notes: r.notes || "",
-    release_at: r.at ? Math.floor(new Date(r.at).getTime() / 1000) : null,
+    release_at: r.at ? Math.floor(new Date(r.at + "+08:00").getTime() / 1000) : null,
     privacy_url: effectivePrivacyUrl(app).url || null,
     sync_media: !!r.syncMedia,
-    review_info: r.reviewInfo || null,
+    review_info: r.reviewEdited ? r.reviewInfo : null,
   };
 }
 
@@ -1770,6 +1782,7 @@ function renderPublishConfig(app, pkgs, sel) {
   const can = sel.filter((s) => RELEASABLE.includes(s));
   const cannot = sel.filter((s) => !RELEASABLE.includes(s));
   const sname = (id) => storeName(findStore(id)) || id;
+  const unscheduled = can.filter(id=>!SCHEDULED.has(id)).map(sname);
   const diffMap = state.mediaDiffs?.app === app.id ? state.mediaDiffs.map : {};
   const autoChanged = can.filter((s) => diffMap[s]?.changed && (diffMap[s].sync_mode === "auto" || diffMap[s].sync_mode === "icon_only"));
   const consoleChanged = can.filter((s) => diffMap[s]?.changed && diffMap[s].sync_mode === "console_only");
@@ -1792,7 +1805,8 @@ function renderPublishConfig(app, pkgs, sel) {
     <div class="grid2">
       <label class="field"><span>${esc(t("rel.notes"))}</span><textarea id="rel-notes" rows="3" maxlength="1000">${esc(r.notes)}</textarea></label>
       <div class="stack" style="gap:10px">
-        <label class="field"><span>${esc(t("rel.at"))}</span><input type="datetime-local" id="rel-at" value="${esc(r.at)}"></label>
+        <label class="field"><span>${esc(t("rel.at"))}</span><input type="datetime-local" id="rel-at" value="${esc(r.at)}" ${unscheduled.length && !r.at ? "disabled" : ""}></label>
+        ${unscheduled.length ? `<div class="small muted">${esc(t("privacy.schedule"))} · ${esc(unscheduled.join(", "))}</div>` : ""}
         ${privacyBlock}
       </div>
     </div>
@@ -1800,15 +1814,15 @@ function renderPublishConfig(app, pkgs, sel) {
       const ri = r.reviewInfo || {};
       const hasRev = !!(ri.account || ri.password || ri.access_code || ri.notes);
       return `<details class="rel-media-box" ${hasRev ? "open" : ""}>
-        <summary class="small" style="cursor:pointer;font-weight:600">${esc(t("rel.reviewTitle"))}${hasRev ? ` · <span class="muted">${esc(ri.account || ri.notes.slice(0, 24))}</span>` : ""}</summary>
+        <summary class="small" style="cursor:pointer;font-weight:600">${esc(t("rel.reviewTitle"))}${(hasRev || app.review_configured) ? " ✓" : ""}</summary>
         <div class="stack" style="gap:10px;margin-top:10px">
           <div class="muted small">${esc(t("rel.reviewHint"))}</div>
           <div class="grid3">
             <label class="field"><span>${esc(t("apps.revType"))}</span><select id="rel-rev-type"><option value="password" ${(ri.login_type || "password") === "password" ? "selected" : ""}>${esc(t("apps.revTypePwd"))}</option><option value="sms" ${ri.login_type === "sms" ? "selected" : ""}>${esc(t("apps.revTypeSms"))}</option></select></label>
             <label class="field"><span>${esc(t("apps.revAccount"))}</span><input type="text" id="rel-rev-account" value="${esc(ri.account || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
-            <label class="field"><span>${esc(ri.login_type === "sms" ? t("apps.revSmsCode") : t("apps.revPassword"))}</span><input type="text" id="rel-rev-password" value="${esc(ri.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(ri.login_type === "sms" ? t("apps.revSmsCode") : t("apps.revPassword"))}</span><input type="password" autocomplete="new-password" id="rel-rev-password" value="${esc(ri.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
           </div>
-          <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" id="rel-rev-code" value="${esc(ri.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+          <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="password" autocomplete="new-password" id="rel-rev-code" value="${esc(ri.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
           <label class="field"><span>${esc(t("apps.revNotes"))}</span><textarea id="rel-rev-notes" rows="2" placeholder="${esc(t("apps.revNotesPh"))}">${esc(ri.notes || "")}</textarea></label>
         </div>
       </details>`;
@@ -2068,6 +2082,18 @@ function renderPublishPlans(app, pkgs, sel) {
 }
 
 function wireSubmit() {
+  $("#release-history")?.addEventListener("toggle", async e => {
+    const box=e.currentTarget;
+    if (!box.open) return;
+    const body=box.querySelector("div");
+    try {
+      const entries=await invoke("release_history");
+      body.innerHTML=entries.map(x=>`<div class="row small"><time>${esc(new Date(x.at*1000).toLocaleString(state.lang))}</time>
+        <b>${esc(x.app)}</b> ${esc(x.store)} · ${esc(x.version_name || x.version_code || "-")}
+        <span class="${x.ok?"":"bad"}">${x.ok?"✓":x.failed_step==="in_progress"?esc(t("privacy.unfinished")):"✗ "+esc(x.failed_step || "-")}</span>
+        <code>${esc(x.file_sha256.slice(0,12))}</code></div>`).join("") || "—";
+    } catch(err) { body.textContent=errText(err); }
+  });
   const app = currentApp();
   const r = app ? ensureRelState(app) : null;
   if (!app || !r) return;
@@ -2085,23 +2111,23 @@ function wireSubmit() {
   };
   const persistDefaults = () => {
     if (!app.id) return;
-    app.review_info = { ...r.reviewInfo };
     if ((r.notes || "").trim()) app.last_release_notes = r.notes.trim();
     if ((r.privacyUrl || "").trim()) app.privacy_url = r.privacyUrl.trim();
-    invoke("save_app", { app }).then((lib) => {
+    invoke("save_app", { app: { ...app } }).then((lib) => {
       if (lib && lib.apps) state.lib = lib;
     }).catch(() => {});
   };
   $("#rel-rev-type")?.addEventListener("change", () => {
     keep();
-    persistDefaults();
+    r.reviewEdited = true;
     if (Object.keys(r.plans).length) r.stale = true;
     render();
   });
   ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media", "#rel-rev-account", "#rel-rev-password", "#rel-rev-code", "#rel-rev-notes"].forEach((id) =>
     $(id)?.addEventListener("change", () => {
       keep();
-      if (id !== "#rel-at" && id !== "#rel-sync-media") persistDefaults();
+      if (id.startsWith("#rel-rev-")) r.reviewEdited = true;
+      if (id === "#rel-notes" || id === "#rel-privacy-url") persistDefaults();
       if (Object.keys(r.plans).length && !r.stale) {
         r.stale = true;
         render();
@@ -2956,7 +2982,7 @@ const pages = {
     const body = filteredRows
       .map((r) => {
         const name = zh() ? r.store_zh : r.store_en;
-        const link = `<span class="store-cell">${storeBadge(r.store)}<a href="#detail/${esc(r.store)}">${esc(name)}</a></span>`;
+        const link = `<span class="store-cell">${storeBadge(r.store)}<a href="#detail/${esc(r.store)}">${esc(name)}</a></span>${r.checkedAt ? `<div class="muted small" title="${esc(r.checkedAt.toLocaleString(state.lang))}">${esc(ago(r.checkedAt))}</div>` : ""}`;
         const s = r.state;
         if (!s) {
           const soft = ["not_configured", "no_package", "unsupported"].includes(r.error.kind);
@@ -3066,12 +3092,13 @@ const pages = {
           <fieldset class="stack" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;gap:10px">
             <legend class="field-legend" style="padding:0 6px">${esc(t("apps.reviewTitle"))}</legend>
             <div class="grid3">
+              ${e.review_configured ? `<label class="chk"><input type="checkbox" name="clear_review" ${e.clear_review ? "checked" : ""}>${esc(t("privacy.clearReview"))}</label>` : ""}
               <label class="field"><span>${esc(t("apps.revType"))}</span><select name="rev_login_type"><option value="password" ${((e.review_info?.login_type || "password") === "password") ? "selected" : ""}>${esc(t("apps.revTypePwd"))}</option><option value="sms" ${(e.review_info?.login_type === "sms") ? "selected" : ""}>${esc(t("apps.revTypeSms"))}</option></select></label>
               <label class="field"><span>${esc(t("apps.revAccount"))}</span><input type="text" name="rev_account" value="${esc(e.review_info?.account || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
-              <label class="field"><span>${esc(t("apps.revPassword"))}</span><input type="text" name="rev_password" value="${esc(e.review_info?.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+              <label class="field"><span>${esc(t("apps.revPassword"))}</span><input type="password" autocomplete="new-password" name="rev_password" value="${esc(e.review_info?.password || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
             </div>
             <div class="grid2">
-              <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="text" name="rev_access_code" value="${esc(e.review_info?.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
+              <label class="field"><span>${esc(t("apps.revCode"))}</span><input type="password" autocomplete="new-password" name="rev_access_code" value="${esc(e.review_info?.access_code || "")}" placeholder="${esc(t("apps.optional"))}" spellcheck="false" autocomplete="off"></label>
               <label class="field"><span>${esc(t("apps.revNotes"))}</span><input type="text" name="rev_notes" value="${esc(e.review_info?.notes || "")}" placeholder="${esc(t("apps.revNotesPh"))}" spellcheck="false" autocomplete="off"></label>
             </div>
             <div class="muted small">${esc(t("apps.reviewHint"))}</div>
@@ -3343,7 +3370,10 @@ const pages = {
       </div>`;
     } else if (step === 2) {
       const versions = {};
-      for (const row of state.statusByApp[app.id]?.rows || []) if (row.state?.version_code != null) versions[row.store] = row.state.version_code;
+      for (const row of state.statusByApp[app.id]?.rows || []) {
+        const v = ["rejected","draft"].includes(row.state?.status) ? row.state.shelf_version_code : row.state?.version_code;
+        if (v != null) versions[row.store]=v;
+      }
       const pkgResults = good.length && sel.size ? await invoke("check_packages", { id: app.id, packages: good, stores: [...sel], versions }) : [];
       const byStore = {};
       for (const item of pkgResults) (byStore[item.store] ||= []).push(item);
@@ -3409,7 +3439,8 @@ const pages = {
         ${stepper}
       </div>
       ${summaryBar}
-      <div class="pub-stage">${stageHtml}</div>`;
+      <div class="pub-stage">${stageHtml}</div>
+      <details class="card stack" id="release-history"><summary>${esc(t("privacy.history"))}</summary><div class="stack"></div></details>`;
   },
 
   async detail(param) {
@@ -3709,14 +3740,16 @@ const pages = {
           ${other.length ? `<ul class="small muted issues">${other.map((i) => `<li><span class="mono">${esc(i.at)}</span> · ${esc(i.message)}</li>`).join("")}</ul>` : ""}
           ${r.plain_secrets.length ? `<div class="alert warn small">${esc(t("cfg.plain", { fields: r.plain_secrets.join(", ") }))}</div>` : ""}
           <div class="row">
-            <button type="button" class="btn primary lg" id="cfg-apply" ${errs.length ? "disabled" : ""}>${esc(t("cfg.apply"))}</button>
+            ${c.online ? `<ul class="small">${c.online.map(x=>`<li>${esc(x.client)} · ${esc(setLabel(x.account))} · ${esc(x.live==="unchecked" ? t("live.unchecked") : t("cfg.lv."+x.live))} ${esc((x.missing_apps || []).join(", "))}</li>`).join("")}</ul>` : ""}
+            ${r.accounts.length ? `<button type="button" class="btn" id="cfg-online" ${errs.length ? "disabled" : ""}>${esc(t("privacy.online"))}</button>` : ""}
+            <button type="button" class="btn primary lg" id="cfg-apply" ${errs.length || (r.accounts.length && !c.online) ? "disabled" : ""}>${esc(t("cfg.apply"))}</button>
             ${errs.length ? `<button type="button" class="btn" id="cfg-recheck">${esc(t("cfg.recheck"))}</button>` : ""}
           </div></div>`;
       } else {
         body = cfgSteps(c);
       }
       const step = c.outcome || c.live ? 2 : 1;
-      const steps = [t("cfg.s2"), t("cfg.s4")]
+      const steps = [t("cfg.s2"), t("privacy.online"), t("cfg.apply")]
         .map((x, i) => `<li class="${i + 1 < step ? "done" : i + 1 === step ? "now" : ""}"><span class="n">${i + 1}</span>${esc(x)}</li>`)
         .join("");
       panel = `<section class="card stack" id="io-panel">
@@ -4045,6 +4078,7 @@ const pages = {
         <div><h2 style="margin:0">${esc(t("bk.localTitle"))}</h2><p class="sub">${esc(t("bk.localSub"))}</p></div>
         <div class="grid2" style="gap:20px;align-items:start">
           <form class="stack" id="bk-export-form">
+            <p class="muted small">${esc(t("privacy.archive"))}</p>
             <h3 style="margin:0;font-size:15px">${esc(t("cr.export"))}</h3>
             <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
             <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
@@ -4157,8 +4191,8 @@ const pages = {
     const envChip = (label, ok, sub) => `<span class="pill ${ok ? "s-live" : "s-unknown"}" title="${esc(sub || "")}">${esc(label)}${sub ? " · " + esc(sub) : ""}</span>`;
     const envBar = `<div class="banner"><span class="muted small">${esc(t("mp.envLabel"))}</span>
       ${envChip("Node.js", !!env.node, env.node ? "OK" : t("mp.envMissing"))}
-      ${envChip("miniprogram-ci", !!(env.miniprogram_ci || env.npx), env.miniprogram_ci ? "CLI" : env.npx ? "npx" : t("mp.envMissing"))}
-      ${envChip("minidev", !!(env.minidev || env.npx), env.minidev ? "CLI" : env.npx ? "npx" : t("mp.envMissing"))}
+      ${envChip("miniprogram-ci", !!env.miniprogram_ci, env.miniprogram_ci ? "CLI" : t("mp.envMissing"))}
+      ${envChip("minidev", !!env.minidev, env.minidev ? "CLI" : t("mp.envMissing"))}
       ${envChip("tma", !!env.tma, env.tma ? "CLI" : t("mp.envOptional"))}</div>`;
 
     const ed = state.mp.edit;
@@ -4429,11 +4463,11 @@ const pages = {
           <div class="row" style="justify-content:space-between;align-items:center">
             <strong>${esc(state.push.exportKind === "agc" ? t("push.exportAgc") : t("push.exportEnv"))}</strong>
             <div class="row" style="gap:8px">
-              <button class="btn primary" id="push-export-copy">${esc(t("push.copy"))}</button>
+              <button class="btn primary" id="push-export-copy">${esc(t("privacy.copyPath"))}</button>
               <button class="btn" id="push-export-close">${esc(t("push.close"))}</button>
             </div>
           </div>
-          <textarea class="mono small" rows="10" readonly style="width:100%">${esc(state.push.exportText)}</textarea>
+          <textarea class="mono small" rows="2" readonly style="width:100%">${esc(state.push.exportText)}</textarea>
         </section>` : ""}
         ${app && editSpec ? `<section class="card stack">
           <div class="row" style="justify-content:space-between;align-items:center">
@@ -4470,12 +4504,12 @@ const pages = {
             <button type="button" class="btn" id="push-test-close">${esc(t("push.close"))}</button>
           </div>
           <form id="push-test-form" class="stack" style="gap:10px">
-            <label class="field"><span>${esc(t("push.token"))}</span><input type="text" name="token" required placeholder="${esc(t("push.tokenPh"))}" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>${esc(t("push.token"))}</span><input type="password" autocomplete="off" name="token" required placeholder="${esc(t("push.tokenPh"))}" spellcheck="false" autocomplete="off"></label>
             <div class="grid2">
               <label class="field"><span>${esc(t("push.msgTitle"))}</span><input type="text" name="title" value="AppRecch Push Test"></label>
               <label class="field"><span>${esc(t("push.msgBody"))}</span><input type="text" name="body" value="${esc(app.name)} 推送通道联调测试"></label>
             </div>
-            <label class="chk small"><input type="checkbox" name="validate_only"><span>${esc(t("push.validateOnly"))}</span></label>
+            ${testSpec.supports_validation ? `<label class="chk small"><input type="checkbox" name="validate_only"><span>${esc(t("push.validateOnly"))}</span></label>` : ""}
             <div class="row" style="gap:8px">
               <button class="btn primary" ${state.push.testBusy ? "disabled" : ""}>${esc(t(state.push.testBusy ? "push.sending" : "push.send"))}</button>
             </div>
@@ -4588,6 +4622,7 @@ function wire(page) {
       if (!f || !state.appEdit) return;
       const d = new FormData(f);
       for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url", "icp_number", "icp_entity", "copyright_number"]) state.appEdit[k] = d.get(k) || "";
+      state.appEdit.clear_review = d.has("clear_review");
       state.appEdit.review_info = {
         login_type: d.get("rev_login_type") || "password",
         account: d.get("rev_account") || "",
@@ -4825,6 +4860,15 @@ function wire(page) {
       if (f.size > 1048576) return toast(t("cfg.tooBig"));
       cfgLoad({ name: f.name, size: f.size, content: await f.text() });
     };
+    $("#cfg-file")?.addEventListener("click", async e => {
+      const dlg = window.__TAURI__?.dialog;
+      if (!dlg?.open) return;
+      e.preventDefault();
+      try {
+        const path = await dlg.open({multiple:false,filters:[{name:"JSON / TOML",extensions:["json","toml"]}]});
+        if (path) await cfgLoad(await invoke("read_config_file", {path}));
+      } catch(err) { toast(errText(err)); }
+    });
     $("#cfg-file")?.addEventListener("change", (e) => pick(e.target.files[0]));
     const drop = $("#cfg-drop");
     if (drop) {
@@ -4876,26 +4920,19 @@ function wire(page) {
       state.panel = null;
       render();
     });
-    $("#cfg-apply")?.addEventListener("click", async () => {
-      const c = state.cfg;
+    $("#cfg-online")?.addEventListener("click", async e => {
+      const c=state.cfg;
       if (!c) return;
+      e.currentTarget.disabled=true;
       try {
-        const report = await invoke("import_config", { content: c.content, dryRun: false });
-        if (report.dry_run) {
-          state.cfg = { ...c, report };
-          return render();
-        }
-        state.cfg = null;
-        state.panel = null;
-        state.credCheck = {};
-        state.lib = await invoke("list_apps");
-        renderSidebar();
-        toast(t("cfg.done", { apps: report.apps.length, accounts: report.accounts.length }));
-        render();
-      } catch (err) {
-        toast(errText(err));
-      }
+        const result=await invoke("check_config_online",{content:c.content,sourcePath:c.file.path || null});
+        if (state.cfg !== c) return;
+        if (result.verdict !== "blocked") c.online=result.checked;
+        else c.report=result;
+      } catch(err) { toast(errText(err)); }
+      await render();
     });
+    $("#cfg-apply")?.addEventListener("click", () => cfgLive([],false));
     $("#cfg-template")?.addEventListener("click", async () => {
       try {
         const path = await invoke("save_config_template");
@@ -4914,7 +4951,7 @@ function wire(page) {
         e.target.reset();
         state.panel = null;
         await render();
-        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))}</div>`);
+        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))} ${esc((r.summary?.warnings || []).join(" · "))}</div>`);
       } catch (err) {
         toast(errText(err));
       }
@@ -4932,7 +4969,11 @@ function wire(page) {
       if (!file) return toast(t("cr.importFile"));
       try {
         const content = await file.text();
-        const r = await invoke("import_credentials", { content, passphrase: f.get("p1") });
+        const params={content,passphrase:f.get("p1")};
+        const client=state.clients.current;
+        const preview=await invoke("preview_restore",params);
+        if (!(await askYes(t("privacy.restore",{ ...preview, client:clientName(currentClient()) }))) || state.clients.current!==client) return;
+        const r = await invoke("import_credentials", params);
         e.target.reset();
         state.panel = null;
         state.credCheck = {};
@@ -4998,7 +5039,7 @@ function wire(page) {
     $("#pkg-pick")?.addEventListener("click", async () => {
       const dlg = window.__TAURI__?.dialog;
       if (!dlg) return toast(t("need.tauri"));
-      const picked = await dlg.open({ multiple: true, filters: [{ name: "APK / AAB / HarmonyOS / IPA / MSIX", extensions: ["apk", "aab", "app", "hap", "ipa", "msix", "msixbundle", "appx"] }] });
+      const picked = await dlg.open({ multiple: true, filters: [{ name: "APK / AAB / HarmonyOS / IPA / PKG / MSIX", extensions: ["apk", "aab", "app", "hap", "ipa", "pkg", "msix", "msixbundle", "appx"] }] });
       if (picked) addPackages([].concat(picked));
     });
     document.querySelectorAll("[data-pkg-del]").forEach((b) =>
@@ -5043,7 +5084,7 @@ function wire(page) {
         const r = await invoke("export_credentials", { passphrase: f.get("p1") });
         e.target.reset();
         await render();
-        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))}</div>`);
+        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))} ${esc((r.summary?.warnings || []).join(" · "))}</div>`);
       } catch (err) {
         toast(errText(err));
       }
@@ -5061,7 +5102,11 @@ function wire(page) {
       if (!file) return toast(t("cr.importFile"));
       try {
         const content = await file.text();
-        const r = await invoke("import_credentials", { content, passphrase: f.get("p1") });
+        const params={content,passphrase:f.get("p1")};
+        const client=state.clients.current;
+        const preview=await invoke("preview_restore",params);
+        if (!(await askYes(t("privacy.restore",{ ...preview, client:clientName(currentClient()) }))) || state.clients.current!==client) return;
+        const r = await invoke("import_credentials", params);
         e.target.reset();
         state.credCheck = {};
         toast(t("cr.imported", { sets: r.sets.join(", ") }));
@@ -5471,6 +5516,8 @@ function wire(page) {
           return;
         }
         try {
+          const target=state.clients.clients.find(c=>c.id===b.dataset.delClient);
+          if (!target || !(await askYes(clientName(target)+"\n"+t("client.deleteNote")))) return;
           const wasCurrent = b.dataset.delClient === state.clients.current;
           state.clients = await invoke("remove_client", { id: b.dataset.delClient });
           if (wasCurrent) await switchClient(state.clients.current);
@@ -5829,7 +5876,7 @@ function wire(page) {
     $("#mcp-apply")?.addEventListener("click", async () => {
       const p = state.mcpPlan;
       try {
-        const backup = await invoke("mcp_apply", { client: p.client, before: p.before });
+        const backup = await invoke("mcp_apply", { client: p.client, revision: p.revision });
         toast(backup ? t("mcp.doneBackup", { name: p.name, path: backup }) : t("mcp.done", { name: p.name }));
         state.mcpPlan = null;
       } catch (err) {

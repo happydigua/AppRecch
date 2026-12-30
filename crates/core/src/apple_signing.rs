@@ -113,11 +113,8 @@ fn check_resp(r: &Response, what: &str) -> Result<Value, String> {
     if (200..300).contains(&r.status) {
         return Ok(j);
     }
-    let e0 = &j["errors"][0];
-    let detail = str_of(&e0["detail"])
-        .or_else(|| str_of(&e0["title"]))
-        .unwrap_or_else(|| format!("HTTP {}", r.status));
-    Err(format!("{what}: {detail}"))
+    // Provider diagnostics may echo CSR fields, credentials or submitted material.
+    Err(format!("{what}: HTTP {}", r.status))
 }
 
 fn get_json(t: &dyn Transport, v: &Values, req: Request, what: &str) -> Result<Value, String> {
@@ -256,7 +253,7 @@ pub fn list_overview(vault: &dyn Vault, t: &dyn Transport) -> Result<AppleSignin
 
 /// Generates a 2048-bit RSA keypair + CSR locally in pure Rust, submits it to
 /// `POST /v1/certificates`, and archives the signed certificate (packaged into
-/// `.p12` when OpenSSL is available, or `.cer` + `.key` fallback) into the local
+/// `.p12` generated in memory) into the local
 /// signing vault.
 pub fn create_certificate(
     vault: &dyn Vault,
@@ -266,6 +263,15 @@ pub fn create_certificate(
     common_name: &str,
     p12_password: &str,
 ) -> Result<CreatedCertResult, String> {
+    let generated = crate::private::id();
+    let pw = if p12_password.trim().is_empty() {
+        &generated
+    } else {
+        p12_password.trim()
+    };
+    if pw.chars().count() < 12 {
+        return Err("Use at least 12 characters for PKCS#12".into());
+    }
     let v = load_apple_creds(vault)?;
     let cn = if common_name.trim().is_empty() {
         "AppRecch Apple Signing"
@@ -305,13 +311,8 @@ pub fn create_certificate(
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
     let stem = if safe_name.is_empty() { cert.id.clone() } else { safe_name };
-    let pw = if p12_password.trim().is_empty() {
-        "apprecch"
-    } else {
-        p12_password.trim()
-    };
-
-    if let Ok(p12_bytes) = signing::try_build_p12(&key_pem, &cer_der, pw, &cert.display_name) {
+    let p12_bytes = signing::try_build_p12(&key_pem, &cer_der, pw, &cert.display_name)?;
+    {
         let item = signing::add_bytes(
             signing_dir,
             vault,
@@ -325,29 +326,6 @@ pub fn create_certificate(
             vault_item_id: item.id,
             format: "p12".into(),
             note: None,
-        })
-    } else {
-        let item = signing::add_bytes(
-            signing_dir,
-            vault,
-            &format!("{stem}.cer"),
-            &cer_der,
-            None,
-            Some(&cert.display_name),
-        )?;
-        let key_path = signing_dir.join("files").join(format!("{}.key.pem", item.id));
-        if let Some(p) = key_path.parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        let _ = std::fs::write(&key_path, &key_pem);
-        Ok(CreatedCertResult {
-            cert,
-            vault_item_id: item.id,
-            format: "cer".into(),
-            note: Some(format!(
-                "已保存 .cer 证书到签名库；本机未检测到 openssl，对应私钥已保存在 {}",
-                key_path.display()
-            )),
         })
     }
 }

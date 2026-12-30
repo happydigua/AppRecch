@@ -6,6 +6,7 @@
 pub mod adapters;
 pub mod apple_signing;
 pub mod apps;
+pub mod private;
 pub mod backup;
 pub mod cache;
 pub mod clients;
@@ -43,9 +44,7 @@ pub struct AppInfo {
 }
 
 pub fn app_info() -> AppInfo {
-    let data_dir = dirs::data_dir()
-        .map(|d| d.join("AppRecch").display().to_string())
-        .unwrap_or_else(|| "~/.apprecch".to_string());
+    let data_dir = clients::root().display().to_string();
     AppInfo {
         version: VERSION,
         data_dir,

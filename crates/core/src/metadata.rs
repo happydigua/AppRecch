@@ -205,16 +205,11 @@ pub struct PushPlan {
     pub confirm: String,
 }
 
-fn code(store: &str, changes: &[Change]) -> String {
+fn code(vault: &dyn Vault, app: &App, store: &str, changes: &[Change]) -> Result<String, StoreError> {
     let mut h = Sha256::new();
-    h.update(store.as_bytes());
-    for c in changes {
-        for s in [&c.lang, &c.field, c.local.as_deref().unwrap_or("")] {
-            h.update(s.as_bytes());
-            h.update([0]);
-        }
-    }
-    hex::encode(&h.finalize()[..6])
+    h.update(crate::release::target(vault, app, store).map_err(|e| StoreError::new(ErrorKind::Local, e))?);
+    h.update(serde_json::to_vec(changes).expect("listing fields"));
+    Ok(hex::encode(&h.finalize()[..16]))
 }
 
 /// The text each changed language would end up with: the store's text
@@ -249,9 +244,23 @@ pub fn plan_push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, d
             }
         }
     }
-    let calls = if changes.is_empty() { vec![] } else { adapters::listing_calls(vault, store, &merged(&local, &remote, &changes))? };
-    let confirm = if changes.is_empty() || !problems.is_empty() { String::new() } else { code(store, &changes) };
-    Ok(PushPlan { store: store.into(), changes, problems, calls, confirm })
+    let calls = if changes.is_empty() {
+        vec![]
+    } else {
+        adapters::listing_calls(vault, store, &merged(&local, &remote, &changes))?
+    };
+    let confirm = if changes.is_empty() || !problems.is_empty() {
+        String::new()
+    } else {
+        code(vault, app, store, &changes)?
+    };
+    Ok(PushPlan {
+        store: store.into(),
+        changes,
+        problems,
+        calls,
+        confirm,
+    })
 }
 
 /// Sends the changed text, if `confirm` matches the plan made from the
@@ -266,8 +275,11 @@ pub fn push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &
     if changes.is_empty() {
         return Ok(0);
     }
-    if confirm.is_empty() || confirm != code(store, &changes) {
-        return Err(StoreError::new(ErrorKind::Local, "the files or the store's text changed since the preview; preview again"));
+    if confirm.is_empty() || confirm != code(vault, app, store, &changes)? {
+        return Err(StoreError::new(
+            ErrorKind::Local,
+            "the files or the store's text changed since the preview; preview again",
+        ));
     }
     let pkg = app.package_for(store).ok_or_else(|| StoreError::new(ErrorKind::NoPackage, store.to_string()))?;
     adapters::put_listing(vault, t, store, pkg, &merged(&local, &remote, &changes))?;
@@ -976,8 +988,17 @@ pub fn check_media(assets: &MediaAssets, stores: &[String]) -> Vec<MediaCheck> {
     out
 }
 
-fn media_confirm_code(store: &str, lang: &str, icon: Option<&MediaFile>, screenshots: &[MediaFile]) -> String {
+fn media_confirm_code(
+    vault: &dyn Vault,
+    app: &App,
+    store: &str,
+    lang: &str,
+    icon: Option<&MediaFile>,
+    screenshots: &[MediaFile],
+) -> Result<String, StoreError> {
     let mut h = Sha256::new();
+    h.update(crate::release::target(vault, app, store).map_err(|e| StoreError::new(ErrorKind::Local, e))?);
+    h.update([icon.is_some() as u8]);
     h.update(store.as_bytes());
     h.update(lang.as_bytes());
     if let Some(i) = icon {
@@ -986,7 +1007,7 @@ fn media_confirm_code(store: &str, lang: &str, icon: Option<&MediaFile>, screens
     for s in screenshots {
         h.update(s.sha256.as_bytes());
     }
-    hex::encode(&h.finalize()[..6])
+    Ok(hex::encode(&h.finalize()[..16]))
 }
 
 pub fn plan_media_push(
@@ -1027,7 +1048,7 @@ pub fn plan_media_push(
     }
     let calls = adapters::media_calls(vault, store, lang, icon, screenshots)?;
     let confirm = if problems.is_empty() {
-        media_confirm_code(store, lang, icon, screenshots)
+        media_confirm_code(vault, app, store, lang, icon, screenshots)?
     } else {
         String::new()
     };
@@ -1108,7 +1129,7 @@ pub fn push_media(
     if icon.is_none() && screenshots.is_empty() {
         return Ok(0);
     }
-    let expected = media_confirm_code(store, lang, icon, screenshots);
+    let expected = media_confirm_code(vault, app, store, lang, icon, screenshots)?;
     if confirm.is_empty() || confirm != expected {
         return Err(StoreError::new(ErrorKind::Local, "图片列表已变化，请重新预览"));
     }
@@ -1364,5 +1385,23 @@ mod tests {
         assert_eq!(ad_sc.len(), 3);
         assert_eq!((ad_sc[0].width, ad_sc[0].height), (1080, 1920));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn confirm_binds_remote_text_and_app() {
+        let v = crate::creds::MemoryVault::default();
+        let mut app = App::default();
+        let mut changes = [Change {
+            lang: "en-US".into(),
+            field: "name".into(),
+            local: Some("new".into()),
+            remote: Some("before".into()),
+        }];
+        let initial = code(&v, &app, "oppo", &changes).unwrap();
+        changes[0].remote = Some("other".into());
+        let changed = code(&v, &app, "oppo", &changes).unwrap();
+        assert_ne!(initial, changed);
+        app.id = "different".into();
+        assert_ne!(changed, code(&v, &app, "oppo", &changes).unwrap());
     }
 }

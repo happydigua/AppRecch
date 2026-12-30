@@ -190,8 +190,9 @@ pub fn accepted_kinds(store_id: &str) -> &'static [Kind] {
         "huawei_harmony" => &[Kind::App],
         "app_store" => &[Kind::Ipa],
         "google_play" => &[Kind::Aab, Kind::Apk],
-        "huawei_android" | "appgallery_global" | "rustore" => &[Kind::Apk, Kind::Aab],
-        "mac_app_store" | "microsoft" => &[],
+        "huawei_android" | "appgallery_global" => &[Kind::Apk, Kind::Aab],
+        "mac_app_store" => &[Kind::Pkg],
+        "microsoft" => &[Kind::Msixbundle, Kind::Msix, Kind::Appx],
         _ => &[Kind::Apk],
     }
 }
@@ -291,12 +292,10 @@ pub fn check_packages(
                     ),
                 ),
             )),
-            Some(want) if want == p.package => out.push(result(
-                &s,
-                PKG,
-                Level::Pass,
-                (p.package.clone(), p.package.clone()),
-            )),
+            Some(_) if id == "microsoft" => out.push(result(&s, PKG, Level::Skip, (p.package.clone(), p.package.clone()))),
+            Some(want) if want == p.package => {
+                out.push(result(&s, PKG, Level::Pass, (p.package.clone(), p.package.clone())))
+            }
             Some(want) => out.push(result(
                 &s,
                 PKG,
@@ -313,6 +312,15 @@ pub fn check_packages(
 
         const VER: (&str, &str) = ("版本号", "Version code");
         match (p.version_code, store_versions.get(id)) {
+            (None, _) if p.build_version.is_some() || p.kind.platform() == "windows" => out.push(result(
+                &s,
+                VER,
+                Level::Skip,
+                (
+                    p.build_version.clone().unwrap_or_default(),
+                    p.build_version.clone().unwrap_or_default(),
+                ),
+            )),
             (None, _) => out.push(result(
                 &s,
                 VER,
@@ -356,21 +364,45 @@ pub fn check_packages(
             Kind::Apk | Kind::Aab | Kind::Ipa => {
                 let platform = p.kind.platform();
                 match (&p.cert_sha256, app.signing.get(platform)) {
-                    (None, _) => out.push(result(&s, SIG, Level::Fail, (
-                        "安装包没有签名".into(),
-                        "The package is not signed".into(),
-                    ))),
-                    (Some(_), None) => out.push(result(&s, SIG, Level::Skip, (
-                        "还没记录这个应用的签名，确认无误后可以设为这个应用的签名".into(),
-                        "No signature recorded for this app yet; confirm it and save it as the app's signature".into(),
-                    ))),
-                    (Some(have), Some(want)) if same_fingerprint(have, want) => {
-                        out.push(result(&s, SIG, Level::Pass, ("和这个应用记录的签名一致".into(), "Matches the app's recorded signature".into())))
-                    }
-                    (Some(_), Some(_)) => out.push(result(&s, SIG, Level::Fail, (
-                        "签名和这个应用记录的不一样，商店会拒收更新".into(),
-                        "Signed with a different certificate than the app's; the store will refuse the update".into(),
-                    ))),
+                    (Some(fp), _) if crate::signing::public_test_certificate(fp) => out.push(result(
+                        &s,
+                        SIG,
+                        Level::Fail,
+                        ("不可使用公开测试证书发布".into(), "Public test signing certificate".into()),
+                    )),
+                    (None, _) => out.push(result(
+                        &s,
+                        SIG,
+                        Level::Fail,
+                        ("安装包没有签名".into(), "The package is not signed".into()),
+                    )),
+                    (Some(_), None) => out.push(result(
+                        &s,
+                        SIG,
+                        Level::Skip,
+                        (
+                            "还没记录这个应用的签名，确认无误后可以设为这个应用的签名".into(),
+                            "No signature recorded for this app yet; confirm it and save it as the app's signature".into(),
+                        ),
+                    )),
+                    (Some(have), Some(want)) if same_fingerprint(have, want) => out.push(result(
+                        &s,
+                        SIG,
+                        Level::Pass,
+                        (
+                            "和这个应用记录的签名一致".into(),
+                            "Matches the app's recorded signature".into(),
+                        ),
+                    )),
+                    (Some(_), Some(_)) => out.push(result(
+                        &s,
+                        SIG,
+                        Level::Fail,
+                        (
+                            "签名和这个应用记录的不一样，商店会拒收更新".into(),
+                            "Signed with a different certificate than the app's; the store will refuse the update".into(),
+                        ),
+                    )),
                 }
             }
             _ => {}
@@ -424,6 +456,7 @@ mod package_tests {
             package: package.into(),
             app_name: None,
             version_name: None,
+            build_version: None,
             version_code: Some(code),
             min_sdk: None,
             target_sdk: None,

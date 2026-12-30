@@ -20,6 +20,10 @@ pub enum Kind {
     App,
     Hap,
     Ipa,
+    Pkg,
+    Msix,
+    Msixbundle,
+    Appx,
 }
 
 impl Kind {
@@ -28,6 +32,8 @@ impl Kind {
             Kind::Apk | Kind::Aab => "android",
             Kind::App | Kind::Hap => "harmony",
             Kind::Ipa => "ios",
+            Kind::Pkg => "macos",
+            Kind::Msix | Kind::Msixbundle | Kind::Appx => "windows",
         }
     }
 }
@@ -56,6 +62,9 @@ pub struct PackageInfo {
     pub app_name: Option<String>,
     pub version_name: Option<String>,
     pub version_code: Option<i64>,
+    /// Apple build identifiers are strings. Never truncate a dotted version.
+    #[serde(default)]
+    pub build_version: Option<String>,
     pub min_sdk: Option<i64>,
     pub target_sdk: Option<i64>,
     /// SHA-256 of the signing certificate, upper-case hex with colons
@@ -98,7 +107,15 @@ pub fn parse(path: &Path) -> Result<PackageInfo, String> {
         "app" => Kind::App,
         "hap" => Kind::Hap,
         "ipa" => Kind::Ipa,
-        _ => return Err(format!("not a package: .{ext} (APK, AAB, .app, .hap, IPA)")),
+        "pkg" => Kind::Pkg,
+        "msix" => Kind::Msix,
+        "msixbundle" => Kind::Msixbundle,
+        "appx" => Kind::Appx,
+        _ => {
+            return Err(format!(
+                "not a package: .{ext} (APK, AAB, .app, .hap, IPA, PKG, MSIX, MSIXBundle, AppX)"
+            ))
+        }
     };
     let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
@@ -121,6 +138,7 @@ pub fn parse(path: &Path) -> Result<PackageInfo, String> {
         app_name: None,
         version_name: None,
         version_code: None,
+        build_version: None,
         min_sdk: None,
         target_sdk: None,
         cert_sha256: None,
@@ -128,6 +146,10 @@ pub fn parse(path: &Path) -> Result<PackageInfo, String> {
         profile: None,
         warnings: vec![],
     };
+    if kind == Kind::Pkg {
+        distribution::mac(&mut f, &mut info)?;
+        return Ok(info);
+    }
     let mut zip = zip::ZipArchive::new(&mut f).map_err(|e| format!("not a zip file: {e}"))?;
     match kind {
         Kind::Apk => {
@@ -184,6 +206,8 @@ pub fn parse(path: &Path) -> Result<PackageInfo, String> {
             );
         }
         Kind::Ipa => ipa(&mut zip, &mut info)?,
+        Kind::Pkg => unreachable!(),
+        Kind::Msix | Kind::Msixbundle | Kind::Appx => distribution::windows(&mut zip, &mut info)?,
     }
     if info.package.is_empty() {
         return Err("package name not found in the package".into());
@@ -192,9 +216,10 @@ pub fn parse(path: &Path) -> Result<PackageInfo, String> {
 }
 
 fn read_entry<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Result<Vec<u8>, String> {
-    let mut e = zip
-        .by_name(name)
-        .map_err(|_| format!("{name} not found in the package"))?;
+    let mut e = zip.by_name(name).map_err(|_| format!("{name} not found in the package"))?;
+    if e.size() > 32 * 1024 * 1024 {
+        return Err("Package metadata is too large".into());
+    }
     let mut out = Vec::with_capacity(e.size() as usize);
     e.read_to_end(&mut out)
         .map_err(|e| format!("{name}: {e}"))?;
@@ -625,10 +650,10 @@ fn ipa<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, info: &mut PackageInfo) -> 
     info.package = s("CFBundleIdentifier").unwrap_or_default();
     info.app_name = s("CFBundleDisplayName").or_else(|| s("CFBundleName"));
     info.version_name = s("CFBundleShortVersionString");
-    // Build numbers like "182" or "1.8.0.182": the last part orders builds.
-    info.version_code = s("CFBundleVersion").and_then(|b| b.rsplit('.').next()?.parse().ok());
-    if info.version_code.is_none() {
-        info.warnings.push("CFBundleVersion is not a number".into());
+    info.build_version = s("CFBundleVersion").filter(|v| !v.is_empty());
+    info.version_code = info.build_version.as_ref().and_then(|b| b.parse().ok());
+    if info.build_version.is_none() {
+        info.warnings.push("Missing CFBundleVersion".into());
     }
 
     match read_entry(zip, &format!("{app_dir}embedded.mobileprovision")) {
@@ -967,3 +992,5 @@ pub(crate) mod tests {
         assert!(parse(Path::new("x.zip")).is_err());
     }
 }
+
+mod distribution;

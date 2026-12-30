@@ -34,7 +34,7 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 - **Cofre de Assinaturas e Certificados Multiplataforma.** Gerencie keystores Android (`.jks`, `.keystore`, `.p12`), arquivos HarmonyOS (`.p12`, `.cer`, `.p7b`) e certificados, Bundle IDs, dispositivos e perfis da Apple via App Store Connect API.
 - **Textos e Mídia Unificados.** Puxe metadados e capturas das lojas, compare com sua pasta local, valide dimensões por loja e envie atualizações junto com o lançamento.
 - **Desktop + CLI + MCP em um Único Núcleo Rust.** App Tauri 2, CLI `apprecch` com `--json` para CI e servidor MCP via stdio para agentes de código com IA.
-- **100% Local-First.** Sem servidores intermediários, sem prompts do chaveiro do sistema. Credenciais ficam em arquivo local privado (`0600`), com exportação criptografada via [age](https://age-encryption.org) e backup criptografado para seu próprio bucket COS, OSS ou S3.
+- **Exportação e restauração local criptografada (arquivo .age)**  O backup criptografado inclui apps, mídia, histórico, assinaturas e credenciais de lojas, push e miniprogramas. Exclui variáveis de ambiente, chaves da nuvem e instaladores. [0.1.16](../upgrade-0.1.16.md#english)
 - **Interface Multilíngue.** Paridade completa em **English**, **简体中文**, **한국어** e **Português (Brasil)**.
 
 ---
@@ -44,7 +44,7 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 | Loja | Plataforma | Status e Motivo | Upload e Envio | Textos / Mídia | Observações |
 | --- | --- | :---: | :---: | :---: | --- |
 | **App Store** | iOS | Sim | Sim (`.ipa`) | Sim | Build Uploads API (sem Transporter); gestão de certificados e perfis |
-| **Mac App Store** | macOS | Sim | Sim (`.ipa` / `.pkg`) | Sim | Compartilha a chave do App Store Connect |
+| **Mac App Store** | macOS | Sim | Sim (`.pkg`) | Sim | Compartilha a chave do App Store Connect |
 | **Google Play** | Android | Sim | Sim (`.apk` / `.aab`) | Sim | Service Account JSON |
 | **Huawei AppGallery (CN)** | Android | Sim | Sim (`.apk` / `.aab`) | Sim | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | Sim | Sim (`.app`) | Sim | Mesmas credenciais AGC |
@@ -55,7 +55,7 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 | **vivo** | Android | Sim | Sim (`.apk`) | Mídia via console | vivo Publishing API |
 | **Samsung Galaxy Store** | Android | Sim | Sim (`.apk`) | — | Seller Portal API |
 | **Amazon Appstore** | Android | Sim | Sim (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | Sim | Sim (`.msix` / `.appx`) | — | Store Submission API |
+| **Microsoft Store** | Windows | Sim | Sim (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
 | **RuStore** | Android | Sim | Sim (`.apk`) | — | RuStore Public API |
 | **Tencent MyApp** | Android | Somente leitura | — | — | Adaptador pronto; aguardando verificação com conta real |
 | **ONE store / GetApps Global** | Android | — | — | — | Sem API pública de publicação |

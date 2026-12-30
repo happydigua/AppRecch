@@ -35,6 +35,7 @@ pub struct ChannelSpec {
     pub platform: &'static str,
     pub console_url: &'static str,
     pub supports_test_push: bool,
+    pub supports_validation: bool,
     pub fields: Vec<PushField>,
 }
 
@@ -50,6 +51,7 @@ pub struct ChannelStatus {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TestPushRequest {
+    #[serde(skip_serializing)]
     pub token: String,
     pub title: String,
     pub body: String,
@@ -100,6 +102,7 @@ pub fn channels() -> Vec<ChannelSpec> {
     vec![
         ChannelSpec {
             id: "huawei",
+            supports_validation: true,
             name_zh: "华为推送 (Android)",
             name_en: "Huawei Push Kit (Android)",
             platform: "android",
@@ -113,6 +116,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "huawei_harmony",
+            supports_validation: false,
             name_zh: "华为鸿蒙推送 (Push Kit v3)",
             name_en: "Huawei HarmonyOS Push (v3)",
             platform: "harmony",
@@ -131,6 +135,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "honor",
+            supports_validation: false,
             name_zh: "荣耀推送 (Honor Push)",
             name_en: "Honor Push",
             platform: "android",
@@ -144,6 +149,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "xiaomi",
+            supports_validation: false,
             name_zh: "小米推送 (MiPush)",
             name_en: "Xiaomi MiPush",
             platform: "android",
@@ -158,6 +164,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "oppo",
+            supports_validation: false,
             name_zh: "OPPO 推送 (OPush)",
             name_en: "OPPO Push",
             platform: "android",
@@ -172,6 +179,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "vivo",
+            supports_validation: false,
             name_zh: "vivo 推送 (VPush)",
             name_en: "vivo Push",
             platform: "android",
@@ -185,6 +193,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "meizu",
+            supports_validation: false,
             name_zh: "魅族推送 (Flyme Push)",
             name_en: "Meizu Flyme Push",
             platform: "android",
@@ -198,6 +207,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "fcm",
+            supports_validation: true,
             name_zh: "Google FCM (HTTP v1)",
             name_en: "Google FCM (HTTP v1)",
             platform: "global",
@@ -216,6 +226,7 @@ pub fn channels() -> Vec<ChannelSpec> {
         },
         ChannelSpec {
             id: "apns",
+            supports_validation: false,
             name_zh: "Apple APNs (iOS / macOS)",
             name_en: "Apple APNs (iOS / macOS)",
             platform: "ios",
@@ -451,6 +462,9 @@ pub fn send_test(
     default_package: Option<&str>,
     req: &TestPushRequest,
 ) -> Result<TestPushResult, String> {
+    if req.validate_only && !channels().iter().any(|c| c.id == channel_id && c.supports_validation) {
+        return Err("Validation unavailable for this channel. Nothing sent.".into());
+    }
     let token = req.token.trim();
     if token.is_empty() {
         return Err("请填写测试设备的 Push Token / RegId".into());
@@ -470,7 +484,7 @@ pub fn send_test(
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("尚未配置 {channel_id} 推送凭据"))?;
 
-    match channel_id {
+    let mut response = match channel_id {
         "huawei" => send_huawei_v1(t, &v, token, title, body, req.validate_only),
         "huawei_harmony" => send_huawei_v3(t, &v, token, title, body, req.validate_only),
         "honor" => send_honor(t, &v, token, title, body),
@@ -480,8 +494,15 @@ pub fn send_test(
         "meizu" => send_meizu(t, &v, token, title, body),
         "fcm" => send_fcm_v1(t, &v, token, title, body, req.validate_only),
         "apns" => send_apns(t, &v, token, title, body),
-        other => Err(format!("不支持的推送通道: {other}")),
+        _ => Err("Unsupported push channel".into()),
     }
+    .map_err(|_| format!("Push request failed ({channel_id})"))?;
+    // Provider bodies can echo device identifiers and credentials.
+    response.detail = format!("HTTP {}", response.status);
+    response.message_id = response
+        .message_id
+        .filter(|id| id.len() <= 256 && !id.contains(token) && !v.values().any(|x| !x.is_empty() && id.contains(x)));
+    Ok(response)
 }
 
 fn send_huawei_v1(
@@ -1044,5 +1065,32 @@ mod tests {
         .unwrap();
         assert!(res.ok);
         assert_eq!(res.message_id.as_deref(), Some("scm123"));
+    }
+
+    #[test]
+    fn validation_refuses_unsupported_channels_without_io() {
+        let t = MockTransport::new(|_| panic!("validation must not send"));
+        let req = TestPushRequest {
+            token: "opaque-device-marker".into(),
+            title: "demo".into(),
+            body: "test".into(),
+            validate_only: true,
+            click_url: None,
+        };
+        assert!(!serde_json::to_string(&req).unwrap().contains("opaque-device-marker"));
+        for store in [
+            "honor",
+            "huawei_harmony",
+            "xiaomi",
+            "oppo",
+            "vivo",
+            "meizu",
+            "apns",
+            "unknown",
+        ] {
+            let err = send_test(&MemoryVault::default(), &t, "demo", store, None, &req).unwrap_err();
+            assert!(err.contains("Nothing sent"));
+        }
+        assert!(t.requests.lock().unwrap().is_empty());
     }
 }

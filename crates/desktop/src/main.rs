@@ -647,15 +647,11 @@ fn check_and_notify(handle: &tauri::AppHandle, app: &apps::App, only: Option<&[S
         Some(only) => {
             let mut some = app.clone();
             some.stores.retain(|s| only.contains(s));
-            let fresh = adapters::query_app(&Keychain, &UreqTransport::default(), &some);
-            app.stores
-                .iter()
-                .filter_map(|s| fresh.iter().chain(old.iter()).find(|r| &r.store == s).cloned())
-                .collect()
+            adapters::query_app(&Keychain, &UreqTransport::default(), &some)
         }
     };
     let changed = cache::changes(&old, &rows);
-    let saved = cache::put(&path, &app.id, rows)?;
+    let saved = cache::update(&path, &app.id, rows, only.map(|_| app.stores.as_slice()))?;
     let w = load_watch();
     if w.enabled {
         let zh = w.lang.starts_with("zh");
@@ -682,6 +678,7 @@ fn start_watcher(handle: tauri::AppHandle) {
         if !load_watch().enabled {
             continue;
         }
+        let _scope = clients::enter(clients::active());
         let Ok(lib) = apps::load(&apps_path()) else { continue };
         for app in lib.apps.iter().filter(|a| !a.stores.is_empty()) {
             let _ = check_and_notify(&handle, app, None);
@@ -811,12 +808,12 @@ async fn mcp_plan(client: String) -> Result<mcp_install::Plan, String> {
 /// Writes the change shown by `mcp_plan`, if the file still matches
 /// `before`. Returns the backup's path.
 #[tauri::command]
-async fn mcp_apply(client: String, before: String) -> Result<Option<String>, String> {
+async fn mcp_apply(client: String, revision: String) -> Result<Option<String>, String> {
     blocking(move || {
         let c = mcp_install::client(&client).ok_or("unknown tool")?;
         let exe = cli_path().ok_or("install the command line tool first")?;
         let p = mcp_install::plan(&c, &exe)?;
-        if p.before != before {
+        if p.revision != revision {
             return Err("the file changed since it was shown; check again".into());
         }
         mcp_install::apply(&p)
@@ -875,14 +872,30 @@ async fn import_found_apps(found: Vec<ListedApp>) -> Result<apps::Library, Strin
     .await
 }
 
-/// Check (`dry_run`) or import a config file the user picked. The page
-/// can't know the file's folder, so relative paths in it resolve from home.
+/// Resolve file references relative to the selected configuration.
+fn config_base(path: &Option<String>) -> Option<std::path::PathBuf> {
+    path.as_deref()
+        .and_then(|s| std::path::Path::new(s).parent())
+        .map(ToOwned::to_owned)
+        .or_else(dirs::home_dir)
+}
 #[tauri::command]
-async fn import_config(content: String, dry_run: bool) -> config::Report {
+async fn check_config_online(content: String, source_path: Option<String>) -> apprecch_core::import::Outcome {
+    blocking(move || apprecch_core::import::check(&content, config_base(&source_path).as_deref(), &UreqTransport::quick()))
+        .await
+}
+
+#[tauri::command]
+async fn release_history() -> Vec<release::JournalEntry> {
+    blocking(|| release::journal(&release::journal_path()).into_iter().rev().collect()).await
+}
+
+#[tauri::command]
+async fn import_config(content: String, dry_run: bool, source_path: Option<String>) -> config::Report {
     blocking(move || {
         config::apply_all(
             &content,
-            dirs::home_dir().as_deref(),
+            config_base(&source_path).as_deref(),
             &apprecch_core::clients::root(),
             &apprecch_core::creds::RawKeychain,
             dry_run,
@@ -898,11 +911,16 @@ static LAST_IMPORT: std::sync::Mutex<Option<apprecch_core::import::Undo>> = std:
 /// the stores accept. `force` lists accounts to save although their store
 /// couldn't be reached.
 #[tauri::command]
-async fn import_config_live(content: String, force: Vec<String>, again: bool) -> apprecch_core::import::Outcome {
+async fn import_config_live(
+    content: String,
+    force: Vec<String>,
+    again: bool,
+    source_path: Option<String>,
+) -> apprecch_core::import::Outcome {
     blocking(move || {
         let (out, undo) = apprecch_core::import::import(
             &content,
-            dirs::home_dir().as_deref(),
+            config_base(&source_path).as_deref(),
             &apprecch_core::clients::root(),
             &apprecch_core::creds::RawKeychain,
             &UreqTransport::quick(),
@@ -936,6 +954,7 @@ fn config_template() -> String {
 
 #[derive(serde::Serialize)]
 struct PickedFile {
+    path: String,
     name: String,
     size: u64,
     content: String,
@@ -955,6 +974,7 @@ async fn read_config_file(path: String) -> Result<PickedFile, String> {
             return Err("file is larger than 1 MB".into());
         }
         Ok(PickedFile {
+            path,
             name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             size,
             content: std::fs::read_to_string(&p).map_err(|e| e.to_string())?,
@@ -1027,7 +1047,7 @@ async fn scan_package_dir(dir: String) -> Result<Vec<ScannedPackage>, String> {
         if !root.is_dir() {
             return Err(format!("folder does not exist: {}", root.display()));
         }
-        let exts = ["apk", "aab", "app", "hap", "ipa", "msix", "msixbundle", "appx"];
+        let exts = ["apk", "aab", "app", "hap", "ipa", "pkg", "msix", "msixbundle", "appx"];
         let mut candidates: Vec<(std::path::PathBuf, u64)> = vec![];
         let mut push_from = |d: &std::path::Path, recurse: bool| {
             let Ok(rd) = std::fs::read_dir(d) else { return };
@@ -1126,12 +1146,7 @@ fn find_app(id: &str) -> Result<apps::App, String> {
 }
 
 /// Uses the account the app is bound to for this store, if any.
-fn app_vault<'a>(app: &apps::App, store: &str, inner: &'a dyn creds::Vault) -> Box<dyn creds::Vault + 'a> {
-    match creds::set_for_store(store).and_then(|set| Some((set, app.accounts.get(set)?))) {
-        Some((set, acc)) => Box::new(clients::AccountVault { inner, set: set.to_string(), account: acc.clone() }),
-        None => Box::new(clients::ClientVaultRef(inner)),
-    }
-}
+use clients::app_vault;
 
 #[derive(serde::Serialize)]
 struct MetaView {
@@ -1446,15 +1461,16 @@ impl ReleaseArgs {
             (None, vec![])
         };
         let privacy_url = resolve_privacy_url(&app, self.privacy_url);
-        let review_info = self
-            .review_info
-            .filter(|r| !r.is_empty())
-            .unwrap_or_else(|| app.review_info.clone());
+        let review_info = match self.review_info {
+            Some(input) => input,
+            None => apps::review(&apps_path(), &app)?,
+        };
         let icp_number = (!app.icp_number.trim().is_empty()).then(|| app.icp_number.trim().to_string());
         let icp_entity = (!app.icp_entity.trim().is_empty()).then(|| app.icp_entity.trim().to_string());
         let input = release::ReleaseInput {
             store: self.store,
             package_path: self.path.into(),
+            store_app_id: None,
             notes: self.notes,
             release_at: self.release_at,
             privacy_url,
@@ -1465,41 +1481,7 @@ impl ReleaseArgs {
             icp_number,
             icp_entity,
         };
-        remember_release_defaults(&app, &input);
         Ok((app, input))
-    }
-}
-
-static APPS_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Persists non-empty test account / review notes, release notes, and privacy URL
-/// back onto the app so subsequent submissions pre-fill them automatically.
-fn remember_release_defaults(app: &apps::App, input: &release::ReleaseInput) {
-    let _guard = APPS_WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let mut updated = app.clone();
-    let mut changed = false;
-
-    let norm_rev = input.review_info.normalized();
-    if !norm_rev.is_empty() && norm_rev != app.review_info.normalized() {
-        updated.review_info = norm_rev;
-        changed = true;
-    }
-
-    let trimmed_notes = input.notes.trim();
-    if !trimmed_notes.is_empty() && trimmed_notes != app.last_release_notes.trim() {
-        updated.last_release_notes = trimmed_notes.to_string();
-        changed = true;
-    }
-
-    if let Some(u) = input.privacy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if u != app.privacy_url.trim() {
-            updated.privacy_url = u.to_string();
-            changed = true;
-        }
-    }
-
-    if changed {
-        let _ = apps::upsert(&apps_path(), updated);
     }
 }
 
@@ -1686,7 +1668,7 @@ async fn export_credentials(passphrase: String) -> Result<ExportResult, String> 
             .or_else(dirs::home_dir)
             .ok_or("no Downloads folder")?;
         let path = dir.join(backup::default_file_name());
-        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        apprecch_core::private::export(&path, &bytes)?;
         Ok(ExportResult {
             path: path.display().to_string(),
             summary,
@@ -1696,6 +1678,11 @@ async fn export_credentials(passphrase: String) -> Result<ExportResult, String> 
 }
 
 /// `content` is the export file the user picked, read by the page.
+#[tauri::command]
+async fn preview_restore(content: String, passphrase: String) -> Result<backup::Preview, String> {
+    blocking(move || backup::preview(&Keychain, content.as_bytes(), &passphrase, &clients::active_dir())).await
+}
+
 #[tauri::command]
 async fn import_credentials(
     content: String,
@@ -1778,7 +1765,11 @@ async fn mp_preview(id: String, desc: String) -> Result<miniprogram::UploadResul
 
 /// Keychain and network calls block, so keep them off the UI thread.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-    tauri::async_runtime::spawn_blocking(f)
+    let client = clients::active();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _scope = clients::enter(client);
+        f()
+    })
         .await
         .expect("background task panicked")
 }
@@ -1913,7 +1904,11 @@ async fn push_delete(app: String, channel: String) -> Result<(), String> {
 async fn push_export_env(app: String) -> Result<String, String> {
     blocking(move || {
         let v = clients::ClientVaultRef(&Keychain);
-        Ok(push::export_env(&v, &app))
+        let path = clients::active_dir()
+            .join("exports")
+            .join(format!("AppRecch-push-{}.env", apprecch_core::private::id()));
+        apprecch_core::private::export(&path, push::export_env(&v, &app).as_bytes())?;
+        Ok(path.display().to_string())
     })
     .await
 }
@@ -1922,7 +1917,11 @@ async fn push_export_env(app: String) -> Result<String, String> {
 async fn push_export_agc_json(app: String) -> Result<String, String> {
     blocking(move || {
         let v = clients::ClientVaultRef(&Keychain);
-        Ok(push::export_huawei_agc_json(&v, &app))
+        let path = clients::active_dir()
+            .join("exports")
+            .join(format!("AppRecch-push-{}.json", apprecch_core::private::id()));
+        apprecch_core::private::export(&path, push::export_huawei_agc_json(&v, &app).as_bytes())?;
+        Ok(path.display().to_string())
     })
     .await
 }
@@ -2047,6 +2046,7 @@ fn main() {
             verify_credentials,
             query_status,
             export_credentials,
+            preview_restore,
             import_credentials,
             list_apps,
             save_app,
@@ -2064,6 +2064,8 @@ fn main() {
             check_packages,
             set_app_signing,
             cached_status,
+            release_history,
+            check_config_online,
             cli_status,
             list_clients,
             signing_list,

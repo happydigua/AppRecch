@@ -188,6 +188,12 @@ pub fn check_account(t: &dyn Transport, account: &str, values: &Values, packages
 }
 
 impl Vault for Gate<'_> {
+    fn entries(&self, prefix: &str) -> Result<Vec<String>, String> {
+        self.raw.entries(prefix)
+    }
+    fn stored(&self, id: &str) -> Result<Option<Values>, String> {
+        self.raw.stored(id)
+    }
     fn load(&self, id: &str) -> Result<Option<Values>, String> {
         self.raw.load(id)
     }
@@ -294,14 +300,14 @@ pub fn import(
 /// Checks the file and each account with its store, saving nothing:
 /// the save runs against a throwaway folder and an in-memory vault.
 pub fn check(text: &str, base: Option<&Path>, t: &dyn Transport) -> Outcome {
-    let tmp = std::env::temp_dir().join(format!(
-        "apprecch-check-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
-    ));
+    let Ok(tmp) = tempfile::Builder::new().prefix("apprecch-check-").tempdir() else {
+        let mut report = Report::default();
+        report.dry_run = true;
+        report.verdict = "blocked".into();
+        return Outcome { report, checked: vec![] };
+    };
     let mem = MemoryVault::default();
-    let (mut out, _) = import(text, base, &tmp, &mem, t, &[]);
-    let _ = std::fs::remove_dir_all(&tmp);
+    let (mut out, _) = import(text, base, tmp.path(), &mem, t, &[]);
     out.report.dry_run = true;
     out
 }

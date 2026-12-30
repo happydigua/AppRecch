@@ -31,7 +31,7 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 | **无需 Mac / Xcode / Transporter，Windows & Linux 直传 iOS `.ipa`** | **支持** | 仅 macOS | 需托管云端 | 仅 macOS Transporter |
 | **Windows / Linux 直接管理 Apple 证书、Bundle ID 与描述文件** | **支持** | 仅 macOS | 部分支持 | 仅网页手动操作 |
 | **打通海外 + 国内安卓 + 华为鸿蒙（`.app`）+ 主流小程序** | **14+ 商店 & 小程序** | 仅 iOS / Google Play | 覆盖不全 | 逐个登录点网页 |
-| **100% 本地运行，密钥绝不经过第三方服务器** | **是** | 是 | 否（需上传密钥） | 是 |
+| **本机管理凭据，直连商店 API** | **是** | 是 | 取决于服务 | 是 |
 | **提交前按各商店规则本地预检（防签错包/文案违规）** | **支持** | 极少 | 部分 | 审核被打回才知道 |
 | **桌面端 + CLI（`--json`）+ AI 编程工具 MCP 三栖** | **全支持** | 仅 CLI | 仅 Web | 仅 Web |
 
@@ -45,10 +45,10 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 - **三步发版流水线 + 提交前防踩坑预检**：
   1. **自动扫包防撞审**：绑定构建目录自动识别新包，自动标出「已有在审版本」的商店并默认取消勾选，避免盲目撞审。
   2. **本地体检**：按各商店规则预检包名、版本号、签名指纹、短描述和素材规格；小米自动复用已有隐私政策链接。
-  3. **先预览再提交**：先只读列出将调用的接口，确认后串行上传，实时显示字节级百分比与 `MB/s` 速率，每家完成后自动收起为绿色回执并永久留档。
+  3. **预览与提交**　同一账号组按顺序提交，最多同时运行 4 个独立组。发版页可查当前客户的本机记录。中断或状态不明时，先到商店后台核对再决定是否重提。
 - **商店文案、图标截图与签名资产统一管理**：一键拉取线上文案、图标与截图和本地对比同步，按各商店尺寸规范自动适配；本地统一托管 Android（`.jks` / `.keystore` / `.p12`）、鸿蒙（`.p12` / `.cer` / `.p7b`）与 Apple 证书。
-- **100% 本地运行 + 一键加密换机备份**：零中转服务器，所有凭据与私钥只存在本机私有文件（`0600`）；支持打包为 [age](https://age-encryption.org) 口令加密单文件换电脑一分钟还原，或加密备份到你自己名下的腾讯云 COS / 阿里云 OSS / S3 存储桶。
-- **桌面端 + CLI + AI 编程工具（MCP）全打通**：同时提供图形桌面端、支持 `--json` 的命令行工具 `apprecch`，以及给 Claude Code / Codex / Gemini CLI / Cursor 等 AI 助手直接调用的本地 MCP 服务，内置 **简体中文 / English / 한국어 / Português** 四语界面。
+- **本机凭据与加密归档**　用 [age](https://age-encryption.org) 口令加密导出，也可选择自己的 COS、OSS 或 S3 存储桶。
+- **17 种界面语言**　桌面应用随附同版本 CLI，可在设置中安装命令行。MCP 提供 9 个只读工具。
 
 ---
 
@@ -59,7 +59,7 @@ AppRecch 如实标注每家商店官方接口的真实边界：接口不支持�
 | 应用商店 | 平台 | 状态与驳回原因 | 传包与提审 | 文案 / 素材同步 | 说明 |
 | --- | --- | :---: | :---: | :---: | --- |
 | **App Store** | iOS | 支持 | 支持（`.ipa`） | 支持 | Build Uploads API 免 Transporter 直传；支持证书与描述文件管理 |
-| **Mac App Store** | macOS | 支持 | 支持（`.ipa` / `.pkg`） | 支持 | 与 App Store 共用 API Key |
+| **Mac App Store** | macOS | 支持 | 支持（`.pkg`） | 支持 | 与 App Store 共用 API Key |
 | **Google Play** | Android | 支持 | 支持（`.apk` / `.aab`） | 支持 | Service Account JSON |
 | **华为应用市场（国内）** | Android | 支持 | 支持（`.apk` / `.aab`） | 支持 | Publishing API v2 |
 | **华为 鸿蒙** | HarmonyOS | 支持 | 支持（`.app`） | 支持 | 与华为安卓共用 AGC 凭据 |
@@ -70,7 +70,7 @@ AppRecch 如实标注每家商店官方接口的真实边界：接口不支持�
 | **vivo** | Android | 支持 | 支持（`.apk`） | 需在后台维护素材 | vivo 开放平台发布接口 |
 | **Samsung Galaxy Store** | Android | 支持 | 支持（`.apk`） | — | Seller Portal API |
 | **Amazon Appstore** | Android | 支持 | 支持（`.apk`） | — | App Submission API |
-| **Microsoft Store** | Windows | 支持 | 支持（`.msix` / `.appx`） | — | Store Submission API |
+| **Microsoft Store** | Windows | 支持 | 支持（`.msix` / `.msixbundle` / `.appx`） | — | Store Submission API |
 | **RuStore** | Android | 支持 | 支持（`.apk`） | — | RuStore Public API |
 | **腾讯应用宝** | Android | 只读 | — | — | 已写好适配器，待真实账号核实 |
 | **ONE store / 小米海外** | Android | — | — | — | 已列入能力表，官方暂未开放公开提审接口 |
@@ -78,11 +78,11 @@ AppRecch 如实标注每家商店官方接口的真实边界：接口不支持�
 ---
 
 ## 安全与隐私原则
-
-- **零中转服务器**：所有请求均由你本机直接发往各商店官方接口。
-- **本机私有存储**：所有凭据和密钥仅存放在 AppRecch 本地数据目录（目录 `0700`、文件 `0600`），仅当前操作系统账户可读。
-- **加密迁移与云备份**：一键导出为 `age` 加密单文件，换电脑一分钟还原；支持加密备份到你自己的腾讯云 COS、阿里云 OSS 或任意 S3 兼容存储桶。
-- **AI / MCP 安全隔离**：凭据与私钥永远不会暴露给 MCP 模型或日志；提审失败绝不自动静默重试，防止触发商店风控。
+- **网络范围**　应用在本机运行。联网验证、推送测试和发布会向所选服务发送所需资料。可选云备份会把加密文件上传到你指定的存储桶。
+- **本机存储**　凭据及审核资料存放在数据目录的 `secrets.json`。它是本地文件，未做静态加密。在 Unix 系统上目录使用 `0700`、文件使用 `0600`。Windows 依赖当前用户目录的访问控制。建议启用磁盘加密。
+- **升级与迁移**　先安全备份原数据目录。新版首次读取应用库时迁移旧版审核资料。旧导出、旧迁移副本和其他设备上的文件需单独管理。请用新的空客户恢复，再核对凭据、证书和账号绑定。
+- **AI 与 MCP**　工具只读，在线查询会访问相应商店。应用名、包名、状态和驳回说明等业务数据可能进入调用方上下文。请自行选择信任的客户端。
+- **发布确认**　客户、账号、包、素材、审核信息或商店状态变化后须重新预览。提交失败不会自动重试。详见 [0.1.16 升级和使用说明](docs/upgrade-0.1.16.md)。
 
 ---
 
@@ -135,16 +135,16 @@ apprecch doctor                   # 批量校验所有已保存的商店账号
 apprecch status --package com.example.app
 
 apprecch creds export             # 导出为 age 口令加密的备份文件
-apprecch creds import AppRecch-credentials-20261217.age
+apprecch creds import /path/to/backup.age
 ```
 
-在 CI 环境中可直接通过环境变量 `APPRECCH_<账号>_<字段>` 传入凭据（例如 `APPRECCH_OPPO_CLIENT_ID`、`APPRECCH_OPPO_CLIENT_SECRET`）。
+默认客户可用环境变量 `APPRECCH_<账号>_<字段>`。其他客户使用 `APPRECCH_<客户ID>_<账号>_<字段>`，ID 大写并把短横线替换成下划线。详见 [配置说明](docs/config.md)。
 
 ---
 
 ## 在 AI 编程工具中接入（MCP）
 
-先安装命令行（`cargo install --path crates/cli`），再注册为 stdio MCP 服务：
+从桌面设置安装随包 CLI，或从源码运行 `cargo install --locked --path crates/cli`，然后注册 stdio MCP 服务。
 
 ```bash
 claude mcp add apprecch -- apprecch mcp              # Claude Code
@@ -173,7 +173,7 @@ gemini mcp add -s user apprecch apprecch mcp         # Gemini CLI
 crates/core      商店适配器、安装包解析、预检引擎、发布与签名核心
 crates/cli       apprecch 命令行（所有子命令均支持 --json）
 crates/mcp       面向 AI 编程工具的 stdio MCP 服务
-crates/desktop   Tauri 2 桌面端（ui/ 为零构建纯 HTML/CSS/JS + 四国语言包）
+crates/desktop   Tauri 2 桌面端（ui/ 为零构建纯 HTML/CSS/JS + 17 种语言包）
 rules/           各商店预检规则数据文件（编译期内置）
 docs/            配置文件与使用说明文档
 ```

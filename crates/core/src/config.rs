@@ -204,7 +204,7 @@ fn resolve(v: &Value, base: Option<&Path>) -> Result<String, String> {
             let p = expand(file, base);
             std::fs::read_to_string(&p)
                 .map(|s| s.trim().to_string())
-                .map_err(|e| format!("{}: {e}", p.display()))
+                .map_err(|_| "referenced file unavailable".to_string())
         }
     }
 }
@@ -213,9 +213,18 @@ fn resolve(v: &Value, base: Option<&Path>) -> Result<String, String> {
 pub fn parse(text: &str) -> Result<Config, String> {
     let t = text.trim_start_matches('\u{feff}').trim_start();
     if t.starts_with('{') {
-        serde_json::from_str(t).map_err(|e| format!("JSON: {e}"))
+        serde_json::from_str(t)
+            .map_err(|e| format!("JSON: invalid configuration at line {}, column {}", e.line(), e.column()))
     } else {
-        toml::from_str(t).map_err(|e| format!("TOML: {e}"))
+        toml::from_str(t).map_err(|e| {
+            let pos = e.span().map(|s| s.start).unwrap_or(0);
+            let prefix = t.get(..pos).unwrap_or("");
+            format!(
+                "TOML: invalid configuration at line {}, column {}",
+                prefix.matches('\n').count() + 1,
+                prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1
+            )
+        })
     }
 }
 
@@ -289,7 +298,7 @@ fn apply_all_inner(text: &str, base: Option<&Path>, root: &Path, raw: &dyn Vault
         let r = run(&cfg.apps, &cfg.accounts, &active, true);
         merge(&mut total, r, "", "");
     }
-    let existing = clients::list(root).map(|c| c.clients).unwrap_or_default();
+    let existing = clients::load(root).map(|c| c.clients).unwrap_or_default();
     for (i, c) in cfg.clients.iter().enumerate() {
         if c.name.trim().is_empty() {
             total.err(format!("clients[{i}].name"), "missing");
@@ -465,7 +474,7 @@ fn apply_one(
                         } else {
                             let p = expand(&val, base);
                             if !p.is_file() {
-                                unfilled.push(format!("{} (file not found: {})", f.key, p.display()));
+                                unfilled.push(format!("{} (file not found)", f.key));
                                 unfilled_keys.push(f.key.to_string());
                                 continue;
                             }
@@ -534,6 +543,13 @@ fn apply_one(
         return r;
     }
 
+    let existing = match apps::load(apps_path) {
+        Ok(lib) => lib,
+        Err(e) => {
+            r.err("apps", e);
+            return r;
+        }
+    };
     // Save: drafts and accounts first, then apps.
     if let Some(dir) = apps_path.parent() {
         for (set_id, values) in &new_drafts {
@@ -549,7 +565,6 @@ fn apply_one(
             return r;
         }
     }
-    let existing = apps::load(apps_path).unwrap_or_default();
     for mut app in new_apps {
         // Same name or same Android package → update that app.
         if let Some(old) = existing.apps.iter().find(|o| {
@@ -558,6 +573,26 @@ fn apply_one(
                     && o.android_package == app.android_package.trim())
         }) {
             app.id = old.id.clone();
+            app.package_dir = old.package_dir.clone();
+            app.icp_number = old.icp_number.clone();
+            app.icp_entity = old.icp_entity.clone();
+            app.copyright_number = old.copyright_number.clone();
+            app.last_release_notes = old.last_release_notes.clone();
+            if app.privacy_url.is_empty() {
+                app.privacy_url = old.privacy_url.clone();
+            }
+            if app.android_package.is_empty() {
+                app.android_package = old.android_package.clone();
+            }
+            if app.harmony_bundle.is_empty() {
+                app.harmony_bundle = old.harmony_bundle.clone();
+            }
+            if app.ios_bundle_id.is_empty() {
+                app.ios_bundle_id = old.ios_bundle_id.clone();
+            }
+            if app.stores.is_empty() {
+                app.stores = old.stores.clone();
+            }
             app.icon = old.icon.clone();
             app.signing = old.signing.clone();
             app.accounts = old.accounts.clone();
@@ -777,6 +812,14 @@ mod tests {
         assert_eq!(app.store_app_id("amazon"), None);
         assert_eq!(app.package_for("microsoft"), Some("9NBLGGH4R315"));
 
+        let changed = crate::apps::App {
+            privacy_url: "https://example.invalid/privacy".into(),
+            icp_number: "demo-icp".into(),
+            package_dir: "dist".into(),
+            last_release_notes: "demo notes".into(),
+            ..app
+        };
+        apps::upsert(&apps_path, changed).unwrap();
         // A later file without store_ids keeps the ones already saved.
         let second = r#"{"apps": [{"name": "Ledger", "android_package": "com.example.ledger", "stores": ["tencent"]}]}"#;
         let r = apply(second, Some(&d), &vault, &apps_path, false);
@@ -784,6 +827,10 @@ mod tests {
         let lib = apps::load(&apps_path).unwrap();
         assert_eq!(lib.apps.len(), 1);
         assert_eq!(lib.apps[0].store_app_id("tencent"), Some("1101234567"));
+        assert_eq!(lib.apps[0].privacy_url, "https://example.invalid/privacy");
+        assert_eq!(lib.apps[0].icp_number, "demo-icp");
+        assert_eq!(lib.apps[0].package_dir, "dist");
+        assert_eq!(lib.apps[0].last_release_notes, "demo notes");
 
         let bad = r#"{"apps": [{"name": "X", "store_ids": {"nope": "1"}}]}"#;
         let r = apply(bad, Some(&d), &vault, &apps_path, true);

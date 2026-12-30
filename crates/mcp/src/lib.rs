@@ -151,6 +151,7 @@ fn call_tool(name: &str, args: &Value) -> Value {
             Err(e) => tool_error(&e),
         };
     }
+    let _scope = clients::enter(clients::active());
     if let Some(c) = args.get("client").and_then(Value::as_str) {
         match clients::find(&clients::root(), c) {
             Ok(x) => clients::set_override(Some(x.id)),
@@ -158,7 +159,6 @@ fn call_tool(name: &str, args: &Value) -> Value {
         }
     }
     let r = call_tool_in_client(name, args);
-    clients::set_override(None);
     r
 }
 
@@ -195,20 +195,23 @@ fn call_tool_in_client(name: &str, args: &Value) -> Value {
                     .and_then(|id| lib.apps.iter().find(|a| a.id == id))
                 {
                     Some(app) => {
+                        let mut app = app.clone();
+                        let all = app.stores.clone();
+                        if let Some(stores) = args.get("stores").and_then(Value::as_array) {
+                            app.stores.retain(|s| stores.iter().any(|v| v.as_str() == Some(s)));
+                        }
                         let path = apprecch_core::cache::default_path();
                         if args.get("cached").and_then(Value::as_bool) == Some(true) {
-                            return match apprecch_core::cache::get(&path, &app.id) {
+                            return match apprecch_core::cache::get(&path, &app.id).and_then(|c| c.select(&app.stores)) {
                                 Some(c) => text_result(
-                                    json!({"app": app.name, "checked_at": c.checked_at, "cached": true, "stores": c.rows}),
+                                    json!({"app": app.name, "checked_at": c.checked_at, "cached": true, "checked_by_store":c.checked_by_store, "stores": c.rows}),
                                 ),
                                 None => tool_error("Nothing saved yet for the current app; call again without `cached`."),
                             };
                         }
-                        let rows =
-                            adapters::query_app(&Keychain, &UreqTransport::default(), app);
-                        let checked_at = apprecch_core::cache::put(&path, &app.id, rows.clone())
-                            .map(|c| c.checked_at)
-                            .unwrap_or_else(|_| apprecch_core::cache::now());
+                        let rows = adapters::query_app(&Keychain, &UreqTransport::default(), &app);
+                        let checked_at = apprecch_core::cache::now();
+                        let _ = apprecch_core::cache::update(&path, &app.id, rows.clone(), Some(&all));
                         text_result(json!({"app": app.name, "checked_at": checked_at, "stores": rows}))
                     }
                     None => tool_error(
@@ -217,6 +220,9 @@ fn call_tool_in_client(name: &str, args: &Value) -> Value {
                 }
             }
             Some(pkg) => {
+                if args.get("cached").and_then(Value::as_bool) == Some(true) {
+                    return tool_error("Cached status requires the current app. Omit package.");
+                }
                 let stores: Option<Vec<String>> =
                     args.get("stores").and_then(Value::as_array).map(|a| {
                         a.iter()
@@ -291,7 +297,7 @@ fn call_tool_in_client(name: &str, args: &Value) -> Value {
                         .unwrap_or_default();
                     let apps: Vec<_> = apprecch_core::apps::merge_found(&lib, &found)
                         .into_iter()
-                        .map(|a| apprecch_core::apps::App { icon: None, ..a })
+                        .map(|a| apprecch_core::apps::public_summary(&a))
                         .collect();
                     text_result(
                         json!({"store": store, "found": found, "would_merge_into": apps, "saved": false}),

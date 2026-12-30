@@ -14,6 +14,8 @@ use crate::adapters::QueryRow;
 pub struct Cached {
     /// Unix seconds.
     pub checked_at: u64,
+    #[serde(default)]
+    pub checked_by_store: BTreeMap<String, u64>,
     pub rows: Vec<QueryRow>,
 }
 
@@ -42,33 +44,71 @@ pub fn now() -> u64 {
 
 /// Saves an app's rows, checked now, and returns what was saved.
 pub fn put(path: &Path, app_id: &str, rows: Vec<QueryRow>) -> Result<Cached, String> {
+    update(path, app_id, rows, None)
+}
+
+impl Cached {
+    pub fn select(mut self, stores: &[String]) -> Option<Self> {
+        let fallback = self.checked_at;
+        self.rows.retain(|r| stores.contains(&r.store));
+        self.checked_by_store = self
+            .rows
+            .iter()
+            .map(|r| {
+                (
+                    r.store.clone(),
+                    self.checked_by_store.get(&r.store).copied().unwrap_or(fallback),
+                )
+            })
+            .collect();
+        self.checked_at = *self.checked_by_store.values().min()?;
+        Some(self)
+    }
+}
+
+/// For partial updates only rows actually checked receive a new timestamp.
+pub fn update(path: &Path, app_id: &str, mut rows: Vec<QueryRow>, all_stores: Option<&[String]>) -> Result<Cached, String> {
+    let _lock = crate::private::lock(&path.with_extension("lock"), true)?;
     let mut all = load(path);
+    let now = now();
+    let mut times: BTreeMap<_, _> = rows.iter().map(|r| (r.store.clone(), now)).collect();
+    if let (Some(stores), Some(previous)) = (all_stores, all.remove(app_id)) {
+        for r in previous.rows {
+            if stores.contains(&r.store) && !times.contains_key(&r.store) {
+                times.insert(
+                    r.store.clone(),
+                    previous
+                        .checked_by_store
+                        .get(&r.store)
+                        .copied()
+                        .unwrap_or(previous.checked_at),
+                );
+                rows.push(r);
+            }
+        }
+        rows.sort_by_key(|r| stores.iter().position(|s| s == &r.store));
+    }
     let c = Cached {
-        checked_at: now(),
+        checked_at: times.values().copied().min().unwrap_or(now),
+        checked_by_store: times,
         rows,
     };
-    all.insert(app_id.to_string(), c.clone());
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(
-        &tmp,
-        serde_json::to_string(&all).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    all.insert(app_id.to_owned(), c.clone());
+    crate::private::write(path, &serde_json::to_vec(&all).map_err(|e| e.to_string())?)?;
     Ok(c)
 }
 
 /// Drops apps that no longer exist.
 pub fn retain(path: &Path, app_ids: &[String]) {
+    let Ok(_lock) = crate::private::lock(&path.with_extension("lock"), true) else {
+        return;
+    };
     let mut all = load(path);
     let before = all.len();
     all.retain(|k, _| app_ids.contains(k));
     if all.len() != before {
         if let Ok(t) = serde_json::to_string(&all) {
-            let _ = std::fs::write(path, t);
+            let _ = crate::private::write(path, t.as_bytes());
         }
     }
 }

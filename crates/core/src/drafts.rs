@@ -21,7 +21,7 @@ fn write(dir: &Path, d: &Drafts) -> Result<(), String> {
         return Ok(());
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(FILE), serde_json::to_string_pretty(d).unwrap()).map_err(|e| e.to_string())
+    crate::private::write(&dir.join(FILE), &serde_json::to_vec_pretty(d).map_err(|e| e.to_string())?)
 }
 
 /// Saves the non-secret fields of `values` (secret ones are dropped).

@@ -134,10 +134,7 @@ fn save(path: &Path, lib: &Library) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let text = serde_json::to_string_pretty(lib).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    crate::private::write(path, &serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?)
 }
 
 fn now_secs() -> u64 {
@@ -649,48 +646,46 @@ fn materialize_key(raw: &str, ext: &str) -> Result<(PathBuf, TempFileGuard), Str
         if p.is_file() {
             return Ok((p, TempFileGuard(None)));
         }
-        return Err(format!("key file not found: {trimmed}"));
+        return Err("Key file not found".into());
     }
-    let tmp = std::env::temp_dir().join(format!(
-        "apprecch-mp-{}-{}.{ext}",
-        std::process::id(),
-        now_secs()
-    ));
-    {
-        use std::io::Write;
-        let mut o = std::fs::OpenOptions::new();
-        o.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            o.mode(0o600);
-        }
-        let mut f = o.open(&tmp).map_err(|e| e.to_string())?;
-        f.write_all(trimmed.as_bytes()).map_err(|e| e.to_string())?;
-    }
+    let tmp = std::env::temp_dir().join(format!("apprecch-mp-{}.{ext}", crate::private::id()));
+    crate::private::export(&tmp, trimmed.as_bytes())?;
     Ok((tmp.clone(), TempFileGuard(Some(tmp))))
 }
 
-fn run_cli(program: &Path, args: &[String], secrets: &Values) -> Result<(bool, String), String> {
+fn run_cli(program: &Path, args: &[String], _secrets: &Values) -> Result<(bool, String), String> {
     let out = Command::new(program)
         .args(args)
+        .env_clear()
+        .envs(
+            [
+                "HOME",
+                "USERPROFILE",
+                "SYSTEMROOT",
+                "WINDIR",
+                "COMSPEC",
+                "PATHEXT",
+                "TEMP",
+                "TMP",
+                "TMPDIR",
+                "APPDATA",
+                "LOCALAPPDATA",
+                "LANG",
+                "LC_ALL",
+            ]
+            .into_iter()
+            .filter_map(|k| std::env::var_os(k).map(|v| (k, v))),
+        )
         .env("PATH", enriched_path())
         .output()
         .map_err(|e| format!("failed to run {}: {e}", program.display()))?;
-    let mut combined = String::new();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    if !stdout.trim().is_empty() {
-        combined.push_str(stdout.trim());
-    }
-    if !stderr.trim().is_empty() {
-        if !combined.is_empty() {
-            combined.push('\n');
-        }
-        combined.push_str(stderr.trim());
-    }
-    let clean = crate::creds::redact(&combined, secrets);
-    Ok((out.status.success(), clean))
+    // A vendor tool may echo a temporary key or its path in any output stream.
+    let code = out
+        .status
+        .code()
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| "terminated".into());
+    Ok((out.status.success(), format!("CLI exit: {code}")))
 }
 
 fn resolve_upload_dir(item: &MiniProgram) -> PathBuf {
@@ -744,10 +739,8 @@ pub fn upload(
             let (key_path, _guard) = materialize_key(key_raw, "key")?;
             let (prog, mut args) = if let Some(bin) = find_bin("miniprogram-ci") {
                 (bin, vec![])
-            } else if let Some(npx) = find_bin("npx") {
-                (npx, vec!["--yes".into(), "miniprogram-ci".into()])
             } else {
-                return Err("Neither miniprogram-ci nor npx found in PATH. Install Node.js and run: npm i -g miniprogram-ci".into());
+                return Err("miniprogram-ci not found in PATH. Install Node.js and run: npm i -g miniprogram-ci".into());
             };
             args.extend([
                 "upload".into(),
@@ -773,10 +766,8 @@ pub fn upload(
             let mut _guard = TempFileGuard(None);
             let (prog, mut args) = if let Some(bin) = find_bin("minidev") {
                 (bin, vec![])
-            } else if let Some(npx) = find_bin("npx") {
-                (npx, vec!["--yes".into(), "minidev".into()])
             } else {
-                return Err("Neither minidev nor npx found in PATH. Install Node.js and run: npm i -g minidev".into());
+                return Err("minidev not found in PATH. Install Node.js and run: npm i -g minidev".into());
             };
             args.extend([
                 "upload".into(),
@@ -856,18 +847,12 @@ pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<U
         .get("private_key")
         .ok_or("WeChat upload private key is not configured")?;
     let (key_path, _key_guard) = materialize_key(key_raw, "key")?;
-    let qr_tmp = std::env::temp_dir().join(format!(
-        "apprecch-mp-qr-{}-{}.jpg",
-        std::process::id(),
-        now_secs()
-    ));
-    let _qr_guard = TempFileGuard(Some(qr_tmp.clone()));
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let qr_tmp = scratch.path().join("preview.jpg");
     let (prog, mut args) = if let Some(bin) = find_bin("miniprogram-ci") {
         (bin, vec![])
-    } else if let Some(npx) = find_bin("npx") {
-        (npx, vec!["--yes".into(), "miniprogram-ci".into()])
     } else {
-        return Err("Neither miniprogram-ci nor npx found in PATH. Install Node.js and run: npm i -g miniprogram-ci".into());
+        return Err("miniprogram-ci not found in PATH. Install Node.js and run: npm i -g miniprogram-ci".into());
     };
     let desc_clean = if desc.trim().is_empty() {
         "Preview via AppRecch".to_string()

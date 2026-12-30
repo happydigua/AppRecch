@@ -31,7 +31,7 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
 | **Ship iOS `.ipa` from Windows & Linux (No Mac / No Transporter)** | **Yes** | macOS only | Yes (cloud) | macOS Transporter only |
 | **Manage Apple certs, Bundle IDs & profiles from Windows/Linux** | **Yes** | macOS only | Partial | Web only |
 | **Global + Chinese stores (incl. HarmonyOS `.app`)** | **14+ stores** | iOS & Google Play | Varies | One by one |
-| **100% local-first (keys never touch a third-party server)** | **Yes** | Yes | No | Yes |
+| **Local credential storage and direct store API access** | **Yes** | Yes | Depends on service | Yes |
 | **Pre-check rejection traps before submitting** | **Yes** | Minimal | Partial | After 1–3 days review |
 | **Desktop UI + CLI (`--json`) + AI MCP Server** | **All 3** | CLI only | Web only | Web only |
 
@@ -43,13 +43,13 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
 - **3-Step Pipeline Publish Wizard with Real-Time Byte-Level Telemetry.**
   1. **Packages & Stores**: Bind a fixed build folder per app; AppRecch scans new builds, auto-matches them to target stores, flags stores that already have a version in review, and only selects packages you actually need.
   2. **Pre-check & Config**: Runs per-store rule checks (package ID, version code, signing fingerprint, short description, media specs), auto-reuses privacy policy URLs across stores (e.g. for Xiaomi), and syncs updated icons/screenshots.
-  3. **Preview & Pipeline Submit**: Dry-run every API call before sending. During upload, watch real-time byte-level percentage and `MB/s` throughput; finished stores automatically collapse into single-line rows with persisted, one-click copyable store receipts.
+  3. **Preview and submit**. The desktop app serializes each account group and runs up to four independent groups at a time. Check the client’s release history and the store console before repeating an interrupted submission.
 - **Cross-Platform Signing & Certificate Vault.** Manage Android keystores (`.jks`, `.keystore`, `.p12`), HarmonyOS signing files (`.p12`, `.cer`, `.p7b`), and Apple certificates, Bundle IDs, devices, and provisioning profiles directly via App Store Connect API.
-- **Dedicated Backup & Restore.** Export all store credentials and signing assets into a single passphrase-encrypted `.age` archive, restore on a new machine in one click, or back up encrypted directly to your own Tencent COS, Alibaba OSS, or S3-compatible bucket.
+- **Encrypted archives** include apps, media, release history, store accounts, push and mini program credentials, and signing assets. Use a new empty client when restoring.
 - **Unified Store Listings & Media Sync.** Pull live store copy and screenshots, compare against your local folder, validate per-store image dimensions, auto-adapt assets, and push updates alongside releases.
 - **Desktop + CLI + MCP on One Rust Core.** Use the Tauri 2 desktop UI, automate CI with `apprecch --json`, or connect Claude Code / Cursor / Codex / Gemini CLI via the built-in stdio MCP server.
-- **100% Local-First. Your keys never leave your machine.** No backend servers, no telemetry, no OS keychain popups. Credentials stay in a private local file (`0600`).
-- **Multilingual Out of the Box.** Full UI parity across **English**, **简体中文**, **한국어**, and **Português (Brasil)**.
+- **Local storage** uses a private credentials file. You can also send an encrypted backup to your own COS, OSS or S3 bucket.
+- **17 interface languages** with automated checks for translation keys and placeholders.
 
 ---
 
@@ -60,7 +60,7 @@ AppRecch is honest about what each store's official API actually supports. Where
 | Store | Platform | Status & Reason | Upload & Submit | Listings / Media Sync | Notes |
 | --- | --- | :---: | :---: | :---: | --- |
 | **App Store** | iOS | Yes | Yes (`.ipa`) | Yes | Direct Build Uploads API (no Transporter); also manages certs & profiles |
-| **Mac App Store** | macOS | Yes | Yes (`.ipa` / `.pkg`) | Yes | Shares App Store Connect API key |
+| **Mac App Store** | macOS | Yes | Yes (`.pkg`) | Yes | Shares App Store Connect API key |
 | **Google Play** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Service account JSON |
 | **Huawei AppGallery (CN)** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | Yes | Yes (`.app`) | Yes | Same AGC credentials |
@@ -71,7 +71,7 @@ AppRecch is honest about what each store's official API actually supports. Where
 | **vivo** | Android | Yes | Yes (`.apk`) | Console-only media | vivo Open Platform Publishing API |
 | **Samsung Galaxy Store** | Android | Yes | Yes (`.apk`) | — | Seller Portal API |
 | **Amazon Appstore** | Android | Yes | Yes (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | Yes | Yes (`.msix` / `.appx`) | — | Store Submission API |
+| **Microsoft Store** | Windows | Yes | Yes (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
 | **RuStore** | Android | Yes | Yes (`.apk`) | — | RuStore Public API |
 | **Tencent MyApp** | Android | Read-only | — | — | Adapter ready; pending real-account verification |
 | **ONE store / GetApps Global** | Android | — | — | — | Listed in capability matrix; no public publishing API |
@@ -80,10 +80,10 @@ AppRecch is honest about what each store's official API actually supports. Where
 
 ## Security & Privacy Model
 
-- **Zero servers**: AppRecch talks directly from your computer to each official store API.
-- **Private local storage**: Credentials and keys live only in AppRecch's local data directory (`0700` folder, `0600` file), readable only by your OS user account.
-- **Encrypted portability**: Export all accounts and signing assets into a single passphrase-encrypted `.age` archive, or schedule encrypted backups to your own Tencent COS, Alibaba OSS, or S3-compatible bucket.
-- **Safe AI / MCP boundary**: Credentials and private keys are never returned to MCP clients or logged in error messages. Submissions are never auto-retried to avoid triggering store risk controls.
+- **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
+- **Private files**. Store credentials and saved reviewer details live in a local, unencrypted `secrets.json` file. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
+- **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
+- **MCP** exposes nine read-only tools. Clients can see business data including names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
 
 ---
 
@@ -136,16 +136,16 @@ apprecch doctor                   # Verify every configured store account
 apprecch status --package com.example.app
 
 apprecch creds export             # Export an age-encrypted backup file
-apprecch creds import AppRecch-credentials-20261217.age
+apprecch creds import /path/to/backup.age
 ```
 
-In CI pipelines, supply credentials via `APPRECCH_<ACCOUNT>_<FIELD>` environment variables (for example `APPRECCH_OPPO_CLIENT_ID` and `APPRECCH_OPPO_CLIENT_SECRET`).
+In CI use `APPRECCH_<CLIENT_ID>_<SET>_<FIELD>`. Only the default client also accepts unscoped `APPRECCH_<SET>_<FIELD>` values.
 
 ---
 
 ## AI Coding Tools (MCP)
 
-Install the CLI (`cargo install --path crates/cli`), then register AppRecch as a stdio MCP server:
+Install the bundled CLI from desktop settings or run `cargo install --locked --path crates/cli`. Register the stdio MCP service with your preferred client.
 
 ```bash
 claude mcp add apprecch -- apprecch mcp              # Claude Code
@@ -174,7 +174,7 @@ For **Cursor, Windsurf, Trae, Kiro, CodeBuddy**, or other MCP-compatible editors
 crates/core      Store adapters, package parser, pre-check engine, release & signing core
 crates/cli       `apprecch` CLI (every command supports --json)
 crates/mcp       Stdio MCP server for AI coding agents
-crates/desktop   Tauri 2 desktop app (ui/ is zero-build HTML, CSS, JS + 4 locales)
+crates/desktop   Tauri 2 desktop app (ui/ is zero-build HTML, CSS, JS + 17 locales)
 rules/           Per-store pre-check rules (embedded at compile time)
 docs/            Configuration and setup documentation
 ```

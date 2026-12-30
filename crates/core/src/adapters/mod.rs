@@ -345,7 +345,26 @@ pub fn release_calls(vault: &dyn Vault, store_id: &str, info: &PackageInfo, inpu
     let set_id = creds::set_for_store(store_id).ok_or_else(|| StoreError::new(ErrorKind::Unsupported, store_id.to_string()))?;
     let v = load(vault, set_id)?;
     let a = build(store_id, v.clone()).map_err(|e| scrub(e, &v))?;
-    a.release_calls(info, input).map_err(|e| scrub(e, &v))
+    // Even a truncated reviewer password must not reach the preview.
+    let ri = &input.review_info;
+    let mask = |s: &str| if s.trim().is_empty() { String::new() } else { "***".into() };
+    let safe = ReleaseInput {
+        review_info: crate::apps::ReviewInfo {
+            login_type: if ri.login_type == "sms" { "sms".into() } else { String::new() },
+            account: mask(&ri.account),
+            password: mask(&ri.password),
+            access_code: mask(&ri.access_code),
+            notes: mask(&ri.notes),
+        },
+        ..input.clone()
+    };
+    let mut calls = a.release_calls(info, &safe).map_err(|e| scrub(e, &v))?;
+    if !input.review_info.is_empty() && !matches!(store_id, "meizu" | "amazon" | "google_play") {
+        if let Some(call) = calls.last_mut() {
+            call.params.push(("review_info".into(), "***".into()));
+        }
+    }
+    Ok(calls)
 }
 
 /// Uploads and submits; see `release::execute`, which is the only caller.
@@ -360,7 +379,15 @@ pub(crate) fn release(
     let set_id = creds::set_for_store(store_id).ok_or_else(|| ("start".to_string(), StoreError::new(ErrorKind::Unsupported, store_id.to_string())))?;
     let v = load(vault, set_id).map_err(|e| ("start".to_string(), e))?;
     let a = build(store_id, v.clone()).map_err(|e| ("start".to_string(), scrub(e, &v)))?;
-    a.release(t, info, input, done).map_err(|(s, e)| (s, scrub(e, &v)))
+    let mut sensitive = v;
+    let review = &input.review_info;
+    for (i, value) in [&review.account, &review.password, &review.access_code, &review.notes]
+        .iter()
+        .enumerate()
+    {
+        sensitive.insert(format!("review-{i}"), value.to_string());
+    }
+    a.release(t, info, input, done).map_err(|(s, e)| (s, scrub(e, &sensitive)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -496,7 +523,9 @@ pub fn query_with(
         )
         .map_err(|e| scrub(e, &v))?;
     s.store = store_id.to_string();
-    s.package = package.to_string();
+    if store_id != "microsoft" {
+        s.package = package.to_string();
+    }
     s.raw_status = creds::redact(&s.raw_status, &v);
     s.reason = s.reason.map(|r| creds::redact(&r, &v));
     Ok(s)
@@ -590,14 +619,17 @@ fn run_jobs(
         let handles: Vec<_> = jobs
             .iter()
             .map(|(id, pkg, sid)| {
+                let client = crate::clients::active();
                 scope.spawn(move || {
-                    let bound = creds::set_for_store(id)
-                        .and_then(|set| Some((set, accounts.get(set)?)))
-                        .map(|(set, acc)| crate::clients::AccountVault {
-                            inner: vault,
-                            set: set.to_string(),
-                            account: acc.clone(),
-                        });
+                    let _scope = crate::clients::enter(client);
+                    let bound =
+                        creds::set_for_store(id)
+                            .and_then(|set| Some((set, accounts.get(set)?)))
+                            .map(|(set, acc)| crate::clients::AccountVault {
+                                inner: vault,
+                                set: set.to_string(),
+                                account: acc.clone(),
+                            });
                     let v: &dyn Vault = match &bound {
                         Some(b) => b,
                         None => vault,

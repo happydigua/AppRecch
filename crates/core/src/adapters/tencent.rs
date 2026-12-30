@@ -147,10 +147,7 @@ mod tests {
     use crate::http::MockTransport;
 
     fn creds() -> crate::creds::MemoryVault {
-        testutil::vault(
-            "tencent",
-            &[("user_id", "10001"), ("access_secret", "secret-123456")],
-        )
+        testutil::vault("tencent", &[("user_id", "10001"), ("access_secret", "mock")])
     }
 
     #[test]

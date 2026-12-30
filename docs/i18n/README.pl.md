@@ -31,7 +31,7 @@ AppRecch to **w 100% lokalny menedżer wydań bez serwerów pośredniczących**.
 - **Mini programy WeChat, Alipay i Douyin**: automatyczne wykrywanie platformy, AppID i wersji (`manifest.json` / `package.json`) z lokalnego katalogu oraz wysyłka jednym kliknięciem.
 - **3-etapowy kreator publikacji i lokalna walidacja**: skanowanie nowych buildów, pomijanie sklepów w trakcie recenzji, kontrola podpisów i metadanych oraz postęp wysyłania w czasie rzeczywistym.
 - **Centralne zarządzanie opisami, zrzutami ekranu i certyfikatami**: porównywanie i synchronizacja zasobów z automatycznym dopasowaniem rozdzielczości oraz lokalny sejf kluczy Android, HarmonyOS i Apple.
-- **100% lokalnie + szyfrowane kopie zapasowe**: brak serwerów pośredniczących; sekrety zapisywane lokalnie (`0600`) z eksportem `age` lub kopią do własnego COS / OSS / S3.
+- **Lokalny zaszyfrowany eksport i przywracanie (plik .age)**  Zaszyfrowana kopia zawiera aplikacje, media, historię, podpisy oraz dane logowania do sklepów, push i miniaplikacji. Pomija zmienne środowiskowe, klucze chmury i instalatory. [0.1.16](../upgrade-0.1.16.md#english)
 - **Aplikacja desktopowa + CLI (`--json`) + serwer MCP**: gotowe do współpracy z Claude Code, Codex, Gemini CLI i Cursor.
 
 ---

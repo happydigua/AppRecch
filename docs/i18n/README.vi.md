@@ -31,7 +31,7 @@ AppRecch là công cụ quản lý phát hành **chạy 100% cục bộ, không 
 - **Tải lên Mini Program WeChat / Alipay / Douyin một chạm**: tự động nhận diện nền tảng, AppID và phiên bản (`manifest.json` / `package.json`) từ thư mục máy cục bộ, tải mã nguồn và mở thẳng trang gửi duyệt chính thức.
 - **Quy trình phát hành 3 bước kèm kiểm tra trước khi gửi**: tự quét gói mới, tự đánh dấu kho đang duyệt để tránh xung đột, kiểm tra chữ ký và mô tả cục bộ, hiển thị tiến độ theo byte thời gian thực.
 - **Quản lý tập trung mô tả, ảnh chụp màn hình và chứng chỉ ký**: so sánh, đồng bộ nội dung đa kho tự điều chỉnh kích thước ảnh cùng kho lưu trữ chứng chỉ Android, HarmonyOS và Apple cục bộ.
-- **100% cục bộ + sao lưu mã hóa**: không máy chủ bên thứ ba; thông tin xác thực chỉ lưu trong tệp cục bộ (`0600`), hỗ trợ xuất mã hóa `age` hoặc sao lưu lên COS / OSS / S3 riêng của bạn.
+- **Xuất & khôi phục mã hóa cục bộ (tệp .age)**  Bản sao mã hóa gồm ứng dụng, nội dung, lịch sử, chữ ký, thông tin xác thực cửa hàng, thông báo đẩy và chương trình nhỏ. Không gồm biến môi trường, khóa đám mây và gói cài đặt. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + MCP Server**: tích hợp mượt mà với Claude Code, Codex, Gemini CLI và Cursor.
 
 ---

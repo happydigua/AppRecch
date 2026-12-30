@@ -31,7 +31,7 @@ AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke 
 - **Mini Program WeChat, Alipay & Douyin sekali klik**: deteksi otomatis platform, AppID, dan versi (`manifest.json` / `package.json`) dari folder lokal, unggah kode, lalu buka konsol resmi untuk mengajukan peninjauan.
 - **Alur rilis 3 langkah + pemeriksaan lokal sebelum kirim**: pemindaian paket otomatis, penandaan toko yang sedang ditinjau, validasi tanda tangan & teks lokal, serta progres unggah real time.
 - **Kelola metadata toko, tangkapan layar, dan sertifikat di satu tempat**: sinkronkan teks dan gambar dengan penyesuaian ukuran otomatis, plus brankas lokal sertifikat Android, HarmonyOS, dan Apple.
-- **100% lokal + cadangan terenkripsi**: tanpa server pihak ketiga; kredensial disimpan di file lokal `0600` dengan ekspor terenkripsi `age` atau cadangan ke COS / OSS / S3 milik Anda sendiri.
+- **Ekspor & pulihkan terenkripsi lokal (file .age)**  Arsip terenkripsi mencakup aplikasi, media, riwayat, tanda tangan, kredensial toko, push dan program mini. Variabel lingkungan, kunci cloud dan paket instalasi dikecualikan. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + Server MCP**: siap digunakan bersama Claude Code, Codex, Gemini CLI, dan Cursor.
 
 ---

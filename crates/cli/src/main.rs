@@ -72,21 +72,21 @@ enum Command {
         /// Privacy policy URL (Xiaomi needs one)
         #[arg(long)]
         privacy_url: Option<String>,
-        /// Test account username/phone for store reviewers
+        /// Environment variable containing the test account username
         #[arg(long)]
-        test_account: Option<String>,
-        /// Test account password for store reviewers
+        test_account_env: Option<String>,
+        /// Environment variable containing the test account password
         #[arg(long)]
-        test_password: Option<String>,
+        test_password_env: Option<String>,
         /// Test account login type: password or sms
         #[arg(long, default_value = "password")]
         test_login_type: String,
-        /// Test account SMS verification code or access code
+        /// Environment variable containing the test SMS or access code
         #[arg(long)]
-        test_code: Option<String>,
-        /// Additional review notes / instructions for store reviewers
+        test_code_env: Option<String>,
+        /// Environment variable containing reviewer instructions
         #[arg(long)]
-        review_notes: Option<String>,
+        review_notes_env: Option<String>,
         /// App name or id; default: the current app
         #[arg(long)]
         app: Option<String>,
@@ -198,7 +198,7 @@ enum ClientsWhat {
     Rename { client: String, name: String },
     /// Make a client the current one (also for the desktop app)
     Use { client: String },
-    /// Delete a client: its folder is moved to deleted-clients/ and its
+    /// Permanently delete a client, its local data, and its
     /// saved secrets are deleted. Needs --yes
     Delete {
         client: String,
@@ -378,6 +378,9 @@ enum PushWhat {
     },
     /// Export configured push credentials as .env or Huawei AGC JSON
     Export {
+        /// New private destination. Refuses to print credentials or overwrite.
+        #[arg(short, long)]
+        output: std::path::PathBuf,
         /// Output format: env or agc-json
         #[arg(long, default_value = "env")]
         format: String,
@@ -388,9 +391,9 @@ enum PushWhat {
     Test {
         /// Channel id: huawei, huawei_harmony, honor, xiaomi, oppo, vivo, meizu, fcm, apns
         channel: String,
-        /// Target device registration token / regId / device token
+        /// Environment variable containing the test device token
         #[arg(long)]
-        token: String,
+        token_env: String,
         /// Notification title
         #[arg(long, default_value = "")]
         title: String,
@@ -451,7 +454,12 @@ fn meta_cmd(what: MetaWhat, json: bool, zh: bool) -> ExitCode {
     };
     match what {
         MetaWhat::Pull { write, force, .. } => {
-            let remote = match metadata::pull(&Keychain, &t, &app, &store) {
+            let remote = match metadata::pull(
+                apprecch_core::clients::app_vault(&app, &store, &Keychain).as_ref(),
+                &t,
+                &app,
+                &store,
+            ) {
                 Ok(r) => r,
                 Err(e) => {
                     eprintln!("✗ {e}");
@@ -485,7 +493,14 @@ fn meta_cmd(what: MetaWhat, json: bool, zh: bool) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        MetaWhat::Push { confirm: Some(code), .. } => match metadata::push(&Keychain, &t, &app, &store, &dir, code.trim()) {
+        MetaWhat::Push { confirm: Some(code), .. } => match metadata::push(
+            apprecch_core::clients::app_vault(&app, &store, &Keychain).as_ref(),
+            &t,
+            &app,
+            &store,
+            &dir,
+            code.trim(),
+        ) {
             Ok(n) => {
                 println!("{} {n}", if zh { "已推送修改：" } else { "changes sent:" });
                 ExitCode::SUCCESS
@@ -495,7 +510,13 @@ fn meta_cmd(what: MetaWhat, json: bool, zh: bool) -> ExitCode {
                 ExitCode::from(1)
             }
         },
-        MetaWhat::Push { confirm: None, .. } => match metadata::plan_push(&Keychain, &t, &app, &store, &dir) {
+        MetaWhat::Push { confirm: None, .. } => match metadata::plan_push(
+            apprecch_core::clients::app_vault(&app, &store, &Keychain).as_ref(),
+            &t,
+            &app,
+            &store,
+            &dir,
+        ) {
             Err(e) => {
                 eprintln!("✗ {e}");
                 ExitCode::from(1)
@@ -586,7 +607,18 @@ fn release_cmd(
         let u = app.privacy_url.trim();
         (!u.is_empty()).then(|| u.to_string())
     });
-    let mut review_info = app.review_info.clone();
+    let override_review = test_account.is_some() || test_password.is_some() || test_code.is_some() || review_notes.is_some();
+    let mut review_info = if override_review {
+        Default::default()
+    } else {
+        match apprecch_core::apps::review(&apprecch_core::apps::default_path(), &app) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    };
     if let Some(a) = test_account {
         review_info.account = a;
         review_info.login_type = test_login_type;
@@ -605,6 +637,7 @@ fn release_cmd(
     let input = release::ReleaseInput {
         store,
         package_path: package,
+        store_app_id: None,
         notes,
         release_at,
         privacy_url,
@@ -617,7 +650,15 @@ fn release_cmd(
     };
     let t = UreqTransport::default();
     if let Some(code) = confirm {
-        return match release::execute(&Keychain, &t, &app, &input, code.trim(), &release::journal_path(), again) {
+        return match release::execute(
+            apprecch_core::clients::app_vault(&app, &input.store, &Keychain).as_ref(),
+            &t,
+            &app,
+            &input,
+            code.trim(),
+            &release::journal_path(),
+            again,
+        ) {
             Err(e) => {
                 eprintln!("✗ {e}");
                 ExitCode::from(1)
@@ -640,7 +681,12 @@ fn release_cmd(
             }
         };
     }
-    let p = release::plan(&Keychain, &t, &app, &input);
+    let p = release::plan(
+        apprecch_core::clients::app_vault(&app, &input.store, &Keychain).as_ref(),
+        &t,
+        &app,
+        &input,
+    );
     if json {
         print_json(&p);
     } else {
@@ -696,6 +742,9 @@ fn main() -> ExitCode {
         }
     }
 
+    if !matches!(cli.command, Command::Mcp { what: None }) {
+        apprecch_core::clients::set_override(Some(apprecch_core::clients::active()));
+    }
     match cli.command {
         Command::Signing { what } => return signing_cmd(what.unwrap_or(SigningWhat::List), cli.json, zh),
         Command::Clients { what } => return clients_cmd(what.unwrap_or(ClientsWhat::List), cli.json, zh),
@@ -761,14 +810,7 @@ fn main() -> ExitCode {
             };
             if cli.json {
                 // Icons are data URLs; leave them out of the listing.
-                let apps: Vec<_> = lib
-                    .apps
-                    .iter()
-                    .map(|a| apprecch_core::apps::App {
-                        icon: None,
-                        ..a.clone()
-                    })
-                    .collect();
+                let apps: Vec<_> = lib.apps.iter().map(apprecch_core::apps::public_summary).collect();
                 print_json(&serde_json::json!({"apps": apps, "current": lib.current}));
             } else if lib.apps.is_empty() {
                 println!(
@@ -808,14 +850,15 @@ fn main() -> ExitCode {
                 .and_then(|id| lib.apps.iter().find(|a| a.id == id));
             if let Some(app) = current {
                 let mut app = app.clone();
+                let all = app.stores.clone();
                 let partial = stores.is_some();
                 if let Some(s) = stores {
                     app.stores = s;
                 }
                 let cache_path = apprecch_core::cache::default_path();
-                let (rows, checked_at) = if cached {
-                    match apprecch_core::cache::get(&cache_path, &app.id) {
-                        Some(c) => (c.rows, c.checked_at),
+                let (rows, checked_at, checked_by_store) = if cached {
+                    match apprecch_core::cache::get(&cache_path, &app.id).and_then(|c| c.select(&app.stores)) {
+                        Some(c) => (c.rows, c.checked_at, c.checked_by_store),
                         None => {
                             eprintln!(
                                 "{}",
@@ -830,15 +873,15 @@ fn main() -> ExitCode {
                     }
                 } else {
                     let rows = adapters::query_app(&Keychain, &UreqTransport::default(), &app);
-                    // A partial store list is not the app's full picture.
-                    if !partial {
-                        let _ = apprecch_core::cache::put(&cache_path, &app.id, rows.clone());
-                    }
-                    (rows, apprecch_core::cache::now())
+                    let _ =
+                        apprecch_core::cache::update(&cache_path, &app.id, rows.clone(), partial.then_some(all.as_slice()));
+                    let now = apprecch_core::cache::now();
+                    let times = rows.iter().map(|r| (r.store.clone(), now)).collect();
+                    (rows, now, times)
                 };
                 if cli.json {
                     print_json(
-                        &serde_json::json!({"app": app.name, "checked_at": checked_at, "stores": rows}),
+                        &serde_json::json!({"app": app.name, "checked_at": checked_at,"checked_by_store":checked_by_store,"cached":cached, "stores": rows}),
                     );
                 } else {
                     let ago = apprecch_core::cache::now().saturating_sub(checked_at) / 60;
@@ -872,15 +915,28 @@ fn main() -> ExitCode {
             notes,
             at,
             privacy_url,
-            test_account,
-            test_password,
+            test_account_env,
+            test_password_env,
             test_login_type,
-            test_code,
-            review_notes,
+            test_code_env,
+            review_notes_env,
             app,
             confirm,
             again,
         } => {
+            let mut fields = [test_account_env, test_password_env, test_code_env, review_notes_env];
+            for field in fields.iter_mut().flatten() {
+                if field.is_empty() || !field.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                    eprintln!("Invalid environment variable name");
+                    return ExitCode::from(2);
+                }
+                let Ok(value) = std::env::var(&*field) else {
+                    eprintln!("Reviewer environment variable missing");
+                    return ExitCode::from(2);
+                };
+                *field = value;
+            }
+            let [test_account, test_password, test_code, review_notes] = fields;
             return release_cmd(
                 store,
                 package,
@@ -902,8 +958,12 @@ fn main() -> ExitCode {
         Command::Status {
             package: Some(package),
             stores,
-            cached: _,
+            cached,
         } => {
+            if cached {
+                eprintln!("--cached requires the current app. Omit --package.");
+                return ExitCode::from(2);
+            }
             let rows = adapters::query_many(
                 &Keychain,
                 &UreqTransport::default(),
@@ -1226,9 +1286,15 @@ fn clients_cmd(what: ClientsWhat, json: bool, zh: bool) -> ExitCode {
             let c = cl::find(&root, &client)?;
             if !yes {
                 return Err(if zh {
-                    format!("会删除客户 {} 的本机保存的账号，并把它的文件夹移到 deleted-clients/。确认请加 --yes", label(&c))
+                    format!(
+                        "会删除客户 {} 的本机保存的账号，并永久删除该客户的本地文件。确认请加 --yes",
+                        label(&c)
+                    )
                 } else {
-                    format!("This deletes {}'s saved secrets and moves its folder to deleted-clients/. Add --yes to confirm", label(&c))
+                    format!(
+                        "This deletes {}'s saved secrets and permanently removes its local data. Add --yes to confirm",
+                        label(&c)
+                    )
                 });
             }
             cl::remove(&root, &apprecch_core::creds::RawKeychain, &c.id).map(|_| Some(label(&c)))
@@ -1429,16 +1495,8 @@ fn apps_pull(
         }
     }
     if json {
-        let apps: Vec<_> = merged
-            .iter()
-            .map(|a| apprecch_core::apps::App {
-                icon: None,
-                ..a.clone()
-            })
-            .collect();
-        print_json(
-            &serde_json::json!({"store": store, "found": found, "apps": apps, "saved": save}),
-        );
+        let apps: Vec<_> = merged.iter().map(apprecch_core::apps::public_summary).collect();
+        print_json(&serde_json::json!({"store": store, "found": found, "apps": apps, "saved": save}));
     } else {
         for f in &found {
             println!(
@@ -1573,7 +1631,7 @@ fn creds_cmd(what: CredsWhat, json: bool, zh: bool) -> ExitCode {
                 }
             };
             let path = output.unwrap_or_else(|| backup::default_file_name().into());
-            if let Err(e) = std::fs::write(&path, bytes) {
+            if let Err(e) = apprecch_core::private::export(&path, &bytes) {
                 eprintln!("{}: {e}", path.display());
                 return ExitCode::FAILURE;
             }
@@ -2125,16 +2183,38 @@ fn push_cmd(what: PushWhat, json: bool, zh: bool) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        PushWhat::Export { format, app } => {
+        PushWhat::Export { format, app, output } => {
             let Ok(app) = resolve_app(&app) else { return ExitCode::from(2) };
             let out = match format.to_ascii_lowercase().as_str() {
                 "agc" | "agc-json" | "json" => push::export_huawei_agc_json(&Keychain, &app.id),
                 _ => push::export_env(&Keychain, &app.id),
             };
-            println!("{out}");
+            if let Err(e) = apprecch_core::private::export(&output, out.as_bytes()) {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+            if json {
+                print_json(&serde_json::json!({"file":output}));
+            } else {
+                println!("{}", output.display());
+            }
             ExitCode::SUCCESS
         }
-        PushWhat::Test { channel, token, title, body, validate_only, app } => {
+        PushWhat::Test {
+            channel,
+            token_env,
+            title,
+            body,
+            validate_only,
+            app,
+        } => {
+            let Some(token) = (!token_env.is_empty() && token_env.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+                .then(|| std::env::var(token_env).ok())
+                .flatten()
+            else {
+                eprintln!("Device token environment variable missing");
+                return ExitCode::from(2);
+            };
             let Ok(app) = resolve_app(&app) else { return ExitCode::from(2) };
             let default_pkg = (!app.android_package.trim().is_empty()).then(|| app.android_package.trim());
             let req = push::TestPushRequest {

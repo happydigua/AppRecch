@@ -31,7 +31,7 @@ AppRecch, **%100 yerel çalışan ve aracı sunucu kullanmayan** bir yayın yön
 - **WeChat, Alipay ve Douyin mini programları**: Yerel proje klasöründen platform, AppID ve sürümü (`manifest.json` / `package.json`) otomatik algılayın, tek tıkla yükleyin ve resmi konsola geçin.
 - **3 adımlı yayın sihirbazı ve gönderim öncesi kontroller**: Otomatik paket tarama, incelemedeki mağazaları atlama, imza/metin doğrulama ve gerçek zamanlı yükleme ilerlemesi.
 - **Mağaza metinleri, ekran görüntüleri ve imza kasası**: Çevrimiçi ve yerel içerikleri karşılaştırıp senkronize edin; Android, HarmonyOS ve Apple sertifikalarını yerelde yönetin.
-- **%100 yerel + şifreli yedekleme**: Üçüncü taraf sunucu yok; kimlik bilgileri yerel `0600` dosyada tutulur, `age` ile şifrelenerek veya kendi COS / OSS / S3 alanınıza yedeklenebilir.
+- **Yerel şifreli dışa aktarma ve geri yükleme (.age dosyası)**  Şifreli arşiv uygulamaları, medyayı, geçmişi, imzaları, mağaza, bildirim ve mini program kimlik bilgilerini içerir. Ortam değişkenleri, bulut anahtarları ve kurulum paketleri hariçtir. [0.1.16](../upgrade-0.1.16.md#english)
 - **Masaüstü + CLI (`--json`) + MCP sunucusu**: Claude Code, Codex, Gemini CLI ve Cursor ile doğrudan çalışır.
 
 ---

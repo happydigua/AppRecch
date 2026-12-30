@@ -31,7 +31,7 @@ AppRecch è un release manager **100% locale e senza server intermedi**. Collega
 - **Mini programmi WeChat, Alipay e Douyin**: rilevamento automatico di piattaforma, AppID e versione (`manifest.json` / `package.json`) dalla cartella locale, upload con un clic e apertura diretta della console ufficiale.
 - **Flusso di rilascio in 3 passaggi con controlli preventivi**: scansione automatica dei pacchetti, esclusione degli store già in revisione, verifica locale di firme e testi e avanzamento in tempo reale.
 - **Schede store, screenshot e certificati in un unico posto**: confronto e sincronizzazione dei metadati con adattamento automatico delle immagini, più cassaforte locale per certificati Android, HarmonyOS e Apple.
-- **100% locale + backup cifrato**: nessun server di terze parti; credenziali salvate in locale (`0600`) con export cifrato `age` o backup su COS / OSS / S3.
+- **Esportazione e ripristino locale crittografato (file .age)**  L’archivio cifrato include app, contenuti, cronologia, firme e credenziali per store, push e mini programmi. Esclude variabili di ambiente, chiavi cloud e pacchetti. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + server MCP**: pronto per Claude Code, Codex, Gemini CLI e Cursor.
 
 ---

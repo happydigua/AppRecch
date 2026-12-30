@@ -79,16 +79,16 @@ that doesn't exist yet is created on import:
 ```
 
 On the command line, `apprecch clients` lists clients, `apprecch clients add
-"Acme Ltd"` adds one, `apprecch clients use acme` switches, and every command
+"Acme Ltd"` adds one, `apprecch clients use "Acme Ltd"` switches, and every command
 takes `--client <name or id>`. Environment variables can be scoped to a client:
-`APPRECCH_<CLIENT>_<SET>_<FIELD>` wins over `APPRECCH_<SET>_<FIELD>`.
+Use the actual client ID from `apprecch clients --json`, uppercased with hyphens replaced by underscores. `APPRECCH_<CLIENT>_<SET>_<FIELD>` is scoped to that client. Only the default client also reads `APPRECCH_<SET>_<FIELD>`. Environment overrides are excluded from backups. An explicit `{"env": "..."}` reference in an imported file resolves and saves the value as part of the import.
 
 A client can hold more than one account at the same store (add it on the
 Store accounts page with ＋); each app picks which account it uses.
 
 ### What importing does
 
-- Accounts are saved to AppRecch's local secrets file (`secrets.json` in the data folder, readable only by your user), one entry per account. Existing accounts with the same name are replaced.
+- Accounts are saved to AppRecch's local secrets file (`secrets.json` in the data folder, stored locally without file-level encryption), one entry per account. Existing accounts with the same name are replaced.
 - Apps are added to the local app list. An app with the same name or Android package is updated instead of duplicated.
 - `store_ids` holds the app's own id at stores that can't find it by package name alone: `tencent` (应用宝 app ID), `amazon` (Amazon App ID) and `microsoft` (Store ID). Ids already saved in the app are kept when the file leaves them out.
 - If anything has an error, nothing is saved.

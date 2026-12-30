@@ -28,3 +28,7 @@ zip.workspace = true
 plist.workspace = true
 p12-keystore.workspace = true
 image.workspace = true
+
+tempfile = "3"
+quick-xml = { version = "0.42", features = ["serialize"] }
+flate2 = "1"

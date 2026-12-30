@@ -220,18 +220,31 @@ impl Adapter for Amazon {
     }
 
     fn release_calls(&self, info: &PackageInfo, input: &ReleaseInput) -> Result<Vec<PlannedCall>> {
+        let target = input.store_app_id.as_deref().unwrap_or(&info.package);
         let mut calls = vec![
-            PlannedCall::new("edit", "POST", format!("{API}/applications/{}/edits", info.package)),
-            PlannedCall::new("upload", "PUT", format!("{API}/applications/{}/edits/{{editId}}/apks/replace", info.package))
-                .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
+            PlannedCall::new("edit", "POST", format!("{API}/applications/{}/edits", target)),
+            PlannedCall::new(
+                "upload",
+                "PUT",
+                format!("{API}/applications/{}/edits/{{editId}}/apks/replace", target),
+            )
+            .param("file", format!("{} ({} bytes)", info.file_name, info.size)),
         ];
         if !input.notes.is_empty() {
             calls.push(
-                PlannedCall::new("notes", "PUT", format!("{API}/applications/{}/edits/{{editId}}/listings/en-US", info.package))
-                    .param("recentChanges", &input.notes),
+                PlannedCall::new(
+                    "notes",
+                    "PUT",
+                    format!("{API}/applications/{}/edits/{{editId}}/listings/en-US", target),
+                )
+                .param("recentChanges", &input.notes),
             );
         }
-        calls.push(PlannedCall::new("submit", "POST", format!("{API}/applications/{}/edits/{{editId}}/commit", info.package)));
+        calls.push(PlannedCall::new(
+            "submit",
+            "POST",
+            format!("{API}/applications/{}/edits/{{editId}}/commit", target),
+        ));
         Ok(calls)
     }
 
@@ -244,7 +257,7 @@ impl Adapter for Amazon {
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(|e| ("auth".into(), e))?;
         done.push("auth".into());
-        let app_id = &info.package;
+        let app_id = input.store_app_id.as_deref().unwrap_or(&info.package);
         let (edit_id, edit_etag) = self.ensure_edit(t, app_id).map_err(|e| ("edit".into(), e))?;
         done.push("edit".into());
 
@@ -309,10 +322,7 @@ mod tests {
     fn creds() -> crate::creds::MemoryVault {
         testutil::vault(
             "amazon",
-            &[
-                ("client_id", "amzn1.application-oa2-client.x"),
-                ("client_secret", "secret-123456"),
-            ],
+            &[("client_id", "amzn1.application-oa2-client.x"), ("client_secret", "mock")],
         )
     }
 
@@ -358,5 +368,33 @@ mod tests {
         });
         let s = query(&creds(), &t, "amazon", "com.example.app").unwrap();
         assert_eq!(s.raw_status, "no open edit");
+    }
+
+    #[test]
+    fn preview_and_execute_use_store_id() {
+        let adapter = Amazon::new(creds().load("amazon").unwrap().unwrap());
+        let info = PackageInfo {
+            package: "com.example.demo".into(),
+            ..Default::default()
+        };
+        let input = ReleaseInput {
+            store_app_id: Some("app-id-demo".into()),
+            ..Default::default()
+        };
+        let calls = adapter.release_calls(&info, &input).unwrap();
+        assert!(calls.iter().all(|c| c.endpoint.contains("/applications/app-id-demo/")));
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/auth/o2/token") {
+                return MockTransport::ok(r#"{"access_token":"tok"}"#);
+            }
+            assert!(req.url.contains("/applications/app-id-demo/"));
+            crate::http::Response {
+                status: 403,
+                text: "{}".into(),
+                headers: vec![],
+            }
+        });
+        assert!(adapter.release(&t, &info, &input, &mut vec![]).is_err());
+        assert!(t.requests.lock().unwrap().len() > 1);
     }
 }

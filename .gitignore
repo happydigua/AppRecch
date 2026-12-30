@@ -22,3 +22,24 @@ GEMINI.md
 .cursor/
 .antigravity/
 
+
+# Local app/store configuration, exports, signing and service accounts
+.env.*
+!.env.example
+apprecch.json
+apprecch.toml
+secrets.json
+apps.json
+clients.json
+*.pem
+!crates/core/tests/fixtures/test-cert.pem
+*.pfx
+*.key
+*.age
+*service-account*.json
+*service_account*.json
+google-services.json
+agconnect-services.json
+AppRecch-push-*
+*.apprecch-backup-*
+crates/desktop/binaries/

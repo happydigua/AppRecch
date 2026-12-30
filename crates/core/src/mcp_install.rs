@@ -131,7 +131,7 @@ pub fn client(id: &str) -> Option<Client> {
     clients().into_iter().find(|c| c.id == id)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Plan {
     pub client: String,
     pub name: String,
@@ -139,8 +139,11 @@ pub struct Plan {
     pub exists: bool,
     /// The entry is already there with this command: nothing to write.
     pub unchanged: bool,
-    pub before: String,
-    pub after: String,
+    #[serde(skip)]
+    before: String,
+    #[serde(skip)]
+    after: String,
+    pub revision: String,
     /// Changed lines: `-` removed, `+` added, ` ` context.
     pub diff: Vec<String>,
 }
@@ -196,7 +199,21 @@ pub fn plan(c: &Client, exe: &Path) -> Result<Plan, String> {
         }
     };
     let unchanged = normalize(&before, c.format) == normalize(&after, c.format);
+    use sha2::{Digest, Sha256};
+    let revision = hex::encode(Sha256::digest(serde_json::to_vec(&(exists, &c.id, &before, &after)).unwrap()));
+    // Render only the fields generated here, never the original edit context.
+    let snippet = match c.format {
+        Format::CodexToml => format!("[mcp_servers.apprecch]\ncommand = {}\nargs = [\"mcp\"]", toml_string(&exe_s)),
+        Format::Json => {
+            let mut entry = serde_json::json!({"command":exe_s,"args":["mcp"]});
+            if c.typed {
+                entry["type"] = serde_json::json!("stdio");
+            }
+            serde_json::to_string_pretty(&serde_json::json!({c.key:{"apprecch":entry}})).unwrap()
+        }
+    };
     Ok(Plan {
+        revision,
         client: c.id.into(),
         name: c.name.into(),
         path: c.path.display().to_string(),
@@ -205,7 +222,7 @@ pub fn plan(c: &Client, exe: &Path) -> Result<Plan, String> {
         diff: if unchanged {
             vec![]
         } else {
-            diff(&before, &after)
+            snippet.lines().map(|l| format!("+ {l}")).collect()
         },
         before,
         after,
@@ -402,39 +419,6 @@ fn replace_toml_table(text: &str, name: &str, block: &str) -> String {
     out
 }
 
-/// A short line diff: common head and tail trimmed, two lines of context.
-pub fn diff(a: &str, b: &str) -> Vec<String> {
-    let a: Vec<&str> = a.lines().collect();
-    let b: Vec<&str> = b.lines().collect();
-    let mut head = 0;
-    while head < a.len() && head < b.len() && a[head] == b[head] {
-        head += 1;
-    }
-    let mut tail = 0;
-    while tail < a.len() - head
-        && tail < b.len() - head
-        && a[a.len() - 1 - tail] == b[b.len() - 1 - tail]
-    {
-        tail += 1;
-    }
-    let ctx = 2;
-    let mut out = vec![];
-    for l in &a[head.saturating_sub(ctx)..head] {
-        out.push(format!("  {l}"));
-    }
-    for l in &a[head..a.len() - tail] {
-        out.push(format!("- {l}"));
-    }
-    for l in &b[head..b.len() - tail] {
-        out.push(format!("+ {l}"));
-    }
-    let t0 = b.len() - tail;
-    for l in &b[t0..(t0 + ctx).min(b.len())] {
-        out.push(format!("  {l}"));
-    }
-    out
-}
-
 /// Writes a plan, after copying the existing file next to it. Returns the
 /// backup's path. Refuses if the file changed since the plan was made.
 pub fn apply(p: &Plan) -> Result<Option<String>, String> {
@@ -447,16 +431,12 @@ pub fn apply(p: &Plan) -> Result<Option<String>, String> {
     } else {
         String::new()
     };
-    if now != p.before {
+    if path.is_file() != p.exists || now != p.before {
         return Err("the file changed since it was checked; check again".into());
     }
     let backup = if path.is_file() {
-        let b = PathBuf::from(format!(
-            "{}.apprecch-backup-{}",
-            p.path,
-            crate::cache::now()
-        ));
-        std::fs::copy(path, &b).map_err(|e| format!("backup: {e}"))?;
+        let b = PathBuf::from(format!("{}.apprecch-backup-{}", p.path, crate::private::id()));
+        crate::private::export(&b, now.as_bytes())?;
         Some(b.display().to_string())
     } else {
         None
@@ -464,7 +444,7 @@ pub fn apply(p: &Plan) -> Result<Option<String>, String> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(path, &p.after).map_err(|e| e.to_string())?;
+    crate::private::write(path, p.after.as_bytes())?;
     Ok(backup)
 }
 
@@ -623,6 +603,40 @@ mod tests {
     fn every_client_has_a_path() {
         for c in clients() {
             assert!(c.path.is_absolute(), "{}", c.id);
+        }
+    }
+
+    #[test]
+    fn private_context_never_crosses_the_preview_boundary() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (format, key, original) in [
+            (
+                Format::Json,
+                "mcpServers",
+                r#"{"mcpServers":{"other":{"env":{"VALUE":"private-fixture"}}}}"#,
+            ),
+            (
+                Format::CodexToml,
+                "mcp_servers",
+                "[mcp_servers.other.env]\nVALUE = \"private-fixture\"\n",
+            ),
+        ] {
+            let f = tmp.path().join(key);
+            std::fs::write(&f, original).unwrap();
+            let p = plan(&c(f.clone(), format, key, false), Path::new("/apprecch")).unwrap();
+            let wire = serde_json::to_string(&p).unwrap();
+            assert!(!wire.contains("private-fixture") && !wire.contains("\"before\"") && !wire.contains("\"after\""));
+            assert!(wire.contains("apprecch"));
+            let backup = apply(&p).unwrap().unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                for path in [&f, Path::new(&backup)] {
+                    assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+                }
+            }
+            assert!(std::fs::read_to_string(&f).unwrap().contains("private-fixture"));
+            assert!(apply(&p).is_err());
         }
     }
 }

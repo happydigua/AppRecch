@@ -31,7 +31,7 @@ AppRecch je **100% lokální správce vydání bez zprostředkujících serverů
 - **Mini programy WeChat, Alipay a Douyin**: automatická detekce platformy, AppID a verze (`manifest.json` / `package.json`) z lokální složky a nahrání jedním kliknutím.
 - **3krokový průvodce vydáním a lokální předkontroly**: automatické vyhledání nových balíčků, ochrana proti kolizi probíhajícího schvalování, kontrola podpisů a průběh nahrávání v reálném čase.
 - **Jednotná správa popisů, snímků obrazovky a podpisových klíčů**: synchronizace textů a obrázků s automatickým přizpůsobením rozměrů a lokální trezor certifikátů Android, HarmonyOS a Apple.
-- **100% lokálně + šifrované zálohy**: žádné třetí servery; přihlašovací údaje zůstávají v lokálním souboru (`0600`) s šifrovaným exportem `age` nebo zálohou do vlastního COS / OSS / S3.
+- **Lokální šifrovaný export a obnovení (soubor .age)**  Šifrovaná záloha zahrnuje aplikace, média, historii, podpisy a přístupy k obchodům, push a miniaplikacím. Neobsahuje proměnné prostředí, cloudové klíče ani instalační balíčky. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + MCP server**: připraveno pro Claude Code, Codex, Gemini CLI a Cursor.
 
 ---
