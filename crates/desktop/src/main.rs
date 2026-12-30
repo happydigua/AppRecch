@@ -14,6 +14,12 @@ fn app_info() -> apprecch_core::AppInfo {
     apprecch_core::app_info()
 }
 
+/// Always show the terms shipped with this build, even when offline.
+#[tauri::command]
+fn license_text() -> &'static str {
+    include_str!("../../../LICENSE")
+}
+
 #[tauri::command]
 fn list_stores() -> Vec<store::Store> {
     store::all()
@@ -2012,6 +2018,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            license_text,
             get_watch,
             set_watch,
             import_config_live,

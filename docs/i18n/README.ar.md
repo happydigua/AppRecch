@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · **🇸🇦 العربية** · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% د
 
 ## البدء السريع
 
+> استخدم [الإصدار الرسمي](https://github.com/happydigua/AppRecch/releases/latest) وأداة CLI المرفقة التي يمكنك تثبيتها من إعدادات تطبيق سطح المكتب. خطوات البناء التالية مخصصة للتحقق فقط.
+
 يتطلب [Rust](https://rustup.rs) 1.92+ ومتطلبات بناء Tauri 2 لنظام التشغيل.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## الربط مع أدوات الذكاء الاصطناعي (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## الترخيص
 
-مرخّص بموجب [CC BY-NC-SA 4.0](../../LICENSE). مجاني للاستخدام غير التجاري؛ يتطلب أي استخدام تجاري ترخيصًا تجاريًا منفصلًا.
+بدءًا من v0.1.17 تسري [رخصة الاستخدام المجاني ومراجعة الشيفرة المصدرية بالإنجليزية والصينية](../../LICENSE). وتظل الإصدارات حتى v0.1.16 شاملة خاضعة [للرخصة الأصلية](../licenses/LICENSE-through-v0.1.16.txt).
+
+يحق للأفراد والشركات استخدام الإصدار الرسمي مجانًا لنشر تطبيقاتهم التجارية وصيانتها. ويمكنهم تقاضي رسوم مقابل نشر تطبيقات العملاء وصيانتها بتفويض منهم. لا يلزم دفع حصة من الإيرادات.
+
+يمكن الاطلاع على الشيفرة المصدرية واستنساخها وبناؤها واختبارها للتحقق فقط. يتطلب تعديل البرنامج أو نشره بعلامة أخرى أو إعادة توزيعه أو بيعه أو دمجه في منتجات أخرى أو إتاحة وظائفه مباشرة للغير عبر خدمة مستضافة إذنًا كتابيًا مسبقًا، حتى لو كان ذلك مجانًا.

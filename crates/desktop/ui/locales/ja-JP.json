@@ -111,6 +111,8 @@
   "set.version": "バージョン",
   "set.rules": "ルール",
   "set.license": "ライセンス",
+  "set.licenseAccept": "ライセンスに同意する",
+  "set.licenseAccepted": "この端末で同意済み",
   "upd.check": "アップデートを確認",
   "upd.checking": "確認中…",
   "upd.latest": "最新バージョンです。",

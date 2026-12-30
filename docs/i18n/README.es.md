@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · **🇪🇸 Español** · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 ## Inicio rápido
 
+> Usa la [versión oficial](https://github.com/happydigua/AppRecch/releases/latest) y la CLI incluida en los ajustes de la aplicación de escritorio. Las instrucciones de compilación solo sirven para verificar el código.
+
 Requiere [Rust](https://rustup.rs) 1.92+ y las dependencias del sistema de Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Integración con agentes de IA (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Licencia
 
-Licenciado bajo [CC BY-NC-SA 4.0](../../LICENSE). Gratuito para uso no comercial; cualquier uso comercial requiere una licencia comercial por separado.
+Desde v0.1.17 se aplica la [licencia de uso gratuito y revisión del código (inglés y chino)](../../LICENSE). Las versiones publicadas hasta v0.1.16 inclusive conservan su [licencia original](../licenses/LICENSE-through-v0.1.16.txt).
+
+Las personas y las empresas pueden usar la versión oficial gratis para publicar y mantener sus propias aplicaciones comerciales. Con autorización del cliente, también pueden cobrar por publicar y mantener sus aplicaciones. No se exige compartir ingresos.
+
+Puedes consultar, clonar, compilar y probar el código solo para verificarlo. Modificar AppRecch, publicarlo con otra marca, redistribuirlo, revenderlo, integrarlo en otros productos u ofrecerlo como servicio alojado con acceso directo para terceros requiere autorización previa por escrito, incluso si se ofrece gratis.

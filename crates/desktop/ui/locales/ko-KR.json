@@ -111,6 +111,8 @@
   "set.version": "버전",
   "set.rules": "규칙",
   "set.license": "라이선스",
+  "set.licenseAccept": "라이선스에 동의합니다",
+  "set.licenseAccepted": "이 기기에서 동의함",
   "upd.check": "업데이트 확인",
   "upd.checking": "확인 중…",
   "upd.latest": "최신 버전입니다.",

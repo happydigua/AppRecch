@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · **🇮🇹 Italiano** · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Supporto trasparente basato sulle API ufficiali:
 
 ## Avvio rapido
 
+> Usa la [versione ufficiale](https://github.com/happydigua/AppRecch/releases/latest) e la CLI inclusa nelle impostazioni dell’app desktop. Le istruzioni per la compilazione servono solo alla verifica.
+
 Richiede [Rust](https://rustup.rs) 1.92+ e le dipendenze di sistema Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Integrazione AI (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Licenza
 
-Rilasciato con licenza [CC BY-NC-SA 4.0](../../LICENSE). Gratuito per uso non commerciale; per qualsiasi uso commerciale è richiesta una licenza separata.
+Dalla v0.1.17 si applica la [licenza per l’uso gratuito e l’esame del codice (inglese e cinese)](../../LICENSE). Le versioni pubblicate fino alla v0.1.16 inclusa mantengono la [licenza originale](../licenses/LICENSE-through-v0.1.16.txt).
+
+Privati e aziende possono usare gratuitamente la versione ufficiale per pubblicare e mantenere le proprie app commerciali. Con l’autorizzazione dei clienti possono anche offrire loro questi servizi a pagamento. Non è dovuta alcuna quota dei ricavi.
+
+Puoi esaminare, clonare, compilare e testare il codice solo a fini di verifica. Modifiche, pubblicazione con un altro marchio, ridistribuzione, rivendita, integrazione in altri prodotti o servizi ospitati che consentono l’accesso diretto a terzi richiedono un’autorizzazione scritta preventiva, anche se offerti gratuitamente.

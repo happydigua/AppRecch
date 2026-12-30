@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · **🇻🇳 Tiếng Việt** · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Hiển thị minh bạch đúng khả năng API chính thức:
 
 ## Bắt đầu nhanh
 
+> Hãy dùng [bản phát hành chính thức](https://github.com/happydigua/AppRecch/releases/latest) và CLI đi kèm có thể cài từ phần cài đặt của ứng dụng máy tính. Các bước biên dịch dưới đây chỉ dành cho việc xác minh.
+
 Yêu cầu [Rust](https://rustup.rs) 1.92+ và các thư viện hệ thống của Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Kết nối công cụ AI (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Giấy phép
 
-Phát hành theo giấy phép [CC BY-NC-SA 4.0](../../LICENSE). Miễn phí cho mục đích phi thương mại; mọi mục đích thương mại cần giấy phép thương mại riêng.
+Từ v0.1.17, [giấy phép sử dụng miễn phí và kiểm tra mã nguồn (tiếng Anh và tiếng Trung)](../../LICENSE) được áp dụng. Các bản phát hành đến hết v0.1.16 giữ nguyên [giấy phép ban đầu](../licenses/LICENSE-through-v0.1.16.txt).
+
+Cá nhân và doanh nghiệp được dùng miễn phí bản chính thức để phát hành và bảo trì ứng dụng thương mại của mình. Khi được khách hàng ủy quyền, bạn có thể thu phí dịch vụ phát hành và bảo trì ứng dụng của họ. Bạn không phải chia sẻ doanh thu.
+
+Bạn có thể xem, sao chép, biên dịch và kiểm thử mã nguồn để xác minh. Việc sửa đổi, phát hành dưới thương hiệu khác, phân phối lại, bán lại, tích hợp vào sản phẩm khác hoặc cung cấp dịch vụ cho bên thứ ba trực tiếp sử dụng các chức năng đều cần được cho phép trước bằng văn bản, kể cả khi miễn phí.

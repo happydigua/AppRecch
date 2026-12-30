@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · **🇩🇪 Deutsch** · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 
 ## Schnellstart
 
+> Verwenden Sie die [offizielle Version](https://github.com/happydigua/AppRecch/releases/latest) und die mitgelieferte CLI aus den Desktop-Einstellungen. Die folgenden Schritte zum Kompilieren dienen nur der Überprüfung.
+
 Benötigt [Rust](https://rustup.rs) 1.92+ sowie die Tauri-2-Systemabhängigkeiten.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## KI-Tools verbinden (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Lizenz
 
-Veröffentlicht unter [CC BY-NC-SA 4.0](../../LICENSE). Kostenlos für nicht-kommerzielle Nutzung; für jede kommerzielle Nutzung ist eine separate Lizenz erforderlich.
+Ab v0.1.17 gilt die [Lizenz für kostenfreie Nutzung und Quellcodeprüfung (Englisch und Chinesisch)](../../LICENSE). Für Veröffentlichungen bis einschließlich v0.1.16 gilt die [bisherige Lizenz](../licenses/LICENSE-through-v0.1.16.txt).
+
+Privatpersonen und Unternehmen dürfen die offizielle Version kostenlos zur Veröffentlichung und Pflege eigener kommerzieller Apps verwenden. Mit Zustimmung ihrer Kunden dürfen sie diese Leistungen auch gegen Entgelt erbringen. Eine Umsatzbeteiligung fällt nicht an.
+
+Sie dürfen den Quellcode zur Prüfung einsehen, klonen, kompilieren und testen. Änderungen, Veröffentlichung unter anderer Marke, Weitergabe, Weiterverkauf, Einbindung in andere Produkte und gehostete Dienste mit direktem Zugriff für Dritte erfordern auch bei unentgeltlicher Bereitstellung eine vorherige schriftliche Genehmigung.

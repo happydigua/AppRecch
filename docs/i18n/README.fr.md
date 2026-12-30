@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · **🇫🇷 Français** · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Prise en charge transparente basée sur les API officielles :
 
 ## Démarrage rapide
 
+> Utilisez la [version officielle](https://github.com/happydigua/AppRecch/releases/latest) et la CLI fournie dans les paramètres de l’application de bureau. Les étapes de compilation ci-dessous servent uniquement à la vérification.
+
 Nécessite [Rust](https://rustup.rs) 1.92+ et les prérequis système Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Connexion aux outils IA (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Licence
 
-Publié sous licence [CC BY-NC-SA 4.0](../../LICENSE). Gratuit pour un usage non commercial ; une licence commerciale distincte est requise pour tout usage commercial.
+Depuis la v0.1.17, la [licence d’utilisation gratuite et d’examen du code (anglais et chinois)](../../LICENSE) s’applique. Les versions publiées jusqu’à la v0.1.16 incluse conservent leur [licence d’origine](../licenses/LICENSE-through-v0.1.16.txt).
+
+Particuliers et entreprises peuvent utiliser gratuitement la version officielle pour publier et maintenir leurs applications commerciales. Avec l’autorisation de leurs clients, ils peuvent aussi leur facturer ces prestations. Aucun partage des revenus n’est exigé.
+
+Vous pouvez consulter, cloner, compiler et tester le code à des fins de vérification uniquement. Toute modification, publication sous une autre marque, redistribution, revente, intégration à un autre produit ou mise à disposition d’un service hébergé permettant un accès direct à des tiers nécessite une autorisation écrite préalable, même à titre gratuit.

@@ -111,6 +111,8 @@
   "set.version": "Phiên bản",
   "set.rules": "Quy tắc",
   "set.license": "Giấy phép",
+  "set.licenseAccept": "Tôi chấp nhận giấy phép",
+  "set.licenseAccepted": "Đã chấp nhận trên thiết bị này",
   "upd.check": "Kiểm tra cập nhật",
   "upd.checking": "Đang kiểm tra…",
   "upd.latest": "Bạn đang dùng phiên bản mới nhất.",

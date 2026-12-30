@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · **🇹🇷 Türkçe** · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 ## Hızlı Başlangıç
 
+> [Resmî sürümü](https://github.com/happydigua/AppRecch/releases/latest) ve masaüstü ayarlarından yükleyebileceğiniz CLI aracını kullanın. Aşağıdaki derleme adımları yalnızca doğrulama içindir.
+
 [Rust](https://rustup.rs) 1.92+ ve işletim sisteminize uygun Tauri 2 derleme araçları gerekir.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Yapay Zeka Araçlarıyla Bağlantı (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Lisans
 
-[CC BY-NC-SA 4.0](../../LICENSE) ile lisanslanmıştır. Ticari olmayan kullanım ücretsizdir; her türlü ticari kullanım için ayrı ticari lisans gerekir.
+v0.1.17 sürümünden itibaren [ücretsiz kullanım ve kaynak kodu inceleme lisansı (İngilizce ve Çince)](../../LICENSE) geçerlidir. v0.1.16 ve daha önce yayımlanan sürümler [önceki lisanslarını](../licenses/LICENSE-through-v0.1.16.txt) korur.
+
+Bireyler ve şirketler resmî sürümü kendi ticari uygulamalarını yayımlamak ve bakımını yapmak için ücretsiz kullanabilir. Müşterilerinin izniyle bu hizmetleri onlar adına ücret karşılığında da sunabilirler. Gelir paylaşımı gerekmez.
+
+Kaynak kodu yalnızca doğrulama amacıyla inceleyebilir, klonlayabilir, derleyebilir ve test edebilirsiniz. Değişiklik yapmak, başka bir marka altında yayımlamak, yeniden dağıtmak, satmak, başka bir ürüne eklemek veya üçüncü taraflara çevrimiçi bir hizmet üzerinden doğrudan erişim sağlamak için ücret alınmasa bile önceden yazılı izin gerekir.

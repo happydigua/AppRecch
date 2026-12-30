@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · **🇵🇱 Polski** · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 
 ## Szybki start
 
+> Użyj [oficjalnej wersji](https://github.com/happydigua/AppRecch/releases/latest) i dołączonego narzędzia CLI dostępnego w ustawieniach aplikacji. Poniższe instrukcje kompilacji służą wyłącznie do weryfikacji.
+
 Wymaga [Rust](https://rustup.rs) 1.92+ oraz zależności systemowych Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Integracja z narzędziami AI (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Licencja
 
-Udostępniane na licencji [CC BY-NC-SA 4.0](../../LICENSE). Bezpłatne do użytku niekomercyjnego; użytek komercyjny wymaga odrębnej licencji.
+Od v0.1.17 obowiązuje [licencja na bezpłatne użytkowanie i przegląd kodu (po angielsku i chińsku)](../../LICENSE). Wydania do v0.1.16 włącznie zachowują [pierwotną licencję](../licenses/LICENSE-through-v0.1.16.txt).
+
+Osoby prywatne i firmy mogą bezpłatnie korzystać z oficjalnej wersji do publikowania i utrzymywania własnych aplikacji komercyjnych. Za zgodą klientów mogą też odpłatnie wykonywać te czynności na ich rzecz. Nie trzeba dzielić się przychodami.
+
+Kod można przeglądać, klonować, kompilować i testować w celu weryfikacji. Modyfikowanie, publikowanie pod inną marką, redystrybucja, odsprzedaż, włączanie do innych produktów lub udostępnianie funkcji bezpośrednio osobom trzecim w ramach usługi hostingowej wymaga uprzedniej pisemnej zgody, także w przypadku usług bezpłatnych.

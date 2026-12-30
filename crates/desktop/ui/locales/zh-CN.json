@@ -111,6 +111,8 @@
   "set.version": "版本",
   "set.rules": "规则库",
   "set.license": "许可证",
+  "set.licenseAccept": "我接受本许可协议",
+  "set.licenseAccepted": "已在本机接受",
   "upd.check": "检查更新",
   "upd.checking": "检查中…",
   "upd.latest": "已是最新版本。",

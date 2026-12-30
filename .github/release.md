@@ -1,22 +1,27 @@
-## AppRecch 0.1.16
+## AppRecch 0.1.17
 
-本次更新覆盖凭据保护、客户隔离、应用发布、备份与命令行交付。升级前请把原有数据目录备份到仅自己可访问的安全位置。
+**个人和企业均可免费使用官方版发布商业应用。** 经客户授权，您也可以代为发布、维护应用并收取服务费，无需向 AppRecch 分成。
 
-- 首次读取应用库会把旧版审核资料迁入当前客户的本机凭据文件。列表、预览和 MCP 只返回必要信息。发布页临时填写的资料仅用于本次发布，长期保存请用应用编辑页。
-- 发布确认会核对客户、账号、应用、包、素材及商店状态。提交中断后，请先在商店后台确认。仅校验推送只支持华为 Android 和 FCM。
-- 加密备份可携带应用、商店账号、签名、素材、发版记录及推送与小程序配置。环境变量和云端备份目标凭据不随包迁移。请在空客户中恢复并检查结果。
-- 增加 PKG、MSIX、MSIXBundle 与 AppX 识别。Apple 需精确匹配构建并由发布者确认出口合规。实际提交前请用自己的商店账号核对预览。
-- 安装包包含 CLI，17 种界面语言已补齐。命令行审核字段改用环境变量名，推送配置导出需指定私有文件。小程序上传需预装对应工具。
+- 在「设置 → 关于 → 许可证」离线查阅并接受中英文协议。接受记录仅保存在当前设备。
+- 源码可供审阅和自行编译验证。二次开发、换壳发布、再分发、转售或向第三方提供直接操作的托管服务，须事先取得书面许可。
+- [v0.1.17 许可全文](https://github.com/happydigua/AppRecch/blob/v0.1.17/LICENSE)适用于本次发行。v0.1.16 及更早的已发布版本保留[原许可](https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE)。
 
-### 下载
+## English
 
-| 平台 | 文件 |
+**Individuals and businesses can use official builds for commercial apps free of charge.** You may also charge for publishing and maintaining a client's apps with their authorization. No revenue share is due.
+
+- Read and accept the English and Chinese terms offline in Settings → About → License. Acceptance stays on this device.
+- Source builds are for verification only. Modification, rebranding, redistribution, resale and hosted access for third parties require prior written permission.
+- The [v0.1.17 license](https://github.com/happydigua/AppRecch/blob/v0.1.17/LICENSE) applies to this release. Releases through v0.1.16 retain their [original license](https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE).
+
+### 下载 / Downloads
+
+| 平台 / Platform | 安装包 / Installer |
 | --- | --- |
 | macOS Apple Silicon / Intel | `*_aarch64.dmg` / `*_x64.dmg` |
-| Windows x64 | `*-setup.exe` 或 `*.msi` |
-| Linux x64 | `*.AppImage`、`*.deb` 或 `*.rpm` |
+| Windows x64 | `*-setup.exe`, `*.msi` |
+| Linux x64 | `*.AppImage`, `*.deb`, `*.rpm` |
 
 自动更新包带有独立的更新签名。社区安装包没有商业代码签名或 Apple 公证，请核对来源和校验值。
 
-**English**
-Back up your local data securely before upgrading. This release isolates review credentials, strengthens release confirmation and duplicate prevention, expands encrypted backups, and bundles the CLI. Restore into an empty client. Push configuration export now requires a file. The updater verifies signed packages. Community installers lack commercial code signing and Apple notarization.
+The updater verifies signed packages. Community installers do not carry commercial code signatures or Apple notarization. Check the source and file digest before installation.

@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](LICENSE)
 
 [🇨🇳 简体中文](README.md) · **🇺🇸 English** · [繁體中文](docs/i18n/README.zh-TW.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇮🇹 Italiano](docs/i18n/README.it.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇧🇷 Português](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇹🇷 Türkçe](docs/i18n/README.tr.md) · [🇵🇱 Polski](docs/i18n/README.pl.md) · [🇨🇿 Čeština](docs/i18n/README.cs.md) · [🇸🇦 العربية](docs/i18n/README.ar.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
 
@@ -89,6 +89,8 @@ AppRecch is honest about what each store's official API actually supports. Where
 
 ## Quick Start
 
+> Use an [official installer](https://github.com/happydigua/AppRecch/releases/latest) and the bundled CLI available in desktop settings. The source build instructions below are for verification only.
+
 ### Prerequisites
 
 - [Rust](https://rustup.rs) **1.92+**
@@ -145,7 +147,7 @@ In CI use `APPRECCH_<CLIENT_ID>_<SET>_<FIELD>`. Only the default client also acc
 
 ## AI Coding Tools (MCP)
 
-Install the bundled CLI from desktop settings or run `cargo install --locked --path crates/cli`. Register the stdio MCP service with your preferred client.
+Install the bundled CLI from desktop settings. Register the stdio MCP service with your preferred client.
 
 ```bash
 claude mcp add apprecch -- apprecch mcp              # Claude Code
@@ -184,4 +186,9 @@ docs/            Configuration and setup documentation
 ## Feedback & License
 
 - **Issues welcome**: Bug reports, store API/rule changes, rejection reasons you've encountered, and store requests. To keep licensing clean and simple, this repository does not accept external pull requests.
-- **License**: [CC BY-NC-SA 4.0](LICENSE). Free for personal, learning, research, and other non-commercial use. Any commercial use — including a company using AppRecch to publish its own apps — requires a separate written commercial license (open an issue or contact the author). The "AppRecch" name and logo are reserved.
+
+The [AppRecch License for Free Use of Official Software and Source Review (English and Chinese)](LICENSE) applies starting with v0.1.17. Releases through v0.1.16 retain their [original license](docs/licenses/LICENSE-through-v0.1.16.txt).
+
+Individuals and businesses may use official builds free of charge to publish and maintain their own commercial apps. You may charge clients for publishing and maintaining their apps with their authorization. No revenue share is due.
+
+You may inspect, clone, build and test the source for verification only. Modifying, rebranding, redistributing, reselling, embedding AppRecch in other products or offering third parties direct access through a hosted service requires prior written permission, even at no charge.

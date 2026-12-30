@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · **🇯🇵 日本語** · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ�
 
 ## クイックスタート
 
+> [公式配布版](https://github.com/happydigua/AppRecch/releases/latest)と、デスクトップ版の設定からインストールできる付属の CLI をご利用ください。以下のソースからのビルド手順は検証専用です。
+
 [Rust](https://rustup.rs) 1.92+ と各 OS の Tauri 2 ビルド依存関係が必要です。
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## AI ツール連携（MCP）
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## ライセンス
 
-[CC BY-NC-SA 4.0](../../LICENSE) ライセンスで公開されています。個人学習・研究などの非商用利用は無料です。商用利用（自社アプリの業務リリースを含む）には別途商用ライセンスが必要です。
+v0.1.17 から[公式版の無償利用とソース確認に関するライセンス（中国語・英語）](../../LICENSE)が適用されます。v0.1.16 以前のリリースには[従来のライセンス](../licenses/LICENSE-through-v0.1.16.txt)が適用されます。
+
+個人も企業も、公式版を無料で使用して自社または自分の商用アプリを公開・保守できます。顧客の許可を得て公開・保守を代行し、料金を受け取ることもできます。収益の分配は不要です。
+
+ソースの閲覧、クローン、ビルド、テストは検証目的に限り可能です。改変、別ブランドでの公開、再配布、転売、他製品への組み込み、第三者が直接操作できるホスティングサービスの提供には、有償・無償を問わず事前の書面による許可が必要です。

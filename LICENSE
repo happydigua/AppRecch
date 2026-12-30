@@ -1,142 +1,89 @@
-AppRecch
-Copyright (c) 2026 Golden (github.com/happydigua). All rights reserved except as
-granted below.
+AppRecch 官方软件免费使用与源码审阅许可协议
+AppRecch License for Free Use of Official Software and Source Review
 
-AppRecch is licensed under the Creative Commons
-Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
-Official legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Copyright (c) 2026 Golden (github.com/happydigua). All rights reserved except as granted below.
 
-  * Allowed: personal learning, research, and use and modification in
-    non-commercial settings, with attribution and sharing under the same license.
-  * Not allowed: any commercial use without authorization, including internal
-    business use by a company, commercial services, integration into paid
-    products, and redistribution for sale.
-  * Commercial license: for commercial use, contact the author for a separate
-    written commercial license and quote.
+本源码修订版及明确采用本协议的官方发行版（自 v0.1.17 起）适用本协议。
+v0.1.16 及此前已发布的版本保留其原有许可，详见第 6 条及原许可存档。
+This source revision and official releases that expressly adopt this agreement
+(starting with v0.1.17) are covered by it. Published releases through v0.1.16
+retain their original terms. See Section 6 and the archived license.
 
-The names "AppRecch" and "Recch" and the AppRecch logo are not licensed under
-CC BY-NC-SA 4.0 and may not be used to name or promote modified versions.
+原许可存档 / Archived license
+https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE
 
-The full text of the license follows. If it differs from the official legal
-code linked above, the official legal code prevails.
+1. 适用范围 / Scope
 
--------------------------------------------------------------------------------
+1.1 本协议适用于明确采用本协议的 AppRecch 版本。许可方为该版本版权声明所列的授权权利人。您指使用软件或审阅源码的个人、企业或其他组织。
+This agreement applies to AppRecch releases that expressly adopt it. The Licensor is the rights holder named in the release’s copyright notice. You are the individual, business or other organization using the software or reviewing the source.
 
-Attribution-NonCommercial-ShareAlike 4.0 International Public License
+1.2 “官方软件”指许可方通过官方渠道发布的原版桌面应用、随附的命令行工具（CLI）、MCP 服务和官方更新。“源码”指依本协议公开的对应源文件。自行编译的程序仅供第 3 条规定的验证使用。
+“Official Software” means the original desktop app, bundled CLI, MCP server and updates as distributed by the Licensor through official channels. “Source” means the corresponding source files released under this agreement. Your own builds are limited to verification under Section 3.
 
- By exercising the Licensed Rights (defined below), You accept and agree to be bound by the terms and conditions of this Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International Public License ("Public License"). To the extent this Public License may be interpreted as a contract, You are granted the Licensed Rights in consideration of Your acceptance of these terms and conditions, and the Licensor grants You such rights in consideration of benefits the Licensor receives from making the Licensed Material available under these terms and conditions.
+2. 官方软件免费商用 / Free commercial use of the Official Software
 
-Section 1 – Definitions.
+2.1 许可方授予您全球、非独占、免许可费的使用权。个人及企业均可下载、安装和运行官方软件，管理、发布和维护自有的免费或商业应用，无需就应用销售、订阅、广告等收入向许可方分成。
+The Licensor grants you a worldwide, nonexclusive, royalty-free license to download, install and run the Official Software to manage, publish and maintain your own free or commercial apps. You owe no share of app sales, subscriptions, advertising or other revenue.
 
-   Adapted Material means material subject to Copyright and Similar Rights that is derived from or based upon the Licensed Material and in which the Licensed Material is translated, altered, arranged, transformed, or otherwise modified in a manner requiring permission under the Copyright and Similar Rights held by the Licensor. For purposes of this Public License, where the Licensed Material is a musical work, performance, or sound recording, Adapted Material is always produced where the Licensed Material is synched in timed relation with a moving image.
-   Adapter's License means the license You apply to Your Copyright and Similar Rights in Your contributions to Adapted Material in accordance with the terms and conditions of this Public License.
-   BY-NC-SA Compatible License means a license listed at  creativecommons.org/compatiblelicenses, approved by Creative Commons as essentially the equivalent of this Public License.
-   Copyright and Similar Rights means copyright and/or similar rights closely related to copyright including, without limitation, performance, broadcast, sound recording, and Sui Generis Database Rights, without regard to how the rights are labeled or categorized. For purposes of this Public License, the rights specified in Section 2(b)(1)-(2) are not Copyright and Similar Rights.
-   Effective Technological Measures means those measures that, in the absence of proper authority, may not be circumvented under laws fulfilling obligations under Article 11 of the WIPO Copyright Treaty adopted on December 20, 1996, and/or similar international agreements.
-   Exceptions and Limitations means fair use, fair dealing, and/or any other exception or limitation to Copyright and Similar Rights that applies to Your use of the Licensed Material.
-   License Elements means the license attributes listed in the name of a Creative Commons Public License. The License Elements of this Public License are Attribution, NonCommercial, and ShareAlike.
-   Licensed Material means the artistic or literary work, database, or other material to which the Licensor applied this Public License.
-   Licensed Rights means the rights granted to You subject to the terms and conditions of this Public License, which are limited to all Copyright and Similar Rights that apply to Your use of the Licensed Material and that the Licensor has authority to license.
-   Licensor means the individual(s) or entity(ies) granting rights under this Public License.
-   NonCommercial means not primarily intended for or directed towards commercial advantage or monetary compensation. For purposes of this Public License, the exchange of the Licensed Material for other material subject to Copyright and Similar Rights by digital file-sharing or similar means is NonCommercial provided there is no payment of monetary compensation in connection with the exchange.
-   Share means to provide material to the public by any means or process that requires permission under the Licensed Rights, such as reproduction, public display, public performance, distribution, dissemination, communication, or importation, and to make material available to the public including in ways that members of the public may access the material from a place and at a time individually chosen by them.
-   Sui Generis Database Rights means rights other than copyright resulting from Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, as amended and/or succeeded, as well as other essentially equivalent rights anywhere in the world.
-   You means the individual or entity exercising the Licensed Rights under this Public License. Your has a corresponding meaning.
+2.2 您可在受控设备和内部持续集成环境中部署原版软件、保留必要备份并授权工作人员代您使用。经客户授权，您可代为发布、维护其应用并收取服务费，无需向许可方另行付费。
+You may deploy unmodified copies on devices you control and in internal CI environments, keep necessary backups and authorize staff to use them for you. With a client’s permission, you may publish and maintain its apps for a fee at no extra charge from the Licensor.
 
-Section 2 – Scope.
+3. 源码审阅与自行编译 / Source review and verification builds
 
-   License grant.
-   Subject to the terms and conditions of this Public License, the Licensor hereby grants You a worldwide, royalty-free, non-sublicensable, non-exclusive, irrevocable license to exercise the Licensed Rights in the Licensed Material to:
-   reproduce and Share the Licensed Material, in whole or in part, for NonCommercial purposes only; and
-   produce, reproduce, and Share Adapted Material for NonCommercial purposes only.
+3.1 个人及企业均可免费查看、下载或克隆源码，在自己控制的环境中编译、运行和测试，以核查安全性、隐私行为、功能及官方版本与源码的一致性。可为此保留合理所需的副本。
+Individuals and organizations may inspect, download or clone the Source free of charge. You may build, run and test it in an environment you control to check security, privacy, behavior and correspondence with an official release. You may keep copies reasonably necessary for these checks.
 
-   Exceptions and Limitations. For the avoidance of doubt, where Exceptions and Limitations apply to Your use, this Public License does not apply, and You do not need to comply with its terms and conditions.
-   Term. The term of this Public License is specified in Section 6(a).
-   Media and formats; technical modifications allowed. The Licensor authorizes You to exercise the Licensed Rights in all media and formats whether now known or hereafter created, and to make technical modifications necessary to do so. The Licensor waives and/or agrees not to assert any right or authority to forbid You from making technical modifications necessary to exercise the Licensed Rights, including technical modifications necessary to circumvent Effective Technological Measures. For purposes of this Public License, simply making modifications authorized by this Section 2(a)(4) never produces Adapted Material.
-   Downstream recipients.
-    Offer from the Licensor – Licensed Material. Every recipient of the Licensed Material automatically receives an offer from the Licensor to exercise the Licensed Rights under the terms and conditions of this Public License.
-    Additional offer from the Licensor – Adapted Material. Every recipient of Adapted Material from You automatically receives an offer from the Licensor to exercise the Licensed Rights in the Adapted Material under the conditions of the Adapter’s License You apply.
-    No downstream restrictions. You may not offer or impose any additional or different terms or conditions on, or apply any Effective Technological Measures to, the Licensed Material if doing so restricts exercise of the Licensed Rights by any recipient of the Licensed Material.
+3.2 您可以设置编译参数、安装依赖并使用独立测试脚本。自行编译的程序仅可用于验证，不得用于日常发版、生产部署或提供给他人使用。您可以公开验证方法和结论，包括发现的问题。
+You may set build options, install dependencies and use independent test scripts. You may use your build only for verification. You may not use it for routine releases, deploy it in production or supply it to others. You may publish your methods and findings, including any problems you discover.
 
-    No endorsement. Nothing in this Public License constitutes or may be construed as permission to assert or imply that You are, or that Your use of the Licensed Material is, connected with, or sponsored, endorsed, or granted official status by, the Licensor or others designated to receive attribution as provided in Section 3(a)(1)(A)(i).
+4. 需另行授权的行为 / Activities requiring separate permission
 
-   Other rights.
-   Moral rights, such as the right of integrity, are not licensed under this Public License, nor are publicity, privacy, and/or other similar personality rights; however, to the extent possible, the Licensor waives and/or agrees not to assert any such rights held by the Licensor to the limited extent necessary to allow You to exercise the Licensed Rights, but not otherwise.
-   Patent and trademark rights are not licensed under this Public License.
-   To the extent possible, the Licensor waives any right to collect royalties from You for the exercise of the Licensed Rights, whether directly or through a collecting society under any voluntary or waivable statutory or compulsory licensing scheme. In all other cases the Licensor expressly reserves any right to collect such royalties, including when the Licensed Material is used other than for NonCommercial purposes.
+除本协议明确允许或第 6 条保留的权利外，未经许可方事先书面许可，无论是否收费，您均不得从事下列行为。
+Except as expressly permitted here or protected by Section 6, the following activities require the Licensor’s prior written permission, even if no fee is charged.
 
-Section 3 – License Conditions.
+4.1 基于 AppRecch 进行二次开发，包括改写、移植、增删功能或制作衍生版本，或提取受保护的代码、界面素材或组件用于其他产品。
+Modifying or porting AppRecch, adding or removing features, creating derivative versions or incorporating protected code, interface assets or components into another product.
 
- Your exercise of the Licensed Rights is expressly made subject to the following conditions.
+4.2 向外部提供源码、安装包、自编译程序或修改版，包括通过改名、换图标、更换界面、替换签名或重新打包后发布。您可以分享官方的下载和源码页面链接。
+Redistributing the Source, installers, self-built binaries or modified copies, including releases under a new name, icon, interface, signature or package. You may share links to the official download and source pages.
 
-   Attribution.
+4.3 出售、出租、转许可、捆绑分发 AppRecch，或通过托管服务、网站、接口等向第三方开放其功能供对方直接操作。受托代发时由您操作软件。客户也可自行免费下载安装官方软件。
+Selling, renting, sublicensing or bundling AppRecch for distribution, or giving third parties direct access to its features via a hosted service, website or API. Under Section 2.2 you operate the software for the client. Clients may also download and install their own official copies free of charge.
 
- If You Share the Licensed Material (including in modified form), You must:
+5. 权利归属与品牌 / Ownership and branding
 
-   retain the following if it is supplied by the Licensor with the Licensed Material:
-   identification of the creator(s) of the Licensed Material and any others designated to receive attribution, in any reasonable manner requested by the Licensor (including by pseudonym if designated);
-  a copyright notice;
-   a notice that refers to this Public License;
-   a notice that refers to the disclaimer of warranties;
-   a URI or hyperlink to the Licensed Material to the extent reasonably practicable;
+5.1 您及相应权利人保留对自有应用、代码、签名材料、账号、数据和发布成果的权利。使用 AppRecch 不会使您的应用受本协议约束，也不要求您公开应用源码或在应用中标注 AppRecch。
+You and the relevant rights holders retain your rights to your apps, independently owned code, signing materials, accounts, data and published work. Using AppRecch does not subject your apps to this agreement, require disclosure of their source code or require AppRecch attribution in them.
 
-   indicate if You modified the Licensed Material and retain an indication of any previous modifications; and
-   indicate the Licensed Material is licensed under this Public License, and include the text of, or the URI or hyperlink to, this Public License.
+5.2 您可以使用官方软件公开提供的 CLI 或 MCP 接口编写独立的内部自动化脚本。您可以独立开发功能相似的产品，但本协议未授权您为此复制或改编 AppRecch 受保护的内容。
+You may write independent internal automation scripts that use the documented CLI or MCP interfaces of the Official Software. You may independently develop products with similar features. This agreement grants no permission to copy or adapt protected AppRecch material for that purpose.
 
-   You may satisfy the conditions in Section 3(a)(1) in any reasonable manner based on the medium, means, and context in which You Share the Licensed Material. For example, it may be reasonable to satisfy the conditions by providing a URI or hyperlink to a resource that includes the required information.
-   If requested by the Licensor, You must remove any of the information required by Section 3(a)(1)(A) to the extent reasonably practicable.
+5.3 许可方及相关权利人保留未明确授予的权利。请保留现有版权及许可声明。您可如实提及 AppRecch，不得冒用 AppRecch、Recch、图标或签名，或使他人误认为产品获官方发布、认可或担保。
+The Licensor and other rights holders reserve all rights not expressly granted. Keep existing copyright and license notices intact. You may refer to AppRecch accurately. You may not misuse the AppRecch or Recch names, logos or signatures or imply official origin, endorsement or sponsorship.
 
-   ShareAlike.
- In addition to the conditions in Section 3(a), if You Share Adapted Material You produce, the following conditions also apply.
+6. 既有许可与法定权利 / Existing licenses and statutory rights
 
-   The Adapter’s License You apply must be a Creative Commons license with the same License Elements, this version or later, or a BY-NC-SA Compatible License.
-   You must include the text of, or the URI or hyperlink to, the Adapter's License You apply. You may satisfy this condition in any reasonable manner based on the medium, means, and context in which You Share Adapted Material.
-   You may not offer or impose any additional or different terms or conditions on, or apply any Effective Technological Measures to, Adapted Material that restrict exercise of the rights granted under the Adapter's License You apply.
+6.1 此前版本及已按 CC BY-NC-SA 4.0 或其他许可提供的材料，仍可按原许可及其条件使用。本协议不追溯撤销或缩减已授予的权利。第三方组件仍适用各自的许可。
+Earlier releases and materials previously offered under CC BY-NC-SA 4.0 or other terms remain available for use under those terms and conditions. This agreement does not retroactively revoke or narrow previously granted rights. Third-party components retain their own licenses.
 
-Section 4 – Sui Generis Database Rights.
+6.2 本协议不限制适用法律规定不得排除的权利，也不影响您根据代码托管平台条款独立享有的站内查看、创建分支副本（Fork）等权限。
+This agreement does not limit rights that applicable law makes nonwaivable. It also preserves any independent rights to view or fork a repository on a hosting platform under that platform’s terms.
 
- Where the Licensed Rights include Sui Generis Database Rights that apply to Your use of the Licensed Material:
+7. 使用责任与保障范围 / Responsibilities and limitations
 
-   for the avoidance of doubt, Section 2(a)(1) grants You the right to extract, reuse, reproduce, and Share all or a substantial portion of the contents of the database for NonCommercial purposes only;
-   if You include all or a substantial portion of the database contents in a database in which You have Sui Generis Database Rights, then the database in which You have Sui Generis Database Rights (but not its individual contents) is Adapted Material, including for purposes of Section 3(b); and
-   You must comply with the conditions in Section 3(a) if You Share all or a substantial portion of the contents of the database.
+7.1 您应当具备操作相关账号、安装包和签名材料的权限。提交前请核对应用、账号、渠道和版本，并自行妥善备份。商店、云服务或其他第三方可能根据各自条款另行收费。
+You must have authority to use the relevant accounts, packages and signing materials. Check the app, account, channel and version before submitting, and maintain appropriate backups. Stores, cloud providers and other third parties may charge their own fees under their terms.
 
- For the avoidance of doubt, this Section 4 supplements and does not replace Your obligations under this Public License where the Licensed Rights include other Copyright and Similar Rights.
+7.2 在适用法律允许的范围内，软件和源码按现状提供。许可方不保证软件始终无故障、第三方接口持续可用或应用通过审核。本协议不排除或限制依法不得排除或限制的责任及消费者权利。
+To the extent permitted by applicable law, the software and Source are provided as is. The Licensor does not guarantee error-free operation, continued access to third-party APIs or approval by any store. Nothing here excludes or limits liability or consumer rights where the law prohibits it.
 
- Section 5 – Disclaimer of Warranties and Limitation of Liability.
+8. 接受、期限与终止 / Acceptance, duration and termination
 
-    Unless otherwise separately undertaken by the Licensor, to the extent possible, the Licensor offers the Licensed Material as-is and as-available, and makes no representations or warranties of any kind concerning the Licensed Material, whether express, implied, statutory, or other. This includes, without limitation, warranties of title, merchantability, fitness for a particular purpose, non-infringement, absence of latent or other defects, accuracy, or the presence or absence of errors, whether or not known or discoverable. Where disclaimers of warranties are not allowed in full or in part, this disclaimer may not apply to You.
-    To the extent possible, in no event will the Licensor be liable to You on any legal theory (including, without limitation, negligence) or otherwise for any direct, special, indirect, incidental, consequential, punitive, exemplary, or other losses, costs, expenses, or damages arising out of this Public License or use of the Licensed Material, even if the Licensor has been advised of the possibility of such losses, costs, expenses, or damages. Where a limitation of liability is not allowed in full or in part, this limitation may not apply to You.
-   The disclaimer of warranties and limitation of liability provided above shall be interpreted in a manner that, to the extent possible, most closely approximates an absolute disclaimer and waiver of all liability.
+8.1 在获得合理阅读机会后，您明确接受正式条款时，本协议对您生效。代表组织接受者应有相应权限。只要遵守本协议，您可持续免费使用已获许可的版本。新版条款仅适用于采用该条款的版本。
+This agreement takes effect when you expressly accept the final terms after a reasonable opportunity to review them. You must have authority to accept for an organization. You may keep using a covered version free of charge while you comply. New terms apply only to versions that adopt them.
 
-Section 6 – Term and Termination.
+8.2 违反本协议时，应立即停止违规行为。对重大违约，许可方可书面通知终止许可。可以补救的，应先给予合理补救机会。终止后，请停止依本协议使用并删除仅凭本协议持有的副本。第 6 条保留的权利及您对自己应用的权利不受影响。
+Stop any breach immediately. For a material breach, the Licensor may terminate by written notice after a reasonable opportunity to cure if the breach is curable. On termination, cease use under this license and delete copies held solely under it. Section 6 rights and your rights in your own apps remain unaffected.
 
-   This Public License applies for the term of the Copyright and Similar Rights licensed here. However, if You fail to comply with this Public License, then Your rights under this Public License terminate automatically.
-
- Where Your right to use the Licensed Material has terminated under Section 6(a), it reinstates:
-
-   automatically as of the date the violation is cured, provided it is cured within 30 days of Your discovery of the violation; or
-  upon express reinstatement by the Licensor.
-
- For the avoidance of doubt, this Section 6(b) does not affect any right the Licensor may have to seek remedies for Your violations of this Public License.
-
-   For the avoidance of doubt, the Licensor may also offer the Licensed Material under separate terms or conditions or stop distributing the Licensed Material at any time; however, doing so will not terminate this Public License.
-   Sections 1, 5, 6, 7, and 8 survive termination of this Public License.
-
-Section 7 – Other Terms and Conditions.
-
-   The Licensor shall not be bound by any additional or different terms or conditions communicated by You unless expressly agreed.
-   Any arrangements, understandings, or agreements regarding the Licensed Material not stated herein are separate from and independent of the terms and conditions of this Public License.
-
-Section 8 – Interpretation.
-
-   For the avoidance of doubt, this Public License does not, and shall not be interpreted to, reduce, limit, restrict, or impose conditions on any use of the Licensed Material that could lawfully be made without permission under this Public License.
-   To the extent possible, if any provision of this Public License is deemed unenforceable, it shall be automatically reformed to the minimum extent necessary to make it enforceable. If the provision cannot be reformed, it shall be severed from this Public License without affecting the enforceability of the remaining terms and conditions.
-   No term or condition of this Public License will be waived and no failure to comply consented to unless expressly agreed to by the Licensor.
-   Nothing in this Public License constitutes or may be interpreted as a limitation upon, or waiver of, any privileges and immunities that apply to the Licensor or You, including from the legal processes of any jurisdiction or authority.
-
-About Creative Commons
-
- Creative Commons is not a party to its public licenses. Notwithstanding, Creative Commons may elect to apply one of its public licenses to material it publishes and in those instances will be considered the "Licensor." The text of the Creative Commons public licenses is dedicated to the public domain under the CC0 Public Domain Dedication. Except for the limited purpose of indicating that material is shared under a Creative Commons public license or as otherwise permitted by the Creative Commons policies published at creativecommons.org/policies, Creative Commons does not authorize the use of the trademark "Creative Commons" or any other trademark or logo of Creative Commons without its prior written consent including, without limitation, in connection with any unauthorized modifications to any of its public licenses or any other arrangements, understandings, or agreements concerning use of licensed material. For the avoidance of doubt, this paragraph does not form part of the public licenses.
-
- Creative Commons may be contacted at creativecommons.org.
+8.3 中英文文本表达相同的许可范围，若有歧义应对照解释。个别条款无效时，其余条款在法律允许的范围内继续有效。
+Both texts describe the same permissions. Read them together to resolve ambiguity. If any term is invalid, the remaining terms continue to apply to the extent permitted by law.

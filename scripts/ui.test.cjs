@@ -56,3 +56,30 @@ test("an Apple dotted build cannot be skipped solely by marketing version",()=>{
   assert.equal(ctx.storeVersionRelation(current,{version_name:"2.0",version_code:8}),"newer");
   assert.equal(ctx.storeVersionRelation(current,{version_name:"2.0",version_code:7}),"same");
 });
+
+test("license consent requires a click, stays local and is specific to the displayed terms", () => {
+  const saved = new Map();
+  const ctx = {
+    $: selector => {
+      assert.equal(selector, "#license-accept");
+      return ctx.button;
+    },
+    t: key => key,
+    localStorage: { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) },
+  };
+  vm.runInNewContext(part("function wireLicense(", "// ---------- pages"), ctx);
+  const show = text => {
+    ctx.button = { disabled: false, addEventListener(event, handler) { this[event] = handler; } };
+    ctx.wireLicense(text);
+    return ctx.button;
+  };
+  const terms = fs.readFileSync("LICENSE", "utf8");
+  const first = show(terms);
+  assert.equal(saved.size, 0);
+  assert.equal(first.disabled, false);
+  first.click();
+  assert.equal(first.disabled, true);
+  assert.equal(show(terms).textContent, "set.licenseAccepted");
+  assert.equal(show(terms + " revised").disabled, false);
+  assert.equal(show("").click, undefined);
+});

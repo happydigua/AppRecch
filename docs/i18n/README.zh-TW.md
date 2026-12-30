@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · **繁體中文** · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ AppRecch 如實標註各商店官方介面的實際能力邊界：
 
 ## 快速開始
 
+> 請使用[官方安裝套件](https://github.com/happydigua/AppRecch/releases/latest)和桌面版設定中隨附的 CLI。以下原始碼建置步驟僅供驗證。
+
 需要 [Rust](https://rustup.rs) 1.92+（以及對應作業系統的 Tauri 2 建置依賴）。
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## 接入 AI 程式設計工具（MCP）
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## 授權條款
 
-本專案採用 [CC BY-NC-SA 4.0](../../LICENSE) 授權。個人學習、研究等非商業用途免費；任何商業用途（包含企業內部發布自家應用）需另行取得書面商業授權。
+自 v0.1.17 起，適用[官方軟體免費使用與原始碼審閱授權條款（中英文）](../../LICENSE)。v0.1.16 及更早發布的版本保留[原授權](../licenses/LICENSE-through-v0.1.16.txt)。
+
+個人和企業可免費使用官方版發布及維護自己的商業應用程式。經客戶授權，也可代為發布及維護並收取服務費，無須向授權方分配應用程式收益。
+
+可檢視、複製原始碼並自行編譯測試，編譯成果僅供驗證。二次開發、改名換標後發布、再散布、轉售、嵌入其他產品或提供讓第三方直接操作的代管服務，即使免費也須事先取得書面許可。

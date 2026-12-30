@@ -876,6 +876,14 @@ pre.code {
 .d-add { color: var(--green); }
 .d-del { color: var(--red); }
 .code { white-space: pre-wrap; overflow-wrap: anywhere; }
+#license-text {
+  margin: 10px 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  font: inherit;
+  line-height: 1.6;
+  user-select: text;
+}
 
 /* Config Import Steps */
 .steps { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }

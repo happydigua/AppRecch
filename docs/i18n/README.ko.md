@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · **🇰🇷 한국어** · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -64,6 +64,8 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 
 ## 빠른 시작
 
+> [공식 배포판](https://github.com/happydigua/AppRecch/releases/latest)과 데스크톱 설정에서 설치할 수 있는 내장 CLI를 사용하세요. 아래 소스 빌드 절차는 검증용입니다.
+
 [Rust](https://rustup.rs) 1.92 이상이 필요합니다. macOS는 Xcode CLI 도구(`xcode-select --install`), Linux는 [Tauri 2 사전 요구 사항](https://v2.tauri.app/start/prerequisites/)을 설치하세요.
 
 ```bash
@@ -88,7 +90,6 @@ cd crates/desktop && cargo tauri build
 ## AI 코딩 도구 연동 (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp              # Claude Code
 codex mcp add apprecch -- apprecch mcp               # Codex
 gemini mcp add -s user apprecch apprecch mcp         # Gemini CLI
@@ -103,4 +104,9 @@ Cursor, Windsurf, Trae, Kiro, CodeBuddy 등에서는 MCP 설정에 다음을 추
 ## 피드백 및 라이선스
 
 - **이슈 환영**: 버그 제보, 스토어 정책 변경, 반려 사유 제보, 스토어 추가 요청을 환영합니다. 라이선스를 단순하게 유지하기 위해 외부 PR은 받지 않습니다.
-- **라이선스**: [CC BY-NC-SA 4.0](../../LICENSE). 개인 · 학습 · 연구 등 비상업적 용도는 무료이며, 기업이 자사 앱을 배포하는 경우를 포함한 모든 상업적 사용에는 별도의 서면 상업 라이선스가 필요합니다. "AppRecch" 이름과 로고는 보호됩니다.
+
+v0.1.17부터 [공식 소프트웨어 무료 사용 및 소스 검토 라이선스(영문 및 중문)](../../LICENSE)가 적용됩니다. v0.1.16 및 그 이전에 출시된 버전에는 [기존 라이선스](../licenses/LICENSE-through-v0.1.16.txt)가 적용됩니다.
+
+개인과 기업은 공식 버전을 무료로 사용하여 자체 상용 앱을 출시하고 유지 관리할 수 있습니다. 고객의 위임을 받아 앱 출시와 유지 관리를 대행하고 비용을 청구할 수도 있습니다. 수익을 배분할 의무는 없습니다.
+
+소스 코드는 검증 목적으로만 열람, 복제, 빌드 및 테스트할 수 있습니다. 수정, 다른 브랜드로 출시, 재배포, 재판매, 타 제품에 통합하거나 제3자가 직접 사용하는 호스팅 서비스로 제공하려면 유료·무료에 관계없이 사전에 서면 허가를 받아야 합니다.

@@ -111,6 +111,8 @@
   "set.version": "版本",
   "set.rules": "規則庫",
   "set.license": "授權條款",
+  "set.licenseAccept": "我接受本授權條款",
+  "set.licenseAccepted": "已在此裝置上接受",
   "upd.check": "檢查更新",
   "upd.checking": "檢查中…",
   "upd.latest": "已是最新版本。",

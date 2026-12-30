@@ -111,6 +111,8 @@
   "set.version": "Версия",
   "set.rules": "Правила",
   "set.license": "Лицензия",
+  "set.licenseAccept": "Принимаю условия лицензии",
+  "set.licenseAccepted": "Принято на этом устройстве",
   "upd.check": "Проверить обновления",
   "upd.checking": "Проверка…",
   "upd.latest": "У вас установлена последняя версия.",

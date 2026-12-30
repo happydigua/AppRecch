@@ -111,6 +111,8 @@
   "set.version": "Sürüm",
   "set.rules": "Kurallar",
   "set.license": "Lisans",
+  "set.licenseAccept": "Lisansı kabul ediyorum",
+  "set.licenseAccepted": "Bu cihazda kabul edildi",
   "upd.check": "Güncellemeleri kontrol et",
   "upd.checking": "Kontrol ediliyor…",
   "upd.latest": "En güncel sürümü kullanıyorsunuz.",

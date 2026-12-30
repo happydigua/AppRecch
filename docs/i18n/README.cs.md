@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · **🇨🇿 Čeština** · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ Transparentní podpora podle oficiálních API:
 
 ## Rychlý start
 
+> Použijte [oficiální vydání](https://github.com/happydigua/AppRecch/releases/latest) a přiložený nástroj CLI, který lze nainstalovat v nastavení aplikace. Následující postup sestavení slouží pouze k ověření.
+
 Vyžaduje [Rust](https://rustup.rs) 1.92+ a systémové závislosti Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Propojení s AI nástroji (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Licence
 
-Licencováno pod [CC BY-NC-SA 4.0](../../LICENSE). Zdarma pro nekomerční použití; komerční využití vyžaduje samostatnou licenci.
+Od verze v0.1.17 platí [licence pro bezplatné používání a kontrolu zdrojového kódu (anglicky a čínsky)](../../LICENSE). Pro vydání do v0.1.16 včetně zůstává v platnosti [původní licence](../licenses/LICENSE-through-v0.1.16.txt).
+
+Jednotlivci i firmy mohou oficiální verzi zdarma používat k vydávání a údržbě vlastních komerčních aplikací. Se souhlasem klientů mohou tyto služby poskytovat i za úplatu. Z příjmů se neodvádí žádný podíl.
+
+Zdrojový kód můžete pro účely ověření prohlížet, klonovat, sestavit a testovat. Úpravy, vydání pod jinou značkou, další šíření, přeprodej, začlenění do jiných produktů či přímé zpřístupnění funkcí třetím stranám prostřednictvím hostované služby vyžadují předchozí písemný souhlas, a to i při bezplatném poskytování.

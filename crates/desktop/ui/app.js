@@ -2922,6 +2922,22 @@ function wireDests() {
   });
 }
 
+// The local acknowledgement is specific to the exact bundled text. Reading the
+// terms never implies acceptance and a changed agreement must be accepted anew.
+function wireLicense(text) {
+  const button = $("#license-accept");
+  if (!button || !text) return;
+  const accepted = () => {
+    button.textContent = t("set.licenseAccepted");
+    button.disabled = true;
+  };
+  if (localStorage.getItem("acceptedLicense") === text) return accepted();
+  button.addEventListener("click", () => {
+    localStorage.setItem("acceptedLicense", text);
+    accepted();
+  });
+}
+
 // ---------- pages ----------
 const pages = {
   async dashboard() {
@@ -4347,7 +4363,9 @@ const pages = {
     const i = state.info;
     const pref = localStorage.getItem("langPref") || "system";
     const themePref = localStorage.getItem("themePref") || "system";
-    const [cli, clients, watch] = await Promise.all([invoke("cli_status"), invoke("mcp_clients"), invoke("get_watch").catch(() => null)]);
+    const [cli, clients, watch, license] = await Promise.all([
+      invoke("cli_status"), invoke("mcp_clients"), invoke("get_watch").catch(() => null), invoke("license_text"),
+    ]);
     // Absolute path, so the AI tool finds it whatever its PATH is.
     const cmd = cli.path || "apprecch";
     const q = (p) => (/\s/.test(p) ? `"${p}"` : p);
@@ -4415,7 +4433,12 @@ const pages = {
           <section class="card stack"><h2>${esc(t("set.about"))}</h2><div class="kv">
             <span class="muted">${esc(t("set.version"))}</span><span>AppRecch ${esc(i.version)}</span>
             <span class="muted">${esc(t("set.rules"))}</span><span>${esc(i.rules_version)}</span>
-            <span class="muted">${esc(t("set.license"))}</span><span>CC BY-NC-SA 4.0</span></div>
+          </div>
+          <details class="fold">
+            <summary>${esc(t("set.license"))} (中文 / English)</summary>
+            <pre id="license-text" tabindex="0" dir="ltr" class="code">${esc(license)}</pre>
+            <button type="button" class="btn sm" id="license-accept">${esc(t("set.licenseAccept"))}</button>
+          </details>
             <div class="row" style="align-items:center;gap:10px;margin-top:4px">
               <button type="button" class="btn" id="upd-check" ${state.upd.busy || state.upd.installing ? "disabled" : ""}>${esc(t(state.upd.busy ? "upd.checking" : "upd.check"))}</button>
               ${state.upd.info?.available ? `<button type="button" class="btn primary" id="upd-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.install", { v: state.upd.info.version }))}</button>` : ""}
@@ -5835,6 +5858,7 @@ function wire(page) {
   }
 
   if (page === "settings") {
+    wireLicense($("#license-text")?.textContent);
     $("#upd-check")?.addEventListener("click", () => checkForUpdate(false));
     $("#upd-install")?.addEventListener("click", () => installAvailableUpdate());
     const saveWatch = () =>

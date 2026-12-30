@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](LICENSE)
 
 **🇨🇳 简体中文** · [🇺🇸 English](README.en.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇮🇹 Italiano](docs/i18n/README.it.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇧🇷 Português](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇹🇷 Türkçe](docs/i18n/README.tr.md) · [🇵🇱 Polski](docs/i18n/README.pl.md) · [🇨🇿 Čeština](docs/i18n/README.cs.md) · [🇸🇦 العربية](docs/i18n/README.ar.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
 
@@ -88,6 +88,8 @@ AppRecch 如实标注每家商店官方接口的真实边界：接口不支持�
 
 ## 快速开始
 
+> 请使用[官方安装包](https://github.com/happydigua/AppRecch/releases/latest)和桌面设置中随附的 CLI。以下源码构建步骤仅用于验证。
+
 ### 环境要求
 
 - [Rust](https://rustup.rs) **1.92+**
@@ -144,7 +146,7 @@ apprecch creds import /path/to/backup.age
 
 ## 在 AI 编程工具中接入（MCP）
 
-从桌面设置安装随包 CLI，或从源码运行 `cargo install --locked --path crates/cli`，然后注册 stdio MCP 服务。
+从桌面设置安装随包 CLI，然后注册 stdio MCP 服务。
 
 ```bash
 claude mcp add apprecch -- apprecch mcp              # Claude Code
@@ -183,4 +185,9 @@ docs/            配置文件与使用说明文档
 ## 反馈与许可证
 
 - **欢迎提 Issue**：反馈 Bug、商店规则变更、真实遇到的驳回原因或希望新增的商店。为保持许可证清晰简单，本仓库暂不接受外部 Pull Request。
-- **许可证**：[CC BY-NC-SA 4.0](LICENSE)。个人学习、研究等非商业用途免费。任何商业用途（包括公司用于发布自家 App）均需另行获取书面商业授权，请提 Issue 或联系作者获取报价。「AppRecch」名称与图标保留。
+
+自 v0.1.17 起，适用[官方软件免费使用与源码审阅许可协议（中英文）](LICENSE)。v0.1.16 及此前已发布版本保留[原许可](docs/licenses/LICENSE-through-v0.1.16.txt)。
+
+个人和企业可免费使用官方版发布、维护自有商业应用。经客户授权，也可代客户发布和维护应用并收取服务费。应用收入无需分成。
+
+可以查看、克隆源码并自行编译测试，所编译的程序仅供验证。二次开发、换壳发布、再分发、转售、嵌入其他产品或提供让第三方直接操作的托管服务，均需事先取得书面许可，即使免费提供也一样。

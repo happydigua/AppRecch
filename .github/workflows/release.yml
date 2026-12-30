@@ -314,7 +314,7 @@ jobs:
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           manifest = {
               "version": version,
-              "notes": f"AppRecch {tag} · 凭据隔离、审核信息保护、发布确认与加密备份更新。升级前请备份当前客户资料。",
+              "notes": f"AppRecch {tag} — Official builds are free for personal and business use, including authorized client releases. Read the license in Settings → About.\n官方版允许个人和企业免费商用及受托代发。请在「设置 → 关于」查阅许可协议。历史版本授权不变。",
               "pub_date": pub_date,
               "platforms": {p: platforms[p] for p in required_platforms},
           }

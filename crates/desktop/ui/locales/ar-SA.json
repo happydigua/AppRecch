@@ -111,6 +111,8 @@
   "set.version": "الإصدار",
   "set.rules": "القواعد",
   "set.license": "الترخيص",
+  "set.licenseAccept": "أوافق على شروط الترخيص",
+  "set.licenseAccepted": "تمت الموافقة على هذا الجهاز",
   "upd.check": "التحقق من التحديثات",
   "upd.checking": "جارٍ التحقق…",
   "upd.latest": "أنت تستخدم أحدث إصدار.",

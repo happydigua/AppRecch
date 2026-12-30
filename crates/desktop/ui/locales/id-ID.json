@@ -111,6 +111,8 @@
   "set.version": "Versi",
   "set.rules": "Aturan",
   "set.license": "Lisensi",
+  "set.licenseAccept": "Saya menyetujui lisensi ini",
+  "set.licenseAccepted": "Disetujui di perangkat ini",
   "upd.check": "Periksa pembaruan",
   "upd.checking": "Memeriksa…",
   "upd.latest": "Anda menggunakan versi terbaru.",

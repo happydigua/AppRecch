@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · **🇷🇺 Русский** · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -46,6 +46,8 @@ AppRecch — это **100% локальный инструмент для рел
 
 ## Быстрый старт
 
+> Используйте [официальную сборку](https://github.com/happydigua/AppRecch/releases/latest) и комплектную CLI из настроек приложения. Инструкции по сборке из исходного кода предназначены только для проверки.
+
 Требуется [Rust](https://rustup.rs) 1.92+ и системные зависимости Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Подключение AI-инструментов (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Лицензия
 
-Распространяется под лицензией [CC BY-NC-SA 4.0](../../LICENSE). Бесплатно для некоммерческого использования; для коммерческого использования требуется отдельная лицензия.
+Начиная с v0.1.17 действует [лицензия на бесплатное использование и проверку кода (на английском и китайском)](../../LICENSE). Для выпусков до v0.1.16 включительно сохраняется [исходная лицензия](../licenses/LICENSE-through-v0.1.16.txt).
+
+Частные лица и компании могут бесплатно использовать официальную версию для публикации и поддержки своих коммерческих приложений. С разрешения клиентов можно оказывать им эти услуги за плату. Отчисления с выручки не требуются.
+
+Изучать, клонировать, собирать и тестировать исходный код можно в целях проверки. Для модификации, выпуска под другим брендом, распространения, перепродажи, встраивания в другие продукты или размещения в виде сервиса с прямым доступом для третьих лиц нужно предварительное письменное разрешение, даже если плата не взимается.

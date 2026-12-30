@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · **🇧🇷 Português** · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
@@ -64,6 +64,8 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 ## Início Rápido
 
+> Use a [versão oficial](https://github.com/happydigua/AppRecch/releases/latest) e a CLI incluída nas configurações do aplicativo para desktop. As instruções de compilação abaixo servem apenas para verificação.
+
 Requer [Rust](https://rustup.rs) 1.92+. No macOS instale o Xcode CLI (`xcode-select --install`); no Linux instale os [pré-requisitos do Tauri 2](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
@@ -88,7 +90,6 @@ cd crates/desktop && cargo tauri build
 ## Ferramentas de IA (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp              # Claude Code
 codex mcp add apprecch -- apprecch mcp               # Codex
 gemini mcp add -s user apprecch apprecch mcp         # Gemini CLI
@@ -103,4 +104,9 @@ No Cursor, Windsurf, Trae, Kiro ou CodeBuddy, adicione à configuração MCP:
 ## Feedback e Licença
 
 - **Issues são bem-vindas**: bugs, mudanças de regras das lojas, motivos de rejeição e pedidos de novas lojas. Este repositório não aceita pull requests externos para manter o licenciamento simples.
-- **Licença**: [CC BY-NC-SA 4.0](../../LICENSE). Gratuito para uso pessoal, estudo e pesquisa (não comercial). Qualquer uso comercial — incluindo empresas publicando seus próprios apps — requer licença comercial por escrito. O nome e o logotipo "AppRecch" são reservados.
+
+A partir da v0.1.17, aplica-se a [licença de uso gratuito e revisão do código (inglês e chinês)](../../LICENSE). As versões lançadas até a v0.1.16, inclusive, mantêm a [licença original](../licenses/LICENSE-through-v0.1.16.txt).
+
+Pessoas físicas e empresas podem usar a versão oficial gratuitamente para publicar e manter seus próprios aplicativos comerciais. Com autorização dos clientes, também podem cobrar pela publicação e manutenção dos aplicativos deles. Não há participação na receita.
+
+É permitido consultar, clonar, compilar e testar o código apenas para verificação. Modificar, publicar com outra marca, redistribuir, revender, integrar o AppRecch a outros produtos ou oferecer acesso direto a terceiros por um serviço hospedado exige autorização prévia por escrito, mesmo sem cobrança.

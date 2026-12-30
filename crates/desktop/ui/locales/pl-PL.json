@@ -111,6 +111,8 @@
   "set.version": "Wersja",
   "set.rules": "Reguły",
   "set.license": "Licencja",
+  "set.licenseAccept": "Akceptuję licencję",
+  "set.licenseAccepted": "Zaakceptowano na tym urządzeniu",
   "upd.check": "Sprawdź aktualizacje",
   "upd.checking": "Sprawdzanie…",
   "upd.latest": "Masz najnowszą wersję.",

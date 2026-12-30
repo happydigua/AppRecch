@@ -8,7 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
+[![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · **🇮🇩 Bahasa Indonesia**
 
@@ -46,6 +46,8 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 
 ## Mulai Cepat
 
+> Gunakan [rilis resmi](https://github.com/happydigua/AppRecch/releases/latest) dan CLI bawaan yang bisa dipasang dari pengaturan aplikasi desktop. Langkah kompilasi di bawah hanya untuk verifikasi.
+
 Memerlukan [Rust](https://rustup.rs) 1.92+ dan dependensi sistem Tauri 2.
 
 ```bash
@@ -60,7 +62,6 @@ cargo test --workspace
 ## Integrasi Alat AI (MCP)
 
 ```bash
-cargo install --path crates/cli
 claude mcp add apprecch -- apprecch mcp
 codex mcp add apprecch -- apprecch mcp
 gemini mcp add -s user apprecch apprecch mcp
@@ -70,4 +71,8 @@ gemini mcp add -s user apprecch apprecch mcp
 
 ## Lisensi
 
-Dilisensikan di bawah [CC BY-NC-SA 4.0](../../LICENSE). Gratis untuk penggunaan non-komersial; penggunaan komersial memerlukan lisensi komersial terpisah.
+Mulai v0.1.17 berlaku [lisensi penggunaan gratis dan peninjauan kode sumber (bahasa Inggris dan Mandarin)](../../LICENSE). Rilis hingga dan termasuk v0.1.16 tetap menggunakan [lisensi semula](../licenses/LICENSE-through-v0.1.16.txt).
+
+Individu dan perusahaan dapat menggunakan versi resmi secara gratis untuk menerbitkan dan memelihara aplikasi komersial sendiri. Dengan izin klien, Anda juga dapat memungut biaya atas layanan tersebut untuk aplikasi mereka. Tidak ada kewajiban berbagi pendapatan.
+
+Anda boleh meninjau, mengkloning, mengompilasi, dan menguji kode sumber untuk verifikasi. Modifikasi, penerbitan dengan merek lain, distribusi ulang, penjualan kembali, integrasi ke produk lain, atau pemberian akses langsung kepada pihak ketiga melalui layanan yang dihosting memerlukan izin tertulis sebelumnya, meskipun gratis.

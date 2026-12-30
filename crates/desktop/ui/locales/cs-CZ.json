@@ -111,6 +111,8 @@
   "set.version": "Verze",
   "set.rules": "Pravidla",
   "set.license": "Licence",
+  "set.licenseAccept": "Souhlasím s licencí",
+  "set.licenseAccepted": "Přijato na tomto zařízení",
   "upd.check": "Zkontrolovat aktualizace",
   "upd.checking": "Kontroluji…",
   "upd.latest": "Používáte nejnovější verzi.",
