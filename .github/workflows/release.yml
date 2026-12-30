@@ -19,7 +19,7 @@ jobs:
             rust_target: aarch64-apple-darwin
             updater_platform: darwin-aarch64
             macos_arch_suffix: aarch64
-          - os: macos-latest
+          - os: macos-15-intel
             rust_target: x86_64-apple-darwin
             updater_platform: darwin-x86_64
             macos_arch_suffix: x64
@@ -59,7 +59,8 @@ jobs:
       - name: Validate source and tag
         shell: bash
         run: |
-          python3 scripts/check-public.py --tag "$GITHUB_REF_NAME"
+          PYTHON=$(command -v python3 || command -v python)
+          "$PYTHON" scripts/check-public.py --tag "$GITHUB_REF_NAME"
           node --check crates/desktop/ui/app.js
           node --test scripts/ui.test.cjs
           npm ci --prefix .github/tauri --ignore-scripts --no-audit --no-fund
@@ -282,7 +283,11 @@ jobs:
                       raise SystemExit("Unexpected updater metadata")
                   if (src_dir / (filename + ".sig")).read_text().strip() != sig:
                       raise SystemExit("Signature mismatch")
-                  Path("artifact.minisig").write_bytes(base64.b64decode(sig))
+                  decoded = base64.b64decode(sig, validate=True)
+                  if not any(line.startswith(b"trusted comment:") and line.rstrip().endswith(f"version:{version}".encode())
+                             for line in decoded.splitlines()):
+                      raise SystemExit("Updater signature version mismatch")
+                  Path("artifact.minisig").write_bytes(decoded)
                   subprocess.run(["minisign", "-Vm", str(src_dir / filename), "-p", "updater.pub", "-x", "artifact.minisig"], check=True)
                   if not sig:
                       raise SystemExit(f"Empty signature for {plat}")
@@ -297,6 +302,14 @@ jobs:
           missing = [p for p in required_platforms if p not in platforms]
           if missing:
               raise SystemExit(f"Missing updater platforms in latest.json: {missing}")
+
+          installers = ["*_aarch64.dmg", "*_x64.dmg", "*-setup.exe", "*.msi", "*.AppImage", "*.deb", "*.rpm"]
+          for pattern in installers:
+              matches = list(pub_dir.glob(pattern))
+              if len(matches) != 1 or version not in matches[0].name or not matches[0].stat().st_size:
+                  raise SystemExit(f"Missing or invalid installer for {pattern}")
+          if set(platforms) != set(required_platforms) or len(list(pub_dir.iterdir())) != 13:
+              raise SystemExit("Unexpected release contents")
 
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           manifest = {

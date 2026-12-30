@@ -96,7 +96,7 @@ impl Undo {
         }
         for (path, old) in self.files {
             match old {
-                Some(b) => std::fs::write(&path, b).map_err(|e| e.to_string())?,
+                Some(b) => crate::private::write(&path, &b)?,
                 None => {
                     let _ = std::fs::remove_file(&path);
                 }
@@ -115,8 +115,9 @@ struct Gate<'a> {
     raw: &'a dyn Vault,
     t: &'a dyn Transport,
     force: &'a [String],
-    /// Store id → packages listed in the file for it.
-    packages: BTreeMap<String, Vec<String>>,
+    root: &'a Path,
+    source: &'a str,
+    current: String,
     checked: Mutex<Vec<Checked>>,
     undo: Mutex<Vec<(String, Option<Values>)>>,
 }
@@ -134,8 +135,12 @@ fn split_id(id: &str) -> Option<(String, String)> {
 }
 
 impl Gate<'_> {
-    fn check(&self, account: &str, values: &Values) -> (Live, String, Vec<String>) {
-        check_account(self.t, account, values, &self.packages)
+    fn check(&self, client: &str, account: &str, values: &Values) -> (Live, String, Vec<String>) {
+        let owner = crate::clients::load(self.root)
+            .and_then(|c| c.clients.into_iter().find(|c| c.id == client))
+            .map(|c| c.name);
+        let packages = file_packages(self.source, client == self.current, owner.as_deref());
+        check_account(self.t, account, values, &packages)
     }
 }
 
@@ -204,8 +209,12 @@ impl Vault for Gate<'_> {
         let Some((client, account)) = split_id(id) else {
             return self.raw.save(id, values);
         };
-        let (mut live, reason, missing_apps) = self.check(&account, values);
-        if live == Live::Unreachable && self.force.contains(&account) {
+        let (mut live, reason, missing_apps) = self.check(&client, &account, values);
+        let confirmed = self
+            .force
+            .iter()
+            .any(|id| id == &format!("{client}:{account}") || (client == self.current && id == &account));
+        if live == Live::Unreachable && confirmed {
             live = Live::Forced;
         }
         let keep = matches!(live, Live::Verified | Live::Unchecked | Live::Forced);
@@ -219,15 +228,21 @@ impl Vault for Gate<'_> {
     }
 }
 
-fn file_packages(text: &str) -> BTreeMap<String, Vec<String>> {
+fn file_packages(text: &str, include_top: bool, client_name: Option<&str>) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let Ok(cfg) = config::parse(text) else { return out };
-    let apps = cfg.apps.iter().chain(cfg.clients.iter().flat_map(|c| c.apps.iter()));
+    let apps = cfg.apps.iter().filter(|_| include_top).chain(
+        cfg.clients
+            .iter()
+            .filter(|c| client_name.is_some_and(|n| c.name.trim().eq_ignore_ascii_case(n)))
+            .flat_map(|c| c.apps.iter()),
+    );
     for a in apps {
         let app = crate::apps::App {
             android_package: a.android_package.trim().to_string(),
             harmony_bundle: a.harmony_bundle.trim().to_string(),
             ios_bundle_id: a.ios_bundle_id.trim().to_string(),
+            store_ids: a.store_ids.clone(),
             ..Default::default()
         };
         for s in &a.stores {
@@ -252,6 +267,7 @@ pub fn import(
     t: &dyn Transport,
     force: &[String],
 ) -> (Outcome, Undo) {
+    let _scope = crate::clients::enter(crate::clients::active());
     let mut first = config::apply_all(text, base, root, raw, true);
     first.judge();
     if first.verdict == "blocked" {
@@ -274,7 +290,9 @@ pub fn import(
         raw,
         t,
         force,
-        packages: file_packages(text),
+        root,
+        source: text,
+        current: crate::clients::active(),
         checked: Mutex::new(vec![]),
         undo: Mutex::new(vec![]),
     };
@@ -284,7 +302,12 @@ pub fn import(
     let dropped: Vec<&Checked> = checked.iter().filter(|c| matches!(c.live, Live::Rejected | Live::Unreachable)).collect();
     report.accounts.retain(|a| {
         let id = a.rsplit(" / ").next().unwrap_or(a);
-        !dropped.iter().any(|c| c.account == id)
+        let owner = a
+            .rsplit_once(" / ")
+            .and_then(|(name, _)| crate::clients::find(root, name).ok())
+            .map(|c| c.id)
+            .unwrap_or_else(crate::clients::active);
+        !dropped.iter().any(|c| c.account == id && c.client == owner)
     });
     report.judge();
     if !dropped.is_empty() && report.verdict == "ready" {
@@ -393,5 +416,16 @@ mod tests {
         assert_eq!(split_id("client.acme.huawei.a2"), Some(("acme".into(), "huawei#a2".into())));
         assert_eq!(split_id("client.acme.oppo.default"), Some(("acme".into(), "oppo".into())));
         assert_eq!(split_id("backup.x"), None);
+    }
+
+    #[test]
+    fn online_checks_isolate_packages_for_each_client() {
+        let text = r#"{"apps":[{"name":"Local","android_package":"org.example.local","stores":["oppo"]}],
+        "clients":[{"name":"Alpha","apps":[{"name":"A","android_package":"org.example.alpha","stores":["oppo"]}]},
+        {"name":"Beta","apps":[{"name":"B","android_package":"org.example.beta","stores":["oppo"]}]}]}"#;
+        assert_eq!(file_packages(text, false, Some("Alpha"))["oppo"], ["org.example.alpha"]);
+        assert_eq!(file_packages(text, false, Some("beta"))["oppo"], ["org.example.beta"]);
+        assert_eq!(file_packages(text, true, None)["oppo"], ["org.example.local"]);
+        assert!(file_packages(text, false, None).is_empty());
     }
 }

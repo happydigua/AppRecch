@@ -48,3 +48,11 @@ test("per-store cache times with legacy fallback",()=>{
   assert.equal(data.rows[0].checkedAt.getTime(),5000);
   assert.equal(data.rows[1].checkedAt.getTime(),2000);
 });
+test("an Apple dotted build cannot be skipped solely by marketing version",()=>{
+  const ctx={};
+  vm.runInNewContext(part("function storeVersionRelation(", "function autoSkipStoresByPkg("),ctx);
+  const current={status:"live",version_name:"2.0",version_code:7};
+  assert.equal(ctx.storeVersionRelation(current,{version_name:"2.0",build_version:"7.1.2"}),null);
+  assert.equal(ctx.storeVersionRelation(current,{version_name:"2.0",version_code:8}),"newer");
+  assert.equal(ctx.storeVersionRelation(current,{version_name:"2.0",version_code:7}),"same");
+});

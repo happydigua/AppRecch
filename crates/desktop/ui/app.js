@@ -439,6 +439,9 @@ async function switchClient(id) {
   state.clients = await invoke("set_current_client", { id });
   clientEpoch++;
   state.querying = false;
+  state.sigPending = null;
+  state.sigs = [];
+  state.mediaDiffs = null;
   state.sigPw = {};
   state.sigPwEdit = null;
   state.appleSign = { loaded:false,busy:false,error:null,tab:"certs",data:null };
@@ -1092,7 +1095,7 @@ function cfgOutcome(c) {
     ${unreachable.length ? `<div class="cfg-group"><div class="cfg-gh">${esc(t("cfg.g.unreachable"))}</div>
       <ul class="live-rows">${unreachable.map((x) => row(x, `<span class="pill s-pending">${esc(t("cfg.lv.unreachable"))}</span>
         <button type="button" class="btn sm" data-retry ${busy}>${esc(t("cfg.retry"))}</button>
-        <button type="button" class="btn sm" data-force="${esc(x.account)}" ${busy}>${esc(t("cfg.forceSave"))}</button>`)).join("")}</ul></div>` : ""}
+        <button type="button" class="btn sm" data-force="${esc(x.client + ":" + x.account)}" ${busy}>${esc(t("cfg.forceSave"))}</button>`)).join("")}</ul></div>` : ""}
     ${(o.untouched || []).length ? `<div class="small muted">${esc(t("cfg.untouched", { list: o.untouched.map(setLabel).join("、") }))}</div>` : ""}
     <div class="row">
       <button type="button" class="btn primary lg" id="cfg-finish">${esc(t("cfg.finish"))}</button>
@@ -1976,7 +1979,7 @@ function renderPublishPlans(app, pkgs, sel) {
         : "";
 
       const liveV = p ? `${p.live_version || "—"}${p.live_version_code != null ? ` (${p.live_version_code})` : ""}` : "";
-      const newV = p ? `${p.package?.version_name || "—"}${p.package?.version_code != null ? ` (${p.package.version_code})` : ""}` : "";
+      const newV = p ? `${p.package?.version_name || "—"}${p.package?.build_version || p.package?.version_code != null ? ` (${p.package.build_version || p.package.version_code})` : ""}` : "";
       const verPill = p
         ? isAlreadyHandled
           ? `<span class="pub-pipe-ver"><b>${esc(newV)}</b></span>`
@@ -2564,6 +2567,7 @@ function storeVersionRelation(st, pkg) {
     }
   }
   const nv = (v) => String(v || "").trim().replace(/^v/i, "");
+  if (pkg.build_version && pkg.version_code == null) return null;
   const pv = nv(pkg.version_name);
   const sv = nv(st.version_name);
   if (!pv || !sv) return null;
@@ -3691,7 +3695,7 @@ const pages = {
         <form id="export-form" class="stack">
           <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
           <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
-          <div class="muted small">${esc(t("cr.exportNote"))}</div>
+          <div class="muted small">${esc(t("privacy.archive"))} ${esc(t("cr.exportNote"))}</div>
           <div class="row"><button class="btn primary">${esc(t("cr.exportDo"))}</button><button type="button" class="btn" data-close>${esc(t("cr.cancel"))}</button></div>
         </form></section>`;
     } else if (state.panel === "config") {
@@ -3748,7 +3752,7 @@ const pages = {
       } else {
         body = cfgSteps(c);
       }
-      const step = c.outcome || c.live ? 2 : 1;
+      const step = c.outcome || c.live || c.online ? 3 : c.report ? 2 : 1;
       const steps = [t("cfg.s2"), t("privacy.online"), t("cfg.apply")]
         .map((x, i) => `<li class="${i + 1 < step ? "done" : i + 1 === step ? "now" : ""}"><span class="n">${i + 1}</span>${esc(x)}</li>`)
         .join("");
@@ -4976,9 +4980,10 @@ function wire(page) {
         const r = await invoke("import_credentials", params);
         e.target.reset();
         state.panel = null;
-        state.credCheck = {};
-        toast(t("cr.imported", { sets: r.sets.join(", ") }));
-        render();
+        await switchClient(client);
+        const counts=[r.sets.join(", "),r.signing?.join(", ")].filter(Boolean);
+        const details=[t("cr.imported",{sets:counts.join(" · ") || "✓"}),...(r.warnings || [])];
+        $("#main").insertAdjacentHTML("afterbegin", '<div class="notice" role="status">'+esc(details.join(" · "))+'</div>');
       } catch (err) {
         toast(errText(err));
       }
@@ -5108,9 +5113,10 @@ function wire(page) {
         if (!(await askYes(t("privacy.restore",{ ...preview, client:clientName(currentClient()) }))) || state.clients.current!==client) return;
         const r = await invoke("import_credentials", params);
         e.target.reset();
-        state.credCheck = {};
-        toast(t("cr.imported", { sets: r.sets.join(", ") }));
-        render();
+        await switchClient(client);
+        const counts=[r.sets.join(", "),r.signing?.join(", ")].filter(Boolean);
+        const details=[t("cr.imported",{sets:counts.join(" · ") || "✓"}),...(r.warnings || [])];
+        $("#main").insertAdjacentHTML("afterbegin", '<div class="notice" role="status">'+esc(details.join(" · "))+'</div>');
       } catch (err) {
         toast(errText(err));
       }

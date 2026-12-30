@@ -371,8 +371,23 @@ fn apply_one(
             fields: vec![],
         });
     }
-    // Apps
-    let mut new_apps = vec![];
+    // An ambiguous match must fail before any account or app is changed.
+    let prior: crate::apps::Library = match std::fs::read(apps_path) {
+        Ok(b) => match serde_json::from_slice(&b) {
+            Ok(v) => v,
+            Err(_) => {
+                r.err("apps", "Invalid application library");
+                return r;
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
+        Err(_) => {
+            r.err("apps", "Application library unavailable");
+            return r;
+        }
+    };
+    let mut matched = std::collections::BTreeSet::new();
+    let mut new_apps: Vec<App> = vec![];
     for (i, a) in cfg_apps.iter().enumerate() {
         let at = format!("apps[{i}]");
         for s in &a.stores {
@@ -415,6 +430,33 @@ fn apply_one(
                     "store_no_package",
                     s,
                     vec![a.name.trim().to_string()],
+                );
+            }
+        }
+        let matches = |o: &&App| {
+            o.name == app.name.trim() || (!app.android_package.is_empty() && o.android_package == app.android_package.trim())
+        };
+        let candidates: Vec<_> = prior.apps.iter().filter(matches).collect();
+        if candidates.len() > 1 || new_apps.iter().any(|a| matches(&a)) {
+            r.err(&at, "Conflicting name or package in app library");
+        } else if let Some(old) = candidates.first() {
+            if !matched.insert(old.id.clone())
+                || [
+                    (&old.android_package, &app.android_package),
+                    (&old.harmony_bundle, &app.harmony_bundle),
+                    (&old.ios_bundle_id, &app.ios_bundle_id),
+                ]
+                .iter()
+                .any(|(a, b)| !a.is_empty() && !b.is_empty() && a.trim() != b.trim())
+            {
+                r.err(&at, "App identity differs. Verify the existing app before importing");
+            } else if old.stores != app.stores && !app.stores.is_empty() {
+                r.warn_coded(
+                    &at,
+                    "Import changes the store list for an existing app",
+                    "stores_changed",
+                    &app.name,
+                    vec![],
                 );
             }
         }
@@ -1027,5 +1069,20 @@ x = "y"
         let i = r.issues.iter().find(|i| i.code == "account_incomplete").unwrap();
         assert_eq!((i.subject.as_str(), i.fields.clone()), ("oppo", vec!["client_secret".to_string()]));
         assert!(!r.template);
+    }
+
+    #[test]
+    fn conflicting_app_names_block_changes_before_writing() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("apps.json");
+        let v = MemoryVault::default();
+        let original = r#"{"apps":[{"name":"A","android_package":"org.example.a","stores":["oppo"]}]}"#;
+        assert!(apply(original, None, &v, &path, false).ok());
+        let before = std::fs::read(&path).unwrap();
+        for dry in [true, false] {
+            let conflict = original.replace("org.example.a", "org.example.b");
+            assert!(!apply(&conflict, None, &v, &path, dry).ok());
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), before);
     }
 }

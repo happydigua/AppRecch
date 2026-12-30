@@ -128,10 +128,6 @@ fn write_index(dir: &Path, items: &[Item]) -> Result<(), String> {
     crate::private::write(&index_path(dir),&serde_json::to_vec_pretty(items).map_err(|e|e.to_string())?)
 }
 
-fn write_private(path:&Path,bytes:&[u8])->Result<(),String>{
-    crate::private::write(path,bytes)
-}
-
 /// Reads a signing file without saving anything. Keystores in PKCS#12
 /// format and .p12 files need their password to show certificates; JKS
 /// certificates are readable without one (a given password is checked).
@@ -437,6 +433,7 @@ pub fn add_bytes(
     label: Option<&str>,
 ) -> Result<Item, String> {
     let mut item = inspect_bytes(file_name, bytes, password)?;
+    let _lock = crate::private::lock(&dir.join(".signing.lock"), true)?;
     let mut items = list(dir);
     if let Some(old) = items.iter().find(|i| i.file_sha256 == item.file_sha256) {
         return Err(format!("already in the vault as \"{}\"", old.label));
@@ -465,6 +462,7 @@ pub fn add_bytes(
 }
 
 pub fn rename(dir: &Path, id: &str, label: &str) -> Result<Vec<Item>, String> {
+    let _lock = crate::private::lock(&dir.join(".signing.lock"), true)?;
     let mut items = list(dir);
     let it = items
         .iter_mut()
@@ -491,6 +489,7 @@ pub fn set_password(dir: &Path, vault: &dyn Vault, id: &str, password: &str) -> 
     if pw.is_empty() {
         return Err("password cannot be empty".into());
     }
+    let _lock = crate::private::lock(&dir.join(".signing.lock"), true)?;
     let mut items = list(dir);
     let it = items.iter_mut().find(|i| i.id == id).ok_or("no such item")?;
     let path = stored_file(dir, it);
@@ -513,6 +512,7 @@ pub fn set_password(dir: &Path, vault: &dyn Vault, id: &str, password: &str) -> 
 /// Removes the vault's copy and the saved password. The original file, if
 /// it still exists where it was imported from, is not touched.
 pub fn remove(dir: &Path, vault: &dyn Vault, id: &str) -> Result<Vec<Item>, String> {
+    let _lock = crate::private::lock(&dir.join(".signing.lock"), true)?;
     let mut items = list(dir);
     let Some(i) = items.iter().position(|x| x.id == id) else {
         return Err("no such item".into());
@@ -572,6 +572,7 @@ pub(crate) fn unpack(
     dir: &Path,
     vault: &dyn Vault,
     packed: Vec<Packed>,
+    created: &mut Vec<PathBuf>,
 ) -> (Vec<String>, Vec<String>) {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD;
@@ -590,12 +591,19 @@ pub(crate) fn unpack(
             .decode(&p.file)
             .map_err(|e| e.to_string())
             .and_then(|bytes| {
-                let digest=hex::encode(Sha256::digest(&bytes));
-                if digest!=p.item.file_sha256 || !digest.starts_with(&p.item.id[4..]) {return Err("Signing file mismatch".into());}
-                if let Some(pair)=p.legacy_pair {
-                    write_private(&dir.join("files").join(format!("{}.key.pem",p.item.id)),&b64.decode(pair).map_err(|_|"Invalid key pair")?)?;
+                let digest = hex::encode(Sha256::digest(&bytes));
+                if digest != p.item.file_sha256 || !digest.starts_with(&p.item.id[4..]) {
+                    return Err("Signing file mismatch".into());
                 }
-                write_private(&stored_file(dir,&p.item), &bytes)
+                if let Some(pair) = p.legacy_pair {
+                    let file = dir.join("files").join(format!("{}.key.pem", p.item.id));
+                    crate::private::export(&file, &b64.decode(pair).map_err(|_| "Invalid key pair")?)?;
+                    created.push(file);
+                }
+                let file = stored_file(dir, &p.item);
+                crate::private::export(&file, &bytes)?;
+                created.push(file);
+                Ok(())
             })
             .and_then(|_| match &p.password {
                 Some(pw) => {
@@ -990,7 +998,7 @@ mod tests {
         assert!(w.is_empty());
         let d2 = tmp("vault2");
         let v2 = MemoryVault::default();
-        let (done, w) = unpack(&d2, &v2, packed);
+        let (done, w) = unpack(&d2, &v2, packed, &mut Vec::new());
         assert!(w.is_empty());
         assert_eq!(done, vec!["Ledger upload key"]);
         assert_eq!(

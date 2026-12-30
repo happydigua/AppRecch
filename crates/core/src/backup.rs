@@ -44,6 +44,8 @@ struct Payload {
 #[derive(Debug, Clone, Serialize)]
 pub struct Summary {
     pub sets: Vec<String>,
+    pub workspace_files: usize,
+    pub auxiliary_entries: usize,
     /// Signing vault items (their labels).
     #[serde(default)]
     pub signing: Vec<String>,
@@ -133,11 +135,9 @@ pub fn export_all(
     }
     let summary = Summary {
         sets: payload.sets.keys().cloned().collect(),
-        signing: payload
-            .signing
-            .iter()
-            .map(|p| p.item.label.clone())
-            .collect(),
+        workspace_files: payload.workspace.len(),
+        auxiliary_entries: payload.auxiliary.len(),
+        signing: payload.signing.iter().map(|p| p.item.label.clone()).collect(),
         warnings,
     };
     let plain = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
@@ -168,6 +168,52 @@ pub fn import(
     import_all(vault, data, passphrase, files_dir, None)
 }
 
+/// Keep the index locks until commit or rollback. Account numbers stay reserved
+/// even on failure so a future import cannot reuse an abandoned binding.
+#[derive(Default)]
+struct RestoreFiles {
+    created: Vec<std::path::PathBuf>,
+    indexes: Vec<(std::path::PathBuf, Option<Vec<u8>>)>,
+    locks: Vec<std::fs::File>,
+}
+impl RestoreFiles {
+    fn watch<T: serde::de::DeserializeOwned>(&mut self, dir: &Path, lock: &str, name: &str) -> Result<(), String> {
+        self.locks.push(crate::private::lock(&dir.join(lock), true)?);
+        let path = dir.join(name);
+        if path.is_symlink() {
+            return Err("Cannot restore through a symbolic link".into());
+        }
+        let original = match std::fs::read(&path) {
+            Ok(v) => {
+                serde_json::from_slice::<Vec<T>>(&v).map_err(|_| "Invalid client index")?;
+                Some(v)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        self.indexes.push((path, original));
+        Ok(())
+    }
+    fn commit(mut self) {
+        self.created.clear();
+        self.indexes.clear();
+    }
+}
+impl Drop for RestoreFiles {
+    fn drop(&mut self) {
+        for file in self.created.iter().rev() {
+            let _ = std::fs::remove_file(file);
+        }
+        for (path, old) in self.indexes.iter().rev() {
+            if let Some(bytes) = old {
+                let _ = crate::private::write(path, bytes);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
 /// Like `import`, and restores signing vault items into `signing_dir`.
 pub fn import_all(
     vault: &dyn Vault,
@@ -180,6 +226,7 @@ pub fn import_all(
     let restore_dir = signing_dir.and_then(Path::parent);
     let _lock = crate::private::lock(&files_dir.join(".restore.lock"), false)?;
     let mut pending = BTreeMap::new();
+    let mut changes = RestoreFiles::default();
     if let Some(dir) = restore_dir {
         check_paths(dir, &payload)?;
     }
@@ -198,11 +245,16 @@ pub fn import_all(
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut summary = Summary {
         sets: vec![],
+        workspace_files: payload.workspace.len(),
+        auxiliary_entries: payload.auxiliary.len(),
         signing: vec![],
         warnings: vec![],
     };
-    if let Some(d) = signing_dir {
-        let (done, w) = crate::signing::unpack(d, vault, std::mem::take(&mut payload.signing));
+    if let Some(d) = signing_dir.filter(|_| !payload.signing.is_empty()) {
+        changes.watch::<crate::signing::Item>(d, ".signing.lock", "signing.json")?;
+        let signing_keys = creds::MemoryVault::default();
+        let (done, w) = crate::signing::unpack(d, &signing_keys, std::mem::take(&mut payload.signing), &mut changes.created);
+        pending.extend(signing_keys.0.into_inner().map_err(|_| "Cannot stage signing credentials")?);
         summary.signing = done;
         if !w.is_empty() {
             return Err("Unable to restore all signing items. Check the signature vault.".into());
@@ -210,16 +262,20 @@ pub fn import_all(
     }
     // Extra accounts: reuse the id when it's free here, else add a new one.
     let mut remap: BTreeMap<String, String> = BTreeMap::new();
-    if let Some(dir) = signing_dir.and_then(Path::parent) {
+    if let Some(dir) = restore_dir.filter(|_| !payload.accounts.is_empty()) {
+        changes.watch::<crate::clients::Account>(dir, ".account-create.lock", "accounts.json")?;
         let have = crate::clients::accounts(dir);
         for a in &payload.accounts {
-            if let Some(h) = have
+            let mut prior = have
                 .iter()
-                .find(|h| h.set == a.set && !a.label.is_empty() && h.label == a.label)
-            {
-                remap.insert(a.key(), h.key());
-            } else if let Ok(n) = crate::clients::add_account(dir, &a.set, &a.label) {
-                remap.insert(a.key(), n.key());
+                .filter(|h| h.set == a.set && !a.label.is_empty() && h.label == a.label);
+            let target = match prior.next() {
+                Some(h) if prior.next().is_none() => h.key(),
+                Some(_) => return Err("Ambiguous account label in target client".into()),
+                None => crate::clients::add_account_locked(dir, &a.set, &a.label)?.key(),
+            };
+            if remap.values().any(|t| t == &target) || remap.insert(a.key(), target).is_some() {
+                return Err("Duplicate account binding in backup".into());
             }
         }
     }
@@ -242,11 +298,8 @@ pub fn import_all(
                 .push(format!("{set_id}: unknown set, skipped"));
             continue;
         };
-        for f in set
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, FieldKind::File))
-        {
+        let checkpoint = changes.created.len();
+        for f in set.fields.iter().filter(|f| matches!(f.kind, FieldKind::File)) {
             let fkey = format!("{key}.{}", f.key);
             let Some(content) = payload.files.get(&fkey) else {
                 continue;
@@ -271,6 +324,7 @@ pub fn import_all(
             });
             match written {
                 Ok(path) => {
+                    changes.created.push(path.clone());
                     values.insert(f.key.to_string(), path.display().to_string());
                 }
                 Err(e) => return Err(format!("{fkey}: {e}")),
@@ -279,6 +333,9 @@ pub fn import_all(
         let values = match creds::validate(&set_id, &values) {
             Ok(v) => v,
             Err(missing) => {
+                for file in changes.created.drain(checkpoint..) {
+                    let _ = std::fs::remove_file(file);
+                }
                 summary
                     .warnings
                     .push(format!("{key}: missing {}, skipped", missing.join(", ")));
@@ -307,10 +364,13 @@ pub fn import_all(
                 }
                 bytes = serde_json::to_vec_pretty(&lib).map_err(|e| e.to_string())?;
             }
-            crate::private::export(&dir.join(rel), &bytes)?;
+            let path = dir.join(rel);
+            crate::private::export(&path, &bytes)?;
+            changes.created.push(path);
         }
     }
     vault.save_many(&pending)?;
+    changes.commit();
     Ok(summary)
 }
 
@@ -501,7 +561,13 @@ pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Pre
     let p = decode(data, pass)?;
     let files = validated_workspace(&p)?;
     check_paths(dir, &p)?;
-    let mut conflicts = files.iter().filter(|(rel, _)| dir.join(rel).exists()).count();
+    let have = crate::signing::list(&dir.join("signing"));
+    let signing_conflicts = p
+        .signing
+        .iter()
+        .filter(|item| have.iter().any(|s| s.file_sha256 == item.item.file_sha256))
+        .count();
+    let mut conflicts = signing_conflicts + files.iter().filter(|(rel, _)| dir.join(rel).exists()).count();
     for k in p.sets.keys().chain(p.auxiliary.keys()) {
         if v.stored(k)?.is_some() {
             conflicts += 1;
@@ -510,7 +576,7 @@ pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Pre
     Ok(Preview {
         accounts: p.sets.len(),
         signing: p.signing.len(),
-        files: files.len(),
+        files: files.len() + p.files.len(),
         extra: p.auxiliary.len(),
         conflicts,
     })

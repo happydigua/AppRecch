@@ -214,8 +214,8 @@ pub fn all() -> Vec<Store> {
             "Microsoft Store",
             "Azure AD app",
             caps(Yes, Unverified, Yes, Yes, Unverified, Yes),
-            "要填 Store ID；只支持 MSIX 应用",
-            "Needs the Store ID; MSIX apps only",
+            "需填写 Store ID 并核对 MSIX、MSIXBundle 或 AppX 的包身份",
+            "Match the Store ID to the MSIX, MSIXBundle or AppX package identity",
         ),
         global(
             "amazon",

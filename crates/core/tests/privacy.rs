@@ -245,3 +245,59 @@ fn weak_certificate_password_is_rejected_before_creation() {
     assert!(matches!(result,Err(e) if e.contains("12")));
     assert_eq!(fs::read_dir(d.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn failed_restore_rolls_back_new_files_signing_and_account_indexes() {
+    struct ReadOnly;
+    impl Vault for ReadOnly {
+        fn load(&self, _: &str) -> Result<Option<Values>, String> {
+            Ok(None)
+        }
+        fn save(&self, _: &str, _: &Values) -> Result<(), String> {
+            Err("simulated vault failure".into())
+        }
+        fn delete(&self, _: &str) -> Result<(), String> {
+            panic!("refusing to delete old credentials")
+        }
+    }
+    let d = tempfile::tempdir().unwrap();
+    let from = d.path().join("source");
+    let to = d.path().join("target");
+    let v = MemoryVault::default();
+    clients::add_account(&from, "oppo", "Imported").unwrap();
+    clients::add_account(&to, "oppo", "Existing").unwrap();
+    let previous = fs::read(to.join("accounts.json")).unwrap();
+    let file = from.join("sample.json");
+    fs::write(&file, "fixture-only").unwrap();
+    v.save("google_play", &[("key_file".into(), file.display().to_string())].into())
+        .unwrap();
+    let item = apprecch_core::signing::add_bytes(
+        &from.join("signing"),
+        &v,
+        "sample.jks",
+        include_bytes!("../src/testdata/signing-test.jks"),
+        Some("testpass"),
+        None,
+    )
+    .unwrap();
+    fs::write(from.join("releases.json"), "[]").unwrap();
+    let pass = "test fixture passphrase";
+    let (data, _) = backup::export_all(&v, pass, Some(&from.join("signing"))).unwrap();
+    let keys = to.join("credential-files");
+    let saved = keys.join("google_play/existing.json");
+    fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    fs::write(&saved, "original").unwrap();
+    let signing = to.join("signing");
+    let result = backup::import_all(&ReadOnly, &data, pass, &keys, Some(&signing));
+    assert_eq!(result.unwrap_err(), "simulated vault failure");
+    assert!(!to.join("releases.json").exists());
+    assert_eq!(fs::read(to.join("accounts.json")).unwrap(), previous);
+    assert_eq!(fs::read_to_string(&saved).unwrap(), "original");
+    assert_eq!(fs::read_dir(saved.parent().unwrap()).unwrap().count(), 1);
+    assert!(!signing.join("signing.json").exists());
+    assert!(!apprecch_core::signing::stored_file(&signing, &item).exists());
+    let retry = MemoryVault::default();
+    backup::import_all(&retry, &data, pass, &keys, Some(&signing)).unwrap();
+    assert!(apprecch_core::signing::stored_file(&signing, &item).exists());
+    assert_eq!(clients::accounts(&to).len(), 2);
+}

@@ -309,11 +309,16 @@ pub fn accounts(dir: &Path) -> Vec<Account> {
 
 /// Adds another account for a store's credential set; returns it.
 pub fn add_account(dir: &Path, set: &str, label: &str) -> Result<Account, String> {
+    let _lock = crate::private::lock(&dir.join(".account-create.lock"), true)?;
+    add_account_locked(dir, set, label)
+}
+
+/// The caller holds the account lock across any related changes.
+pub(crate) fn add_account_locked(dir: &Path, set: &str, label: &str) -> Result<Account, String> {
     if creds::set(set).is_none() {
         return Err(format!("unknown account type {set}"));
     }
     let counter = dir.join(format!(".next-{set}"));
-    let _lock = crate::private::lock(&dir.join(".account-create.lock"), true)?;
     let mut list = accounts(dir);
     let n = std::fs::read_to_string(&counter)
         .ok()
@@ -344,6 +349,7 @@ pub fn add_account(dir: &Path, set: &str, label: &str) -> Result<Account, String
 }
 
 pub fn rename_account(dir: &Path, set: &str, id: &str, label: &str) -> Result<(), String> {
+    let _lock = crate::private::lock(&dir.join(".account-create.lock"), true)?;
     let mut list = accounts(dir);
     let a = list.iter_mut().find(|a| a.set == set && a.id == id).ok_or("no such account")?;
     a.label = label.trim().into();
@@ -355,6 +361,7 @@ pub fn rename_account(dir: &Path, set: &str, id: &str, label: &str) -> Result<()
 }
 
 pub fn remove_account(dir: &Path, vault: &dyn Vault, set: &str, id: &str) -> Result<(), String> {
+    let _lock = crate::private::lock(&dir.join(".account-create.lock"), true)?;
     let mut list = accounts(dir);
     let before = list.len();
     list.retain(|a| !(a.set == set && a.id == id));
