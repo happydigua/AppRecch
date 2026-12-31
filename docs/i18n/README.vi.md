@@ -49,7 +49,7 @@ Hiển thị minh bạch đúng khả năng API chính thức:
 
 Các thao tác trực tuyến kết nối trực tiếp với dịch vụ đã chọn. Nhóm AppRecch không lưu giữ thông tin đăng nhập của bạn.
 
-**v0.1.18** · [Quyền riêng tư và mạng](../privacy.md) · [Kiểm tra gói ngoại tuyến](../store-release-audit.md)
+**v0.1.19** · [Tên miền và chứng chỉ](../domains.md) · [App Store · Phát hành phiên bản này](../apple-release.md) · [Quyền riêng tư và mạng](../privacy.md) · [Kiểm tra gói ngoại tuyến](../store-release-audit.md)
 
 Dùng thông tin đăng nhập cửa hàng cho phiên này hoặc lưu trên máy tính. Hãy sao lưu trước. Dùng cụm mật khẩu ít nhất 12 ký tự để mã hóa thông tin đăng nhập đã lưu, dữ liệu xét duyệt và tệp ký được quản lý của mọi khách hàng. Tệp gốc bên ngoài và bản sao lưu cũ không đổi. Không thể khôi phục mật khẩu đã mất.
 

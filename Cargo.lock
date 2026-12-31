@@ -187,7 +187,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "apprecch-cli"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "apprecch-core",
  "apprecch-mcp",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "apprecch-core"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "age",
  "base64 0.22.1",
@@ -208,6 +208,7 @@ dependencies = [
  "flate2",
  "hex",
  "hmac 0.12.1",
+ "idna",
  "image",
  "md-5",
  "p12-keystore",
@@ -215,21 +216,27 @@ dependencies = [
  "plist",
  "quick-xml",
  "rand 0.8.8",
+ "rcgen",
  "rsa",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
  "tempfile",
+ "time",
  "toml 0.8.23",
  "ureq",
+ "url",
  "x509-cert 0.2.5",
+ "x509-parser",
  "zip 2.6.1",
 ]
 
 [[package]]
 name = "apprecch-desktop"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "apprecch-core",
  "dirs 5.0.1",
@@ -244,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "apprecch-mcp"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "apprecch-core",
  "serde",
@@ -525,7 +532,16 @@ version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
 dependencies = [
- "bit-vec",
+ "bit-vec 0.10.2",
+]
+
+[[package]]
+name = "bit-vec"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -3594,6 +3610,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pem"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
+dependencies = [
+ "base64 0.23.1",
+ "serde_core",
+]
+
+[[package]]
 name = "pem-rfc7468"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4020,6 +4046,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ceda21af1ae61033b63175653a1af86cae399d79cd03ca80ba347eb3a6c4a7fe"
 dependencies = [
  "cipher 0.5.2",
+]
+
+[[package]]
+name = "rcgen"
+version = "0.14.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
+dependencies = [
+ "pem",
+ "ring",
+ "rustls-pki-types",
+ "time",
+ "x509-parser",
+ "yasna",
 ]
 
 [[package]]
@@ -6819,6 +6859,7 @@ dependencies = [
  "lazy_static",
  "nom",
  "oid-registry",
+ "ring",
  "rusticata-macros",
  "thiserror 2.0.21",
  "time",
@@ -6832,6 +6873,16 @@ checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
 dependencies = [
  "libc",
  "rustix",
+]
+
+[[package]]
+name = "yasna"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5f6765e852b9b4dc8e2a76843e4d64d1cea8e79bcde0b6901aea8e7c7f08282"
+dependencies = [
+ "bit-vec 0.9.1",
+ "time",
 ]
 
 [[package]]

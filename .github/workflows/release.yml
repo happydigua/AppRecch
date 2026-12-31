@@ -320,7 +320,7 @@ jobs:
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           manifest = {
               "version": version,
-              "notes": f"AppRecch {tag} — Offline package checks, session-only credentials, optional local encryption, safer submissions and time zones. Back up each client before upgrading.\n离线安装包体检、临时凭据、可选本机加密、提审防重和时区选择。升级前请分别备份各个客户。",
+              "notes": f"AppRecch {tag} — Local TLS monitoring, certificate comparisons and reminders. Release approved iOS and macOS versions after confirmation. Back up each client before upgrading.\n新增本机 SSL 检查、换证对比与到期提醒。支持确认后发布已审核的 iOS 和 macOS 版本。升级前请分别备份各个客户。",
               "pub_date": pub_date,
               "platforms": {p: platforms[p] for p in required_platforms},
           }

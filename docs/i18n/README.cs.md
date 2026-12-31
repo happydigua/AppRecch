@@ -49,7 +49,7 @@ Transparentní podpora podle oficiálních API:
 
 Online operace se připojují přímo ke zvolené službě. Tým AppRecch vaše přihlašovací údaje neuchovává.
 
-**v0.1.18** · [Soukromí a síť](../privacy.md) · [Kontrola balíčku offline](../store-release-audit.md)
+**v0.1.19** · [Domény a certifikáty](../domains.md) · [App Store · Vydat tuto verzi](../apple-release.md) · [Soukromí a síť](../privacy.md) · [Kontrola balíčku offline](../store-release-audit.md)
 
 Přihlašovací údaje k obchodům použijte jen pro tuto relaci nebo je uložte do počítače. Nejprve vytvořte zálohu. Heslo s alespoň 12 znaky zašifruje uložené přihlašovací údaje, podklady ke kontrole a spravované podpisové soubory všech klientů. Externí originály a starší zálohy zůstanou beze změny. Ztracené heslo nelze obnovit.
 

@@ -82,7 +82,9 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 
 ## Security & Privacy Model
 
-**v0.1.18** includes offline package checks without an account, session-only store access, optional local vault encryption and network controls. See [privacy and recovery](docs/privacy.md) and the [store-by-store audit](docs/store-release-audit.md).
+**v0.1.19** adds [Domains & TLS](docs/domains.md#english-guide) for direct TLS checks, CDN and origin comparisons, offline certificates and local reminders. The dashboard can [release an approved iOS or macOS version](docs/apple-release.md#english) after individual confirmation.
+
+AppRecch includes offline package checks without an account, session-only store access, optional local vault encryption and network controls. See [privacy and recovery](docs/privacy.md) and the [store-by-store audit](docs/store-release-audit.md).
 
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
 - **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.

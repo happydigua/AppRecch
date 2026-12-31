@@ -68,7 +68,7 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
 
-**v0.1.18** · [Privacidade e rede](../privacy.md) · [Verificação offline do pacote](../store-release-audit.md)
+**v0.1.19** · [Domínios e certificados](../domains.md) · [App Store · Liberar esta versão](../apple-release.md) · [Privacidade e rede](../privacy.md) · [Verificação offline do pacote](../store-release-audit.md)
 
 Use as credenciais das lojas só nesta sessão ou salve-as neste computador. Faça um backup primeiro. Use ao menos 12 caracteres para criptografar as credenciais salvas, os dados de análise e os arquivos de assinatura gerenciados de todos os clientes. Originais externos e backups anteriores ficam inalterados. A frase perdida não pode ser recuperada.
 

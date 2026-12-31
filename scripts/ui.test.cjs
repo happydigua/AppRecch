@@ -240,7 +240,7 @@ test("Google Play tab selection, cancelled reads and local saves never open remo
 test("a late render cannot replace a newer client or app view", async()=>{
   const pending=[], main={};
   const ctx={state:{privacy:{network:{},temporary:[]}},currentApp:()=>null,esc:String,clientEpoch:1,location:{hash:"#dashboard"},pages:{dashboard:()=>new Promise(r=>pending.push(r))},
-    document:{querySelectorAll:()=>[]},$:()=>main,updateBannerHtml:()=>"",wireUpdateBanner(){},wire(){},updateNavBadges(){}};
+    document:{querySelectorAll:()=>[]},$:()=>main,domainCenter:{banner:()=>""},updateBannerHtml:()=>"",wireUpdateBanner(){},wire(){},updateNavBadges(){}};
   vm.runInNewContext(part("let renderSequence", "// A failing button"),ctx);
   const prev=ctx.render(), current=ctx.render();
   pending[1]("new");await current;
@@ -361,4 +361,126 @@ test("market controls affect only enabled stores in their own group", () => {
   global.checked = false;
   global.change();
   assert.deepEqual(rows.map(x => x.checked), [false, false, true, false]);
+});
+
+const domainsSource = fs.readFileSync("crates/desktop/ui/domains.js","utf8");
+function domainContext() {
+  const state={privacy:{network:{links:true}},clients:{current:"a"},lib:{current:"app",apps:[
+    {id:"app",name:"Test <img>",privacy_url:"https://site.example/private?ignore=1#x"},
+    {id:"b",name:"App 2",privacy_url:"https://site.example/policy"},
+    {id:"c",name:"Other",privacy_url:"https://username@other.example/"},
+  ]}};
+  const requests = [];
+  const ctx={ state, requests, location:{hash:"#domains"}, URL, clientName:()=>"<Example>",currentClient:()=>({}),
+    invoke:async(cmd,args)=>{ requests.push({cmd,args}); return ctx.book; },
+    $:()=>null, t:(k,vars)=>{assert.ok(state.strings[k],"Missing translation "+k);return state.strings[k].replace("{n}",vars?.n||"");},
+  };
+  vm.runInNewContext(part("const esc =", "const zh =") + domainsSource.replace("return {page, wire,", "return {row, summary, suggested, visible, detail, page, wire,") + "\nthis.dc=domainCenter;",ctx);
+  return ctx;
+}
+test("domain inventory renders escaped names, warnings and changes in every language without probing hosts",async()=>{
+  const ctx=domainContext(), d=ctx.dc;
+  const folder="crates/desktop/ui/locales/";
+  const cert={issuer:"<bad>",start:100,end:200,names:["<svg>"],fingerprint:"f".repeat(64)};
+  const observed={at:110,chain_ok:true,name_ok:true,verified:true,cert};
+  const r={target:{apps:["app","b"],role:"origin",host:"site.example",port:8443,origin:"origin.example",watch:true,purpose:"web",provider:"aws",registration:"2030-01-01"},
+    id:"a",severity:2,remaining:20,issues:["tls.different"],latest:observed,previous:observed,local:{...cert,fingerprint:"1".repeat(64)}};
+  ctx.book={rows:[r]};
+  for(const {code} of JSON.parse(fs.readFileSync(folder+"index.json","utf8"))){
+    ctx.state.lang=code;
+    ctx.state.strings=JSON.parse(fs.readFileSync(folder+code+".json","utf8"));
+    const html=(await d.page())+d.summary()+d.row(r)+d.detail(r)+d.banner();
+    assert.ok(html.includes("site.example:8443") && html.includes("origin.example"));
+    assert.ok(html.includes("Test &lt;img&gt;") && html.includes("App 2"));
+    assert.ok(!/<(img|bad|svg)>|undefined|\{n\}/.test(html));
+    assert.equal(d.count(),1);
+    ctx.state.privacy.network.offline=true;
+    assert.match(d.row(r),/data-tls="check" disabled/);
+    assert.ok(d.row(r).includes(ctx.state.strings["priv.disabled"]));
+    assert.ok(!d.row(r).includes(ctx.state.strings["tls.monitoring"]));
+    ctx.state.privacy.network.offline=false;
+  }
+  assert.ok(ctx.requests.every(r=>r.cmd==="domains_action" && r.args.action.op==="list" && r.args.client==="a"));
+  assert.deepEqual([...d.suggested()],["site.example"]);
+});
+test("switching clients discards an in-flight domain inventory and the previous alert",async()=>{
+  const ctx=domainContext();
+  let finish;
+  ctx.invoke=()=>new Promise(r=>{finish=r});
+  const pending=ctx.dc.load();
+  ctx.dc.reset();
+  ctx.state.clients.current="b";
+  finish({rows:[{id:"private",severity:3}]});
+  await pending;
+  assert.equal(ctx.dc.count(),0);
+  assert.equal(ctx.dc.visible().length,0);
+  assert.equal(ctx.dc.banner(),"");
+});
+test("domain file drops only forward a single public certificate from an unlocked UI",async()=>{
+  const ctx=domainContext();
+  ctx.state.strings=JSON.parse(fs.readFileSync("crates/desktop/ui/locales/en-US.json","utf8"));
+  const notices=[];
+  ctx.toast=message=>notices.push(message);
+  for(const paths of [["skip.key"],["skip.pfx"],["a.pem","b.pem"]])await ctx.dc.drop(paths);
+  assert.equal(notices.length,3);
+  ctx.state.privacy.locked=true;
+  await ctx.dc.drop(["locked.crt"]);
+  assert.equal(ctx.requests.length,0);
+  ctx.state.privacy.locked=false;
+  await ctx.dc.drop(["example.CER"]);
+  assert.equal(ctx.requests.length,1);
+  const [{cmd,args}]=ctx.requests;
+  assert.equal(cmd,"domains_file");
+  assert.equal(args.client,"a");
+  assert.equal(args.dropped,"example.CER");
+  assert.equal(args.id,"");
+});
+test("a quick check contacts only the selected target even if the list changes while saving",async()=>{
+  const ctx=domainContext();
+  ctx.state.strings=JSON.parse(fs.readFileSync("crates/desktop/ui/locales/en-US.json","utf8"));
+  const form={reset(){}}, elements={"#tls-center":{addEventListener(){}}, "#tls-search":{}, "#tls-filter":{}, "#tls-quick":form, button:{}};
+  ctx.$=name=>elements[name];
+  ctx.updateNavBadges=()=>{};
+  ctx.FormData=class { get(){ return "site.example:8443"; } };
+  const target={role:"service",host:"site.example",port:8443};
+  const rows=[{id:"other",target:{...target,port:443}},{id:"selected",target}];
+  const checked=[];
+  ctx.invoke=async(cmd,{action})=>{
+    if(cmd==="domains_preview")return [target];
+    if(action.op==="check")checked.push(action.id);
+    return {rows};
+  };
+  ctx.dc.wire();
+  await form.onsubmit({preventDefault(){},target:form});
+  assert.deepEqual(checked,["selected"]);
+  ctx.state.privacy.network.offline=true;
+  await form.onsubmit({preventDefault(){},target:form});
+  assert.deepEqual(checked,["selected"]);
+});
+
+test("Apple release requires the exact app, platform and pending-developer state in every language",()=>{
+  const app={id:"app",stores:["app_store","mac_app_store"],ios_bundle_id:"org.example.ios",macos_bundle_id:"org.example.mac",accounts:{apple:"team"}};
+  const state={clients:{current:"client"},privacy:{network:{}}};
+  const ctx={state,accountFor:(a,k)=>a.accounts[k], t:key=>{assert.ok(state.strings[key],key);return state.strings[key]}};
+  vm.runInNewContext(part("const esc =", "const zh =")+part("const approvedResults =", "function wireApproved()")+
+    "\nthis.button=approvedButton;this.target=approvedSelection;",ctx);
+  const folder="crates/desktop/ui/locales/";
+  for(const {code} of JSON.parse(fs.readFileSync(folder+"index.json","utf8"))){
+    state.strings=JSON.parse(fs.readFileSync(folder+code+".json","utf8"));
+    for(const store of app.stores){
+      const row={store,state:{store,app_id:"123",status:"pending",raw_status:"PENDING_DEVELOPER_RELEASE",version_name:"1.0",build_number:"01.2",
+        package:store==="app_store"?app.ios_bundle_id:app.macos_bundle_id}};
+      assert.match(ctx.button(app,row),/data-approved=/);
+      assert.equal(ctx.target(app,row).build,"01.2");
+      assert.equal(ctx.target(app,row).account,"team");
+      state.privacy.network.offline=true;
+      assert.match(ctx.button(app,row),/ disabled/);
+      state.privacy.network.offline=false;
+      assert.equal(ctx.button(app,{...row,error:{kind:"network"}}),"");
+      assert.equal(ctx.button(app,{...row,state:{...row.state,package:"another"}}),"");
+      for(const raw_status of ["PENDING_APPLE_RELEASE","PENDING_CONTRACT","ACCEPTED","PROCESSING_FOR_DISTRIBUTION","READY_FOR_DISTRIBUTION"]){
+        assert.equal(ctx.button(app,{...row,state:{...row.state,raw_status}}),"");
+      }
+    }
+  }
 });

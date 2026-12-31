@@ -49,7 +49,7 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
 
-**v0.1.18** · [Privacidad y red](../privacy.md) · [Comprobación local sin conexión](../store-release-audit.md)
+**v0.1.19** · [Dominios y certificados](../domains.md) · [App Store · Publicar esta versión](../apple-release.md) · [Privacidad y red](../privacy.md) · [Comprobación local sin conexión](../store-release-audit.md)
 
 Usa las credenciales de las tiendas solo en esta sesión o guárdalas en este equipo. Haz una copia antes. Usa al menos 12 caracteres para cifrar credenciales guardadas, datos de revisión y archivos de firma gestionados de todos los clientes. Los originales externos y las copias anteriores no cambian. La frase perdida no se puede recuperar.
 

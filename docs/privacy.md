@@ -1,8 +1,14 @@
 # Privacy, network access and recovery
 
-**[v0.1.18](https://github.com/happydigua/AppRecch/releases/tag/v0.1.18)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
+**[v0.1.19](https://github.com/happydigua/AppRecch/releases/tag/v0.1.19)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
 
 AppRecch runs on your computer. It has no AppRecch account, usage telemetry, hosted vault or notification relay. You can inspect a package or open the sample without configuring a store. A release uses your computer, the selected store and its upload services. Network providers and third-party tools can have their own retention policies.
+
+## Domains and approved versions
+
+[Domains & TLS](domains.md#english-guide) keeps a private, per-client metadata inventory in `domains.json`. It sits outside vault encryption and does not enter AppRecch backups. No private key, certificate file or provider credential is stored by this module. Manual and explicitly enabled automatic checks use OS resolution and a direct TLS connection. The resolver and endpoint can see routine DNS and TLS metadata. No HTTP request is sent, so these checks do not appear in recent HTTP activity. Offline mode blocks new checks. The automatic status setting also pauses scheduled checks. Local reminders use saved dates. JSON exports disclose service details, while calendar entries and system notifications omit hostnames.
+
+[Releasing an approved Apple version](apple-release.md) uses the selected local account. AppRecch checks the approved version and build before and after a native confirmation, then sends one request directly to Apple. The client folder keeps a minimal duplicate guard outside portable backups.
 
 ## Choose what stays on disk
 
@@ -42,7 +48,9 @@ For default store accounts a temporary override takes precedence over client-spe
 
 ## 中文摘要
 
-- 以下说明适用于 v0.1.18。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
+- 以下说明适用于 v0.1.19。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
 - 保存到本机时，未开启加密的凭据库仍是明文。先分别备份各个客户，再到设置里的「隐私与网络」开启加密。口令至少 12 个字符，遗失无法找回。应用资料、路径、缓存、历史、外部原件、旧备份和主动导出的明文文件需要另行保护。
 - 离线模式阻止新的联网操作。已发出的请求和已启动的第三方进程无法撤回。诊断仅显示最近 20 条请求的服务类别、方法、时间和结果。关机或完全退出后，本机不再轮询商店。
 - 升级与恢复请先用空客户核对数据。上传中断、商店响应丢失或临时编辑清理失败时，先到官方后台核实。请勿把原始日志、配置、凭据、签名文件或真实业务资料贴到公开 Issue。
+
+**桌面端**　[域名与证书](domains.md)按客户在本地保存元数据，位于凭据库加密范围之外，不进入 AppRecch 备份。手动或逐条授权的定时检查使用系统解析和直连 TLS，解析器和目标可见常规连接信息。检查不发送 HTTP 请求，因此不会出现在最近 HTTP 活动中。离线模式阻止新检查，关闭自动刷新会暂停定时检查。系统通知和日历隐藏域名，JSON 报告包含业务信息。手动发布已审核的苹果版本时，AppRecch 使用所选本地账号直连苹果，系统确认前后分别核对版本及构建。客户目录保存防重标记，不进入迁移备份。

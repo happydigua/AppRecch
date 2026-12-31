@@ -43,3 +43,11 @@ agconnect-services.json
 AppRecch-push-*
 *.apprecch-backup-*
 crates/desktop/binaries/
+# Local TLS inventory and user exports
+domains.json
+AppRecch-TLS*.ics
+AppRecch-TLS*.json
+*.crt
+*.der
+!crates/core/src/testdata/test-cert.der
+!crates/core/tests/fixtures/test-cert.der

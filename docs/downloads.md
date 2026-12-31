@@ -39,4 +39,4 @@ Download from [official releases](https://github.com/happydigua/AppRecch/release
 
 For a release that supplies a SHA-256 digest, compare it with the digest of the **same file**. Use `shasum -a 256 <file>` on macOS, `sha256sum <file>` on Linux or `Get-FileHash -Algorithm SHA256 <file>` in PowerShell. If no trusted digest is available, a locally computed value alone cannot establish authenticity. A Tauri updater signature covers its update artifact. Check operating-system signing and macOS notarization separately. Leave system protections enabled.
 
-请从[官方发布页](https://github.com/happydigua/AppRecch/releases/latest)下载，核对版本、系统和处理器。若官方提供摘要，请核对同一个文件的 SHA-256。更新签名、系统代码签名和 macOS 公证是不同检查。升级或卸载前，先为各个客户分别备份并验证恢复，单独保护外部原件及手动导出的文件。[隐私与恢复说明](privacy.md#中文摘要)列出了 v0.1.18 的保存范围。
+请从[官方发布页](https://github.com/happydigua/AppRecch/releases/latest)下载，核对版本、系统和处理器。若官方提供摘要，请核对同一个文件的 SHA-256。更新签名、系统代码签名和 macOS 公证是不同检查。升级或卸载前，先为各个客户分别备份并验证恢复，单独保护外部原件及手动导出的文件。[隐私与恢复说明](privacy.md#中文摘要)列出了 v0.1.19 的保存范围。

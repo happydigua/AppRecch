@@ -1,5 +1,7 @@
 # AppRecch 桌面发布逐店复盘
 
+**v0.1.19 补充**　[苹果审核后发布](apple-release.md)支持对等待开发者发布的 iOS 及 macOS 版本单独确认。已通过模拟接口测试，未对生产应用发起实际操作。以下 v0.1.18 的历史验收数据保持不变。
+
 [对比基线 v0.1.17](https://github.com/happydigua/AppRecch/releases/tag/v0.1.17) · [产品规划](product-roadmap.md) · [发布引擎](../crates/core/src/release.rs) · [渠道注册表](../crates/core/src/store.rs) · [适配器与测试](../crates/core/src/adapters/)
 
 **复盘结论**　18 个商店入口中有 15 个实现传包提审，7 个实现定时。应用宝只有待核实的查询实现，另 2 个入口需手动办理。微信、支付宝与抖音小程序另计。上传、提交、通过和已上架是不同结果。任何一个步骤成功都不能作为后续步骤成功的证据。

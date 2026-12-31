@@ -5,6 +5,8 @@
 //! into a 20-minute ES256 token. Apple's API has no call that returns
 //! rejection reasons; only the state is available.
 
+pub mod manual;
+
 use md5::Digest;
 use serde_json::{json, Value};
 
@@ -659,6 +661,7 @@ impl Adapter for Apple {
             app_name,
             version_name: str_of(&a["versionString"]),
             version_code,
+            build_number: build_inc.and_then(|inc| str_of(&inc["attributes"]["version"])),
             status: (!raw.is_empty()).then(|| map_state(&raw)),
             raw_status: raw,
             reason: build_note,

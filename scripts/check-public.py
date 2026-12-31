@@ -21,7 +21,7 @@ FORBIDDEN = re.compile(
     rb"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b"
     rb'|"type"\s*:\s*"service_account"\s*,\s*"project_id"\s*:\s*"[^"]+"'
 )
-PRIVATE = re.compile(r"(?i)(?:\.(?:jks|p12|pfx|pem|p8|key|der|cer|mobileprovision|keystore|age)$|^(?:\.env(?:\..*)?|apprecch\.toml|apprecch\.json|apps\.json|clients\.json|secrets\.json|google-services\.json|agconnect-services\.json)$)")
+PRIVATE = re.compile(r"(?i)(?:\.(?:jks|p12|pfx|pem|p8|key|der|cer|crt|mobileprovision|keystore|age)$|^(?:\.env(?:\..*)?|apprecch\.toml|apprecch\.json|apps\.json|clients\.json|domains\.json|AppRecch-TLS.*\.(?:ics|json)|secrets\.json|google-services\.json|agconnect-services\.json)$)")
 # Only these exact lines from the AWS signing example and mock JSON parser.
 EXAMPLE_LINES = {
     "crates/core/src/cloud.rs": "48c895be15d51c1f607da5ba24fdb828e0bb2c7cd2e42cb7dc7547baef3823d0",

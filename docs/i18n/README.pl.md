@@ -49,7 +49,7 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 
 Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
 
-**v0.1.18** · [Prywatność i sieć](../privacy.md) · [Sprawdzanie pakietu offline](../store-release-audit.md)
+**v0.1.19** · [Domeny i certyfikaty](../domains.md) · [App Store · Opublikuj tę wersję](../apple-release.md) · [Prywatność i sieć](../privacy.md) · [Sprawdzanie pakietu offline](../store-release-audit.md)
 
 Użyj danych logowania do sklepów tylko w tej sesji lub zapisz je na komputerze. Najpierw utwórz kopię. Hasło od 12 znaków szyfruje zapisane dane logowania, informacje dla recenzentów i zarządzane pliki podpisów wszystkich klientów. Zewnętrzne oryginały i stare kopie pozostają bez zmian. Utraconego hasła nie można odzyskać.
 

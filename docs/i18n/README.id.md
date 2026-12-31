@@ -49,7 +49,7 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 
 Operasi daring terhubung langsung ke layanan yang dipilih. Tim AppRecch tidak menyimpan kredensial Anda.
 
-**v0.1.18** · [Privasi dan jaringan](../privacy.md) · [Periksa paket secara luring](../store-release-audit.md)
+**v0.1.19** · [Domain dan sertifikat](../domains.md) · [App Store · Rilis versi ini](../apple-release.md) · [Privasi dan jaringan](../privacy.md) · [Periksa paket secara luring](../store-release-audit.md)
 
 Gunakan kredensial toko untuk sesi ini saja atau simpan di komputer ini. Cadangkan dahulu. Gunakan frasa minimal 12 karakter untuk mengenkripsi kredensial tersimpan, data peninjauan dan berkas tanda tangan yang dikelola untuk semua klien. Berkas asli eksternal dan cadangan lama tetap sama. Frasa yang hilang tidak dapat dipulihkan.
 

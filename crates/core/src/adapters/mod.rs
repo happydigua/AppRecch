@@ -4,6 +4,7 @@
 
 mod amazon;
 mod apple;
+pub use apple::manual as apple_release;
 mod google;
 mod honor;
 mod huawei;
@@ -152,6 +153,9 @@ pub struct RemoteState {
     pub app_name: Option<String>,
     pub version_name: Option<String>,
     pub version_code: Option<i64>,
+    /// Apple CFBundleVersion may contain dots or leading zeros.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_number: Option<String>,
     /// The version users can download now, where the store reports it apart
     /// from `version_*` (which may be one in review or rejected).
     #[serde(default, skip_serializing_if = "Option::is_none")]

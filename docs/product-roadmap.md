@@ -8,7 +8,7 @@
 
 **English overview**
 
-AppRecch is a local-first desktop companion for developers who manage and release apps across platforms. Our first priorities are protecting credentials, preventing duplicate submissions and making a first offline package check useful without an account. Finish dependable store submissions and review tracking first. Local SSL certificate management is the next new module. Developers choose markets per app, independently of their language and location. A standalone mobile app is on hold. Optional event forwarding would require an official webhook and must never require developer credentials. The [current license](../LICENSE) governs use.
+AppRecch is a local-first desktop companion for developers who manage and release apps across platforms. Our first priorities are protecting credentials, preventing duplicate submissions and making a first offline package check useful without an account. Finish dependable store submissions and review tracking first. AppRecch v0.1.19 includes [local domain and TLS management](domains.md#english-guide). Developers choose markets per app, independently of their language and location. A standalone mobile app is on hold. Optional event forwarding would require an official webhook and must never require developer credentials. The [current license](../LICENSE) governs use.
 
 ## 产品方向
 
@@ -60,7 +60,7 @@ AppRecch is a local-first desktop companion for developers who manage and releas
 
 ## 优先级与执行顺序
 
-**先把桌面应用商店发布做好，下一项新增功能是本地 SSL 证书管理。** 凭据保护、隔离、备份与恢复贯穿发布工作，不等待其他功能完成。按[逐店复盘](store-release-audit.md)处理阻断项。下列编号用于关联 Issue、测试和变更记录，阶段不绑定版本号。
+**优先保障应用商店发布的可靠性，同时验收本地 SSL 证书与域名管理。** 凭据保护、隔离、备份与恢复贯穿发布工作，不等待其他功能完成。按[逐店复盘](store-release-audit.md)处理阻断项。下列编号用于关联 Issue、测试和变更记录，阶段不绑定版本号。
 
 | 顺序 | 用户能完成的事 | 对应工作 | 进入下一阶段的条件 |
 | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ AppRecch is a local-first desktop companion for developers who manage and releas
 | P0-05 首次使用 | [安装说明](downloads.md#installers)、无凭据体检、虚构样例、脱敏摘要、本地建档与恢复入口 | 签名安装包的干净安装、升级和卸载 |
 | P0-06 全球体验 | 目标商店按市场独立勾选、按应用选择侧栏模块。新增时区、夏令时选择和 17 语种回归 | 真实系统辅助技术、高对比度和 Linux 原生桌面 |
 
-SSL 仍是下一项独立模块。暂缓移动端和服务端转发，维持开发者自行控制凭据的边界。
+**v0.1.19**　[本地 SSL 证书与域名管理](domains.md)和[苹果审核后手动发布](apple-release.md)纳入桌面端。暂缓移动端和服务端转发，维持开发者自行控制凭据的边界。
 
 ### P0-01　数据透明与离线控制 · 完善并新增
 
@@ -152,11 +152,18 @@ SSL 仍是下一项独立模块。暂缓移动端和服务端转发，维持开�
 
 ### SSL 证书与域名
 
-P1-05 的首个完整场景是检查一个域名对哪些应用有影响。应用可以共用域名，同一域名也可以同时承担官网、API、隐私政策等不同用途。
+P1-05 的首个完整场景是检查一个域名对哪些应用有影响。此模块内的 P0 与 P1 在 v0.1.19 合并实现。使用步骤见[域名与证书](domains.md)。
+
+| 模块优先级 | 本地实现 | 边界 |
+| --- | --- | --- |
+| P0 | 多应用关联、按客户隔离、直连 TLS 验证、到期分级、工作台提醒和证书变更对比 | 自动检查逐条授权，只代表当前连接节点 |
+| P1 | 离线公有证书解析、CDN 与源站拆分、注册日期、批量导入、系统通知、ICS 和 JSON | 不引入私钥、云账号、远程探测或后台托管 |
+
+**使用流程**
 
 1. 先由用户录入域名及用途，或从应用档案提取候选主机名，逐个确认。只保存所需的主机、端口和关联信息，不保留 URL 中的账号、查询参数和令牌。
 2. 分开记录域名注册到期日与线上 TLS 证书到期日。域名可以手动登记。仅对用户启用的目标检查公开证书，展示主机名匹配、有效期、信任结果和最后检查时间，无需服务器私钥或云账号。
-3. 工作台合并同一故障，列出受影响应用，提供复查和续期入口。续期后重新核验实际对外提供的证书，再解除提醒。使用多节点服务时注明本机观测范围。
+3. 工作台显示待处理数量和优先处理的一项。进入清单查看各条记录影响的应用，按需打开服务商入口。续期后可重新核验实际提供的证书，与文件及上一次不同的证书对比。多节点服务注明本机观测范围。
 
 **验收**　用本地模拟数据覆盖两个应用共用一张证书、域名未到期但证书已过期、证书名称不匹配、服务不可达及续期后仍返回旧证书。网络失败不能误报过期，关闭检查后保留上次观测并显示时间。
 
@@ -224,7 +231,7 @@ P1-05 的首个完整场景是检查一个域名对哪些应用有影响。应�
 4. 按改动核对升级说明、界面、README、能力表和隐私清单。用户数据格式变化要附迁移、恢复与失败处理方案。任何测试样本和截图都不携带真实业务资料。
 5. 合并时标记编号的进展和证据。发布后才把能力移入「当前能力」并更新基线。仅有模拟测试时写明验证范围。复盘真实故障和自愿反馈后调整优先级，不复用已交付编号。
 
-**当前迭代**　桌面发布、凭据保护、多客户隔离和三平台自动化回归的结果见[本轮进度](#本轮进度)。后续按商店权限及可用签名条件，继续进行[真实环境验收](store-release-audit.md#本轮验证与边界)。下一项独立模块为本地 SSL 证书与域名管理，移动端继续暂缓。
+**当前迭代**　桌面发布、凭据保护、多客户隔离和三平台自动化回归的结果见[本轮进度](#本轮进度)。后续按商店权限及可用签名条件，继续进行[真实环境验收](store-release-audit.md#本轮验证与边界)。持续验证各桌面系统的通知权限、文件拖放、系统日历和休眠恢复。移动端继续暂缓。
 
 ## 分发与授权
 

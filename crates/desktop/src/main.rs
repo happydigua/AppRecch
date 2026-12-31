@@ -1,6 +1,9 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod approved;
+mod domains;
+
 use apprecch_core::adapters::{self, ListedApp, QueryRow, RemoteState, StoreError, Verified};
 use apprecch_core::creds::{self, CredentialSet, Keychain, SetStatus, Values, Vault};
 use apprecch_core::http::UreqTransport;
@@ -1021,6 +1024,7 @@ static PICKED:std::sync::Mutex<Option<ConfigSelection>>=std::sync::Mutex::new(No
 fn clear_local_session(){
     network::clear_recent();
     protection::clear_session();
+    domains::forget(true);
     *PICKED.lock().unwrap()=None;
     *LAST_IMPORT.lock().unwrap()=None;
 }
@@ -2110,11 +2114,19 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|_, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event { domains::remember(drop); }
+        })
+        .on_webview_event(|_, event| {
+            if let tauri::WebviewEvent::DragDrop(drop) = event { domains::remember(drop); }
+        })
         .setup(|app| {
             start_watcher(app.handle().clone());
+            domains::watch(app.handle().clone());
             std::thread::spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(30));
                 let _=protection::epoch();
+                domains::forget(false);
                 let mut picked=PICKED.lock().unwrap();
                 if picked.as_ref().is_some_and(|f|f.at.elapsed().as_secs()>=1800){*picked=None;}
             });
@@ -2123,6 +2135,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             license_text,
+            approved::release_approved_version,
+            domains::domains_action, domains::domains_preview, domains::domains_file,
+            domains::domains_export, domains::domains_language,
             get_watch,
             set_watch,
             import_config_live,

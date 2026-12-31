@@ -28,6 +28,7 @@ pub mod push;
 pub mod signing;
 pub mod status;
 pub mod store;
+pub mod tls;
 
 pub use status::Status;
 

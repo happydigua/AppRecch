@@ -49,7 +49,7 @@ Supporto trasparente basato sulle API ufficiali:
 
 Le operazioni online si collegano direttamente al servizio scelto. Il team di AppRecch non custodisce le tue credenziali.
 
-**v0.1.18** · [Privacy e rete](../privacy.md) · [Controllo pacchetti offline](../store-release-audit.md)
+**v0.1.19** · [Domini e certificati](../domains.md) · [App Store · Pubblica questa versione](../apple-release.md) · [Privacy e rete](../privacy.md) · [Controllo pacchetti offline](../store-release-audit.md)
 
 Usa le credenziali degli store per questa sessione o salvale sul computer. Esegui prima un backup. Usa almeno 12 caratteri per cifrare credenziali, dati di revisione e file di firma gestiti di tutti i clienti. Gli originali esterni e i vecchi backup restano invariati. La frase persa non è recuperabile.
 

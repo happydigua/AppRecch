@@ -501,6 +501,9 @@ const currentClient = () => state.clients.clients.find((c) => c.id === state.cli
 
 // Everything shown belongs to the current client: reload it all.
 async function switchClient(id) {
+  approvedResults.clear();
+  approvedBusy="";
+  domainCenter.reset();
   clientEpoch++;
   state.clients = await invoke("set_current_client", { id });
   clientEpoch++;
@@ -529,6 +532,7 @@ async function switchClient(id) {
   state.mp = { loaded: false, items: [], env: state.mp.env, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} };
   state.push = { app: null, channels: state.push.channels, statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null };
   await loadCreds();
+  await domainCenter.load();
   renderSidebar();
   await render();
   refreshStatus(currentApp());
@@ -564,6 +568,7 @@ async function loadLang(lang) {
   const strings = lang === FALLBACK ? state.fallback : await fetchJson(`locales/${lang}.json`);
   state.strings = { ...state.fallback, ...strings };
   state.lang = lang;
+  if (window.__TAURI__?.core) invoke("domains_language", {notice: t("tls.notifyText")}).catch(() => {});
   document.documentElement.lang = lang;
   document.documentElement.dir = lang.startsWith("ar") ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
@@ -733,6 +738,8 @@ function updateNavBadges() {
     (r) => r.state?.status === "rejected" || (!r.state && !["not_configured", "no_package", "unsupported"].includes(r.error.kind))
   ).length;
   setBadge("#badge-dashboard", attn ? String(attn) : "", "danger");
+  const tlsCount = domainCenter.count();
+  setBadge("#badge-domains", tlsCount ? String(tlsCount) : "", "warn");
   setBadge("#badge-apps", state.lib.apps.length ? String(state.lib.apps.length) : "", "neutral");
   const configured = state.credStatus.filter((c) => c.configured).length;
   setBadge("#badge-stores", configured ? String(configured) : "", "neutral");
@@ -3063,6 +3070,7 @@ async function scanAppPackageDir(app, autoPick = false) {
 window.__TAURI__?.event?.listen("tauri://drag-drop", async (e) => {
   const paths = e.payload?.paths || [];
   if (!paths.length) return;
+  if (location.hash.split("/")[0] === "#domains") return domainCenter.drop(paths);
   // Signing files go to the signing vault (and .json too while on that page).
   const onSigning = (location.hash || "").startsWith("#signing");
   const sig = paths.find((p) => /\.(jks|keystore|p12|pfx|mobileprovision|provisionprofile|p7b|p8|cer|crt|der)$/i.test(p) || (onSigning && /\.(json|pem)$/i.test(p)));
@@ -3311,6 +3319,7 @@ function wireLicense(text) {
 // ---------- pages ----------
 const pages = {
   async inspect() { return inspectionCard(); },
+  async domains() { return domainCenter.page(); },
   async dashboard() {
     await loadCreds();
     const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
@@ -3380,9 +3389,9 @@ const pages = {
           return `<tr><th scope="row">${link}</th><td><span class="pill ${soft ? "s-unknown" : "s-rejected"}">${esc(t(soft ? "dash.notReady" : "dash.error"))}</span></td>
             <td colspan="2" class="${soft ? "muted" : "bad"}">${esc(errText(r.error))}${lastSuccessfulStatus(r)}</td><td>${action(r)}</td></tr>`;
         }
-        const ver = [s.version_name, s.version_code != null ? `(${s.version_code})` : ""].filter(Boolean).join(" ");
+        const ver = [s.version_name, s.build_number ? `(${s.build_number})` : s.version_code != null ? `(${s.version_code})` : ""].filter(Boolean).join(" ");
         return `<tr><th scope="row">${link}</th><td>${pill(s.status || "no_api")}</td><td class="muted" title="${esc(s.raw_status || "")}">${esc(formatRawStatus(s.raw_status) || "-")}</td>
-          <td class="mono">${esc(ver || "-")}</td><td class="${s.reason && s.status === "rejected" ? "bad" : "muted"}">${esc(s.status === "live" ? "" : formatReason(s.reason) || (s.status ? "" : t("dash.noStatusApi")))}</td></tr>`;
+          <td class="mono">${esc(ver || "-")}</td><td class="${s.reason && s.status === "rejected" ? "bad" : "muted"}">${esc(s.status === "live" ? "" : formatReason(s.reason) || (s.status ? "" : t("dash.noStatusApi")))}${approvedButton(app,r)}</td></tr>`;
       })
       .join("");
     const pkgs = [
@@ -3884,14 +3893,14 @@ const pages = {
       status = `<div class="${["not_configured", "no_package", "unsupported"].includes(k) ? "muted" : "bad"}">${esc(errText(row.error))}</div>${lastSuccessfulStatus(row)}${fix}`;
     } else {
       const r = row.state;
-      const ver = [r.version_name, r.version_code != null ? `(${r.version_code})` : ""].filter(Boolean).join(" ");
+      const ver = [r.version_name, r.build_number ? `(${r.build_number})` : r.version_code != null ? `(${r.version_code})` : ""].filter(Boolean).join(" ");
       status = `<div class="kv">
         <span class="muted">${esc(t("col.status"))}</span><span>${pill(r.status || "no_api")}</span>
         <span class="muted">${esc(t("col.raw"))}</span><span title="${esc(r.raw_status || "")}">${esc(formatRawStatus(r.raw_status) || "—")}</span>
         <span class="muted">${esc(t("col.version"))}</span><span class="mono">${esc(ver || "—")}</span>
         <span class="muted">${esc(t("det.storeApp"))}</span><span>${esc([r.app_name, r.app_id].filter(Boolean).join(" · ") || "—")}</span>
         <span class="muted">${esc(t("det.reason"))}</span><span class="${r.reason && r.status === "rejected" ? "bad" : "muted"}">${esc(formatReason(r.reason) || (r.status ? t("det.noReason") : t("dash.noStatusApi")))}</span>
-      </div>`;
+      </div>${approvedButton(app,row)}`;
     }
     const caps = Object.entries({
       ...s.capabilities,
@@ -4960,6 +4969,8 @@ const pages = {
 // ---------- wiring after each render ----------
 let listingsTimer;
 function wire(page) {
+  if (page === "dashboard" || page === "detail") wireApproved();
+  if (page === "domains") domainCenter.wire();
   if (page === "settings") wirePrivacy();
   wireInspection();
   $("#start-local")?.addEventListener("click", () => startManual());
@@ -6427,6 +6438,71 @@ async function installAvailableUpdate() {
   }
 }
 
+// Only Apple's explicit pending-developer-release state is actionable. A
+// cache entry is a hint, never sufficient authority for the release itself.
+const approvedResults = new Map();
+let approvedBusy = "";
+function approvedSelection(app,row) {
+  const s=row?.state, store=row?.store;
+  if (!app || row?.error || !["app_store","mac_app_store"].includes(store) ||
+      !app.stores.includes(store) || s?.raw_status!=="PENDING_DEVELOPER_RELEASE" ||
+      s.status!=="pending" || !s.app_id || !s.version_name) return null;
+  const bundle=(store==="mac_app_store" && app.macos_bundle_id?.trim()) || app.ios_bundle_id?.trim();
+  if (!bundle || s.package!==bundle || s.store!==store) return null;
+  return {client:state.clients.current,app:app.id,store,account:accountFor(app,"apple")||"default",
+    bundle,apple_id:s.app_id,version:s.version_name,build:s.build_number || s.version_code?.toString() || null};
+}
+function approvedButton(app,row) {
+  const target=approvedSelection(app,row);
+  if(!target)return "";
+  const key=JSON.stringify(target), result=approvedResults.get(key);
+  if(result && Date.now()-result.time<900000) return `<div class="small wrap" role="status">${esc(t(result.message))}</div>`;
+  const disabled=state.privacy.locked || state.privacy.network.offline || approvedBusy || state.querying;
+  return `<div class="approved-actions"><button class="btn sm primary" data-approved="${target.store}" ${disabled?"disabled":""}>${esc(t(approvedBusy===key?"cr.checking":"approved.action"))}</button></div>`;
+}
+function wireApproved() {
+  const app=currentApp();
+  if(!app)return;
+  for(const button of $$("[data-approved]")) {
+    const store=button.dataset.approved;
+    const selected=()=>approvedSelection(currentApp(),state.statusByApp[app.id]?.rows.find(r=>r.store===store));
+    const target=selected();
+    if(!target)continue;
+    const key=JSON.stringify(target);
+    button.onclick=async()=>{
+      if(approvedBusy || state.querying || state.privacy.locked || state.privacy.network.offline || button.disabled)return;
+      if(!button.isConnected || JSON.stringify(selected())!==key)return toast(t("approved.changed"));
+      const epoch=clientEpoch;
+      const active=()=>epoch===clientEpoch && currentApp()?.id===app.id;
+      button.disabled=true;
+      approvedBusy=key;
+      button.textContent=t("cr.checking");
+      let refresh=false;
+      try {
+        const sent=await invoke("release_approved_version",{target,lang:state.lang});
+        if(sent && active()) {
+          approvedResults.set(key,{time:Date.now(),message:"approved.sent"});
+          toast(t("approved.sent"));
+          refresh=true;
+        }
+      }catch(err) {
+        if(active()) {
+          const code=typeof err==="string" && err.startsWith("approved.")?err:"";
+          if(code==="approved.uncertain" || code==="approved.recent")
+            approvedResults.set(key,{time:Date.now(),message:code});
+          refresh=["approved.changed","approved.uncertain","approved.recent"].includes(code);
+          toast(code?t(code):errText(err));
+        }
+      }finally{
+        if(approvedBusy===key)approvedBusy="";
+        if(active() && refresh)await refreshStatus(app,[store],true);
+        if((location.hash||"#dashboard")==="#dashboard" || location.hash.startsWith("#detail/"))render();
+      }
+    };
+  }
+}
+
+
 // ---------- router ----------
 let renderSequence = 0;
 async function render() {
@@ -6448,7 +6524,7 @@ async function render() {
     const badges = [state.privacy.locked && "locked",state.privacy.network.offline && "offline",state.privacy.temporary.length && "session"].filter(Boolean);
     const status = badges.length && page !== "settings" ? `<div class="notice small"><a href="#settings">${badges.map(k=>esc(t("priv."+k))).join(" · ")}</a></div>` : "";
     const inspect = currentApp() && page === "dashboard" ? `<div class="row" style="justify-content:flex-end"><a href="#inspect">${esc(t("inspect.title"))} →</a></div>` : "";
-    main.innerHTML = status + updateBannerHtml() + inspect + body;
+    main.innerHTML = status + updateBannerHtml() + (page === "dashboard" ? domainCenter.banner() : "") + inspect + body;
     wireUpdateBanner();
     wire(page);
     updateNavBadges();
@@ -6488,6 +6564,7 @@ async function boot() {
     ]);
     for (const [id, c] of Object.entries(cache || {})) state.statusByApp[id] = fromCache(c);
     await loadCreds();
+    await domainCenter.init();
     renderSidebar();
     if ($("#brand-ver")) $("#brand-ver").textContent = "v" + state.info.version;
     $("#foot-version").textContent = t("foot.version", { v: state.info.version });

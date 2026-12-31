@@ -49,7 +49,7 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
 
-**v0.1.18** · [Gizlilik ve ağ](../privacy.md) · [Çevrimdışı paket denetimi](../store-release-audit.md)
+**v0.1.19** · [Alan adları ve sertifikalar](../domains.md) · [App Store · Bu sürümü yayımla](../apple-release.md) · [Gizlilik ve ağ](../privacy.md) · [Çevrimdışı paket denetimi](../store-release-audit.md)
 
 Mağaza kimlik bilgilerini yalnızca bu oturumda kullanın veya bu bilgisayara kaydedin. Önce yedek alın. Tüm müşterilerin kayıtlı kimlik bilgilerini, inceleme verilerini ve yönetilen imza dosyalarını en az 12 karakterlik parolayla şifreleyin. Harici asıllar ve eski yedekler değişmez. Kaybolan parola kurtarılamaz.
 

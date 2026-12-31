@@ -49,7 +49,7 @@ Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 
 Onlineaktionen verbinden sich direkt mit dem gewählten Dienst. Das AppRecch-Team verwahrt keine Zugangsdaten.
 
-**v0.1.18** · [Datenschutz und Netzwerk](../privacy.md) · [Offline-Paketprüfung](../store-release-audit.md)
+**v0.1.19** · [Domains & Zertifikate](../domains.md) · [App Store · Diese Version freigeben](../apple-release.md) · [Datenschutz und Netzwerk](../privacy.md) · [Offline-Paketprüfung](../store-release-audit.md)
 
 Zugangsdaten für Stores nur in dieser Sitzung verwenden oder lokal speichern. Zuerst sichern. Eine Passphrase ab 12 Zeichen verschlüsselt Zugangsdaten, Prüfinformationen und verwaltete Signaturdateien aller Kunden. Externe Originale und alte Sicherungen bleiben unverändert. Verlorene Passphrasen sind nicht wiederherstellbar.
 
