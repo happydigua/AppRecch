@@ -49,6 +49,8 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 
 Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
 
+**v0.1.20** · Na stronie narzędzi AI znajdziesz przykłady poleceń do sprawdzenia i zatwierdzenia ustawień miniprogramów. Włącz wysyłanie wersji deweloperskich WeChat dla projektu i potwierdzaj każdą wysyłkę. Sprawdź lokalną historię i otwórz WeChat, aby zgłosić wersję do weryfikacji lub ją opublikować. Sprawdź dostępność w App Store według kraju lub regionu. Poprawiono linki do konsol powiadomień. Kliknij numer wersji, aby ponownie przeczytać listę zmian.
+
 **v0.1.19** · [Domeny i certyfikaty](../domains.md) · [App Store · Opublikuj tę wersję](../apple-release.md) · [Prywatność i sieć](../privacy.md) · [Sprawdzanie pakietu offline](../store-release-audit.md)
 
 Użyj danych logowania do sklepów tylko w tej sesji lub zapisz je na komputerze. Najpierw utwórz kopię. Hasło od 12 znaków szyfruje zapisane dane logowania, informacje dla recenzentów i zarządzane pliki podpisów wszystkich klientów. Zewnętrzne oryginały i stare kopie pozostają bez zmian. Utraconego hasła nie można odzyskać.

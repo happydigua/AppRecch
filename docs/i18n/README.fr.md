@@ -49,6 +49,8 @@ Prise en charge transparente basée sur les API officielles :
 
 Les opérations en ligne contactent directement le service choisi. L’équipe AppRecch n’héberge pas vos identifiants.
 
+**v0.1.20** · La page des outils d’IA propose des exemples à copier pour vérifier et confirmer les réglages des mini-programmes. Activez les envois de développement WeChat par projet et confirmez chaque envoi. Consultez l’historique local et ouvrez WeChat pour la validation et la publication. Vérifiez la disponibilité sur l’App Store par pays ou région. Les liens des consoles de notifications ont été corrigés. Cliquez sur la version pour relire les nouveautés.
+
 **v0.1.19** · [Domaines et certificats](../domains.md) · [App Store · Publier cette version](../apple-release.md) · [Confidentialité et réseau](../privacy.md) · [Contrôle de paquet hors ligne](../store-release-audit.md)
 
 Utilisez les identifiants des boutiques pour cette session ou enregistrez-les sur cet ordinateur. Sauvegardez d’abord. Une phrase de 12 caractères minimum chiffre les identifiants, les données de validation et les fichiers de signature gérés de tous les clients. Les originaux externes et les anciennes sauvegardes restent inchangés. Toute phrase perdue est irrécupérable.

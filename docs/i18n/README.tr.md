@@ -49,6 +49,8 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
 
+**v0.1.20** · Yapay zekâ araçları sayfasında mini program ayarlarını önizleyip onaylamak için örnek komutlar bulabilirsiniz. WeChat geliştirme sürümü yüklemelerini proje bazında açın ve her yüklemeyi onaylayın. Yerel geçmişi görüntüleyin, inceleme ve yayın için WeChat’i açın. Ülke veya bölgeye göre App Store durumunu kontrol edin. Bildirim konsolu bağlantıları düzeltildi. Yenilikleri tekrar görmek için sürüm numarasına tıklayın.
+
 **v0.1.19** · [Alan adları ve sertifikalar](../domains.md) · [App Store · Bu sürümü yayımla](../apple-release.md) · [Gizlilik ve ağ](../privacy.md) · [Çevrimdışı paket denetimi](../store-release-audit.md)
 
 Mağaza kimlik bilgilerini yalnızca bu oturumda kullanın veya bu bilgisayara kaydedin. Önce yedek alın. Tüm müşterilerin kayıtlı kimlik bilgilerini, inceleme verilerini ve yönetilen imza dosyalarını en az 12 karakterlik parolayla şifreleyin. Harici asıllar ve eski yedekler değişmez. Kaybolan parola kurtarılamaz.

@@ -197,6 +197,7 @@ function localizeApiError(msg) {
 
 function errText(e) {
   const why = typeof e === "string" ? e : e?.message || e?.detail;
+  if (["err.openBrowser","mp.changed","mp.identity","mp.uncertain","mp.keyMissing","mp.dirMissing","mp.moveKey","mp.invalidProject","mp.shellChars"].includes(why)) return t(why);
   if (["network_offline", "network_disabled", "vault_locked", "vault_changed", "unlock_failed", "vault_damaged", "passphrase_short", "session_changed"].includes(why))
     return t("priv." + ({ network_offline: "offline", network_disabled: "disabled", vault_locked: "locked", passphrase_short: "notice" }[why] || "failed"));
   if (!e) return "";
@@ -403,7 +404,10 @@ document.addEventListener("click", (e) => {
   const ext = e.target.closest?.("[data-open-url]");
   if (ext) {
     e.preventDefault();
-    invoke("open_url", { url: ext.dataset.openUrl }).catch((err) => toast(errText(err)));
+    invoke("open_url", { url: ext.dataset.openUrl }).catch((err) => {
+      const hint = err === "network_disabled" ? `${t("priv.title")} · ${t("priv.links")} · ` : "";
+      toast(hint + errText(err));
+    });
     return;
   }
   const a = e.target.closest?.("[data-cred-store]");
@@ -501,6 +505,7 @@ const currentClient = () => state.clients.clients.find((c) => c.id === state.cli
 
 // Everything shown belongs to the current client: reload it all.
 async function switchClient(id) {
+  $("#regions-dialog")?.close();
   approvedResults.clear();
   approvedBusy="";
   domainCenter.reset();
@@ -571,6 +576,7 @@ async function loadLang(lang) {
   if (window.__TAURI__?.core) invoke("domains_language", {notice: t("tls.notifyText")}).catch(() => {});
   document.documentElement.lang = lang;
   document.documentElement.dir = lang.startsWith("ar") ? "rtl" : "ltr";
+  if ($("#brand-ver")) $("#brand-ver").title = t("upd.whatsNew");
   document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
   if (state.languages.length && $("#app-switch")?.innerHTML) renderSidebar();
   if (state.info) $("#foot-version").textContent = t("foot.version", { v: state.info.version });
@@ -3937,7 +3943,7 @@ const pages = {
       ].filter(([, v]) => v);
       const metaKv = metaFields.length
         ? `<div class="kv">${metaFields
-            .map(([k, v, mode]) => `<span class="muted">${esc(k)}</span><span class="${mode === true ? "mono" : "wrap"}">${mode === "url" ? `<a href="${esc(v)}" target="_blank" rel="noreferrer">${esc(v)}</a>` : esc(v)}</span>`)
+            .map(([k, v, mode]) => `<span class="muted">${esc(k)}</span><span class="${mode === true ? "mono" : "wrap"}">${mode === "url" && /^https?:\/\//i.test(v) ? `<a href="#" data-open-url="${esc(v)}">${esc(v)}</a>` : esc(v)}</span>`)
             .join("")}</div>`
         : "";
       const shots = d.screenshots || [];
@@ -4002,6 +4008,7 @@ const pages = {
         <section class="card stack">
           <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("det.status"))}</h2>${row?.state ? pill(row.state.status || "no_api") : ""}</div>
           ${status}
+          ${storefronts.button(app,s.id)}
           ${row?.checkedAt ? `<div class="muted small">${esc(t("dash.updated", { time: row.checkedAt.toLocaleString(state.lang) }))}</div>` : ""}
           <div class="muted small">${esc(zh() ? s.note_zh : s.note_en)}</div>
         </section>
@@ -4583,10 +4590,19 @@ const pages = {
 
   async miniprogram() {
     if (!state.mp.loaded) {
+      const mp=state.mp, epoch=clientEpoch;
       const [items, env] = await Promise.all([
-        invoke("mp_list").catch(() => []),
+        invoke("mp_list"),
         invoke("mp_env").catch(() => null),
       ]);
+      if (mp!==state.mp || epoch!==clientEpoch) return "";
+      for (const id of Object.keys(mp.results)) {
+        const current=items.find(m=>m.id===id), prior=mp.items.find(m=>m.id===id);
+        const result=mp.results[id], latest=current?.history?.[0];
+        const isReceipt=latest?.via==="desktop" && latest.operation==="upload" &&
+          latest.version===result.version && latest.at===result.uploaded_at && (latest.state==="uploaded")===result.ok;
+        if (!current || (!isReceipt && JSON.stringify(current.history)!==JSON.stringify(prior?.history))) delete mp.results[id];
+      }
       state.mp.items = items;
       state.mp.env = env;
       state.mp.loaded = true;
@@ -4644,6 +4660,9 @@ const pages = {
           <div class="row" style="justify-content:space-between"><span>${esc(pm.keyLabel)}</span><button type="button" class="btn sm" id="mp-pick-key">${esc(t("mp.pickKeyFile"))}</button></div>
           <textarea name="private_key" id="mp-key-input" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="${esc(hasSavedKey ? t("cr.keepBlank") : pm.keyHint)}"></textarea>
         </label>` : `<div class="muted small">${esc(pm.keyHint)}</div>`}
+        ${ed.platform === "wechat" ? `<label class="row small">
+          <input type="checkbox" name="mcp_upload" ${ed.mcp_upload ? "checked" : ""}>
+          <span>${esc(t("mp.allowMcp"))}</span></label>` : ""}
         <div class="row">
           <button type="submit" class="btn primary">${esc(t("apps.save"))}</button>
           <button type="button" class="btn" id="mp-cancel">${esc(t("cr.cancel"))}</button>
@@ -4661,6 +4680,15 @@ const pages = {
           desc: "",
         };
         const busy = state.mp.busyId === m.id;
+        const blocked = [];
+        if (state.privacy.locked) blocked.push(t("priv.locked"));
+        if (state.privacy.network.offline) blocked.push(t("priv.offline"));
+        if (m.platform==="wechat" && !env.node) blocked.push("Node.js · "+t("mp.envMissing"));
+        if (m.platform==="wechat" && !m.key_configured) blocked.push(t("mp.keyMissing"));
+        if (m.platform==="wechat" && !env.miniprogram_ci) blocked.push("npm i -g miniprogram-ci");
+        if (m.platform==="alipay" && !env.minidev) blocked.push("npm i -g minidev");
+        if (m.platform==="douyin" && !env.tma) blocked.push(t("mp.keyDouyinHint"));
+        const disabled = state.mp.busyId || !det.exists || blocked.length ? "disabled" : "";
         const res = state.mp.results[m.id];
         const verBadge = det.version
           ? `<span class="tag s-live">${esc(t("mp.localVer", { v: det.version }))}${det.version_source ? ` · ${esc(det.version_source)}` : ""}</span>`
@@ -4688,10 +4716,9 @@ const pages = {
             resBox = `<div class="alert ${res.ok ? "ok" : ""}">
               <div>
                 <div class="t1">${esc(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"))}</div>
-                <div class="muted small">${esc(res.ok ? t("mp.uploadNextStep") : (res.output || "").split("\n").slice(-2).join(" "))}</div>
+                ${!res.ok ? `<div class="muted small">${esc(res.output)}</div>` : ""}
               </div>
               <div class="row" style="gap:6px">
-                ${res.ok ? `<a href="#" class="btn sm primary ext-link" data-open-url="${esc(res.console_url)}">${esc(t("mp.goAudit"))} ↗</a>` : ""}
                 <button type="button" class="btn sm" data-mp-clear-res="${esc(m.id)}">×</button>
               </div>
             </div>
@@ -4708,29 +4735,33 @@ const pages = {
                   <span class="muted small">${esc(pm.label)}</span>
                   ${verBadge}
                   ${keyBadge}
+                  ${m.mcp_upload ? `<span class="tag s-live">MCP · ${esc(t("mp.uploadBtn"))}</span>` : ""}
                 </div>
                 <div class="muted small mono" style="margin-top:2px">${esc(m.app_id || "—")} · ${esc(m.upload_dir || det.upload_dir || m.project_dir)}</div>
               </div>
             </div>
             <div class="row" style="gap:6px">
+              ${m.platform==="wechat" ? `<a class="btn sm ext-link" data-open-url="${esc(m.versions_url)}" href="#">${esc(t("mp.goPublish"))} ↗</a>` : ""}
               <a href="#" class="btn sm ext-link" data-open-url="${esc(m.console_url)}">${esc(t("mp.openConsole"))} ↗</a>
               <button type="button" class="btn sm" data-mp-edit="${esc(m.id)}">${esc(t("apps.edit"))}</button>
               <button type="button" class="btn sm" data-mp-del="${esc(m.id)}">${esc(t("cr.delete"))}</button>
             </div>
           </div>
           ${!det.exists ? `<div class="alert warn small">${esc(t("mp.dirMissing"))}</div>` : ""}
+          ${blocked.length ? `<div class="notice small">${esc(blocked.join(" · "))}</div>` : ""}
           <div class="row" style="gap:8px;align-items:center">
             <input type="text" class="mono" style="width:130px" data-mp-ver="${esc(m.id)}" value="${esc(draft.version)}" placeholder="1.0.0" ${busy ? "disabled" : ""}>
             <button type="button" class="btn sm" data-mp-bump="${esc(m.id)}" title="${esc(t("mp.bumpTitle"))}" ${busy ? "disabled" : ""}>+0.0.1</button>
             <input type="text" style="flex:1;min-width:180px" data-mp-desc="${esc(m.id)}" value="${esc(draft.desc)}" placeholder="${esc(t("mp.descPlaceholder"))}" ${busy ? "disabled" : ""}>
-            <button type="button" class="btn primary" data-mp-upload="${esc(m.id)}" ${busy || !det.exists ? "disabled" : ""}>${esc(busy ? t("mp.uploading") : t("mp.uploadBtn"))}</button>
-            ${m.platform === "wechat" ? `<button type="button" class="btn" data-mp-preview="${esc(m.id)}" ${busy || !det.exists ? "disabled" : ""}>${esc(t("mp.previewBtn"))}</button>` : ""}
+            <button type="button" class="btn primary" data-mp-upload="${esc(m.id)}" ${disabled}>${esc(busy ? t("mp.uploading") : t("mp.uploadBtn"))}</button>
+            ${m.platform === "wechat" ? `<button type="button" class="btn" data-mp-preview="${esc(m.id)}" ${disabled}>${esc(t("mp.previewBtn"))}</button>` : ""}
           </div>
           <div class="row muted small" style="justify-content:space-between">
             <div>${det.modified_at ? esc(t("mp.dirUpdated", { time: fmtTime(det.modified_at) })) : ""}</div>
             ${lastLine}
           </div>
           ${resBox}
+          ${miniHistory(m,fmtTime)}
         </article>`;
       })
       .join("");
@@ -4750,14 +4781,9 @@ const pages = {
       <div class="stack">${cards}</div>`;
   },
 
-  async settings() {
-    state.privacy = await invoke("privacy_state");
-    const i = state.info;
-    const pref = localStorage.getItem("langPref") || "system";
-    const themePref = localStorage.getItem("themePref") || "system";
-    const [cli, clients, watch, license] = await Promise.all([
-      invoke("cli_status"), invoke("mcp_clients"), invoke("get_watch").catch(() => null), invoke("license_text"),
-    ]);
+  async ai() {
+    const [cli, clients] = await Promise.all([invoke("cli_status"), invoke("mcp_clients")]);
+    const configured = clients.filter(c => c.state === "added").map(c => c.name);
     // Absolute path, so the AI tool finds it whatever its PATH is.
     const cmd = cli.path || "apprecch";
     const q = (p) => (/\s/.test(p) ? `"${p}"` : p);
@@ -4772,6 +4798,56 @@ const pages = {
           <button class="btn sm" data-copy="${idx}">${esc(t("set.copy"))}</button></div><pre class="code" id="snip-${idx}">${esc(code)}</pre></div>`
       )
       .join("");
+    const prompts = [
+      "ai.verify", "ai.mini", "ai.history", "ai.upload", "ai.check", "ai.cached", "ai.live",
+    ].map((key, i) => `<article class="ai-prompt">
+        <button type="button" data-copy="ask-${i}" class="btn sm" aria-describedby="snip-ask-${i}">${esc(t("set.copy"))}</button>
+        <p id="snip-ask-${i}"><bdi class="mono small">${esc(t(key).split("\n")[0])}</bdi>
+${esc(t(key).split("\n").slice(1).join("\n"))}</p>
+      </article>`).join("");
+    return `<div class="stack ai-page">
+      <div class="head"><div><h1>${esc(t("set.mcp"))}</h1><p class="sub">${esc(t("set.mcpSub"))}</p></div>
+        <button type="button" class="btn" id="ai-refresh">${esc(t("dash.refresh"))}</button>
+      </div>
+      <div class="ai-columns">
+        <section class="card stack">
+          <h2>${esc(t("mcp.oneClick"))}</h2>
+            <div class="stack">
+              <div class="${cli.path ? "notice" : "alert warn"} small" style="overflow-wrap:anywhere">${cli.path ? esc(t("mcp.cliFound", { path: cli.path })) : esc(t("mcp.cliMissing"))}
+                ${cli.bundled && (!cli.path || cli.install_path) ? `<button class="btn sm primary" id="cli-install" data-dest="${esc(cli.install_path || "")}">${esc(t(cli.path ? "mcp.cliUpdate" : "mcp.cliInstall"))}</button>` : ""}
+                ${!cli.path && !cli.bundled ? `<pre class="code">cargo install --path crates/cli</pre>` : ""}</div>
+              <div class="muted small">${esc(t("mcp.oneClickSub"))}</div>
+              <div class="mcp-list">${clients
+                .map(
+                  (c) => `<div class="mcp-row"><div style="min-width:0"><b>${esc(c.name)}</b><div class="muted small mono" style="overflow-wrap:anywhere">${esc(c.path)}</div>${c.error ? `<div class="bad small">${esc(c.error)}</div>` : ""}</div>
+                  ${c.state === "added" ? `<span class="pill s-live">${esc(t("mcp.added"))}</span>` : c.state === "no_cli" || c.state === "unreadable" ? `<span class="pill s-unknown">${esc(t("mcp." + c.state))}</span>` : `<button class="btn sm" data-mcp="${esc(c.id)}">${esc(t(c.state === "no_config" ? "mcp.addNew" : "mcp.add"))}</button>`}</div>
+                  ${state.mcpPlan?.client === c.id ? mcpPlanHtml(state.mcpPlan) : ""}`
+                )
+                .join("")}</div>
+              <details><summary class="small">${esc(t("mcp.manual"))}</summary><div class="stack" style="margin-top:10px">${snippets}</div></details>
+            </div>
+        </section>
+        <section class="card stack ai-guide">
+          <h2>${esc(t("ai.guide"))}</h2>
+          ${configured.length ? `<div class="small ai-ready"><strong>${esc(t("mcp.added"))}</strong> · <bdi>${esc(configured.join(" · "))}</bdi></div>` : ""}
+          <p>${esc(t("ai.start"))}</p>
+          <div class="notice small">${esc(t("ai.privacy"))}</div>
+          ${prompts}
+          <a class="small" href="#miniprogram">${esc(t("nav.miniprogram"))} →</a>
+          <p class="muted small">${esc(t("ai.trouble"))}</p>
+        </section>
+      </div>
+    </div>`;
+  },
+
+  async settings() {
+    state.privacy = await invoke("privacy_state");
+    const i = state.info;
+    const pref = localStorage.getItem("langPref") || "system";
+    const themePref = localStorage.getItem("themePref") || "system";
+    const [watch, license] = await Promise.all([
+      invoke("get_watch").catch(() => null), invoke("license_text"),
+    ]);
     return `
       <div class="head"><div><h1>${esc(t("set.title"))}</h1><div class="muted">${esc(t("set.sub"))}</div></div></div>
       ${privacyCard()}
@@ -4798,21 +4874,7 @@ const pages = {
               .map(([v, n]) => `<button type="button" role="radio" aria-checked="${pref === v}" data-v="${esc(v)}">${esc(n)}</button>`)
               .join("")}</div>
           </section>
-          <details class="card fold" data-fold="mcp" ${foldOpen("mcp")}><summary><h2 style="display:inline;margin:0">${esc(t("set.mcp"))}</h2> <span class="muted small">${esc(t("set.optional"))}</span></summary><p class="muted small">${esc(t("set.mcpSub"))}</p>
-            <div class="stack">
-              <div class="${cli.path ? "notice" : "alert warn"} small" style="overflow-wrap:anywhere">${cli.path ? esc(t("mcp.cliFound", { path: cli.path })) : esc(t("mcp.cliMissing"))}
-                ${!cli.path && cli.bundled ? `<button class="btn sm primary" id="cli-install">${esc(t("mcp.cliInstall"))}</button>` : ""}
-                ${!cli.path && !cli.bundled ? `<pre class="code">cargo install --path crates/cli</pre>` : ""}</div>
-              <div><b>${esc(t("mcp.oneClick"))}</b><div class="muted small">${esc(t("mcp.oneClickSub"))}</div></div>
-              <div class="mcp-list">${clients
-                .map(
-                  (c) => `<div class="mcp-row"><div style="min-width:0"><b>${esc(c.name)}</b><div class="muted small mono" style="overflow-wrap:anywhere">${esc(c.path)}</div>${c.error ? `<div class="bad small">${esc(c.error)}</div>` : ""}</div>
-                  ${c.state === "added" ? `<span class="pill s-live">${esc(t("mcp.added"))}</span>` : c.state === "no_cli" || c.state === "unreadable" ? `<span class="pill s-unknown">${esc(t("mcp." + c.state))}</span>` : `<button class="btn sm" data-mcp="${esc(c.id)}">${esc(t(c.state === "no_config" ? "mcp.addNew" : "mcp.add"))}</button>`}</div>
-                  ${state.mcpPlan?.client === c.id ? mcpPlanHtml(state.mcpPlan) : ""}`
-                )
-                .join("")}</div>
-              <details><summary class="small">${esc(t("mcp.manual"))}</summary><div class="stack" style="margin-top:10px">${snippets}</div></details>
-            </div></details>
+          <a class="card ai-shortcut" href="#ai">${esc(t("set.mcp"))} ↗</a>
         </div>
         <div class="stack">
           <section class="card"><h2>${esc(t("set.refresh"))}</h2>
@@ -4833,6 +4895,7 @@ const pages = {
             <button type="button" class="btn sm" id="license-accept">${esc(t("set.licenseAccept"))}</button>
           </details>
             <div class="row" style="align-items:center;gap:10px;margin-top:4px">
+              <button type="button" class="btn" id="upd-notes" aria-haspopup="dialog">${esc(t("upd.whatsNew"))}</button>
               <button type="button" class="btn" id="upd-check" ${state.upd.busy || state.upd.installing ? "disabled" : ""}>${esc(t(state.upd.busy ? "upd.checking" : "upd.check"))}</button>
               ${state.upd.info?.available ? `<button type="button" class="btn primary" id="upd-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.install", { v: state.upd.info.version }))}</button>` : ""}
             </div>
@@ -4866,6 +4929,8 @@ const pages = {
     ];
     const chName = (c) => (zh() ? c.name_zh : c.name_en);
     const chNote = (c) => c.fields.map((f) => (zh() ? f.label_zh : f.label_en)).join(" · ");
+    const consoleLink = (c, cls) => c.console_url
+      ? `<a class="${cls}" href="#" data-open-url="${esc(c.console_url)}">${esc(t("push.console"))} ↗</a>` : "";
     const editSpec = state.push.editing ? state.push.channels.find((c) => c.id === state.push.editing) : null;
     const testSpec = state.push.testChannel ? state.push.channels.find((c) => c.id === state.push.testChannel) : null;
 
@@ -4892,7 +4957,7 @@ const pages = {
         ${app && editSpec ? `<section class="card stack">
           <div class="row" style="justify-content:space-between;align-items:center">
             <strong>${esc(chName(editSpec))}</strong>
-            <a class="small" href="${esc(editSpec.console_url)}" target="_blank" rel="noreferrer">${esc(t("push.console"))} ↗</a>
+            ${consoleLink(editSpec, "small")}
           </div>
           <div class="muted small">${esc(chNote(editSpec))}</div>
           <form id="push-edit-form" class="stack" style="gap:10px">
@@ -4956,7 +5021,7 @@ const pages = {
                 <div class="row" style="gap:6px;margin-top:auto;flex-wrap:wrap">
                   <button type="button" class="btn" data-push-edit="${esc(c.id)}">${esc(t("push.edit"))}</button>
                   ${ok ? `<button type="button" class="btn primary" data-push-test="${esc(c.id)}">${esc(t("push.test"))}</button>` : ""}
-                  <a class="btn ghost" href="${esc(c.console_url)}" target="_blank" rel="noreferrer">${esc(t("push.console"))} ↗</a>
+                  ${consoleLink(c, "btn ghost")}
                 </div>
               </div>`;
             }).join("")}</div>
@@ -4969,6 +5034,8 @@ const pages = {
 // ---------- wiring after each render ----------
 let listingsTimer;
 function wire(page) {
+  const regions = $("[data-regions]");
+  if (regions) regions.onclick = () => storefronts.open(regions.dataset.regions);
   if (page === "dashboard" || page === "detail") wireApproved();
   if (page === "domains") domainCenter.wire();
   if (page === "settings") wirePrivacy();
@@ -5956,23 +6023,52 @@ function wire(page) {
   }
 
   if (page === "miniprogram") {
+    const mp=state.mp, pageEpoch=clientEpoch;
+    const active=()=>mp===state.mp && pageEpoch===clientEpoch;
+    $$("[data-mp-mark]").forEach(select => {
+      select.onchange = async () => {
+        const {mpMark:id,index}=select.dataset, next=select.value;
+        const item=state.mp.items.find(m=>m.id===id), event=item?.history?.[Number(index)];
+        select.value="";
+        const epoch=clientEpoch;
+        if (!event || !next || !await askYes(`${item.name} · ${event.version}\n${t("act.markManual")} → ${t("status."+next)}\n${t("mp.manualNote")}`) || epoch!==clientEpoch) return;
+        select.disabled=true;
+        try {
+          mp.items=await invoke("mp_mark",{id,version:event.version,at:event.at,from:event.state,state:next});
+          if (active()) render();
+        } catch(e) { select.disabled=false; if (active()) toast(errText(e)); }
+      };
+    });
     const openNew = () => {
       state.mp.edit = { id: "", name: "", platform: "wechat", app_id: "", project_dir: "", upload_dir: "", robot: 1 };
       state.mp.editInspect = null;
       render();
     };
     const inspectAndFill = async (dir) => {
-      if (!dir || !state.mp.edit) return;
-      state.mp.edit.project_dir = dir;
+      const editor=mp.edit, form=$("#mp-form");
+      if (!active() || !editor || !form || !dir) return;
+      const fields=form.elements, previous=mp.editInspect, platform=editor.platform;
+      fields.project_dir.value=dir;
+      editor.project_dir=dir;
       const ins = await invoke("mp_inspect_dir", { dir }).catch(() => null);
-      state.mp.editInspect = ins;
+      if (!active() || editor!==mp.edit || form!==$("#mp-form") || fields.project_dir.value.trim()!==dir) return;
+      mp.editInspect = ins;
+      // Only replace auto-filled fields. A late scan must not clear a key,
+      // overwrite typed text or change an existing project's identity.
+      const hasKey=!!fields.private_key?.value;
       if (ins?.exists) {
-        if (ins.platform) state.mp.edit.platform = ins.platform;
-        if (ins.name && !state.mp.edit.name) state.mp.edit.name = ins.name;
-        if (ins.app_id) state.mp.edit.app_id = ins.app_id;
-        if (ins.upload_dir && ins.upload_dir !== dir) state.mp.edit.upload_dir = ins.upload_dir;
+        if (!editor.id && !hasKey && ins.platform) fields.platform.value=ins.platform;
+        if (!fields.namedItem("name").value && ins.name) fields.namedItem("name").value=ins.name;
+        if (!editor.id && (!fields.app_id.value || fields.app_id.value===previous?.app_id)) fields.app_id.value=ins.app_id || "";
+        if (!fields.upload_dir.value || fields.upload_dir.value===previous?.upload_dir) {
+          fields.upload_dir.value=ins.upload_dir && ins.upload_dir!==dir ? ins.upload_dir : "";
+        }
       }
-      render();
+      for (const k of ["name","platform","app_id","upload_dir","robot"]) {
+        if (fields.namedItem(k)) editor[k]=fields.namedItem(k).value;
+      }
+      editor.mcp_upload=!!fields.mcp_upload?.checked && editor.platform==="wechat";
+      if (!hasKey && (platform!==editor.platform || document.activeElement===$("#mp-pick-dir") || !form.contains(document.activeElement))) render();
     };
     $("#mp-add")?.addEventListener("click", openNew);
     $("#mp-add-empty")?.addEventListener("click", openNew);
@@ -6002,15 +6098,17 @@ function wire(page) {
     $("#mp-pick-dir")?.addEventListener("click", async () => {
       const dlg = window.__TAURI__?.dialog;
       if (!dlg?.open) return toast(t("need.tauri"));
+      const editor=mp.edit;
       const picked = await dlg.open({ directory: true, multiple: false });
-      if (typeof picked === "string" && picked) await inspectAndFill(picked);
+      if (active() && editor===mp.edit && typeof picked === "string" && picked) await inspectAndFill(picked);
     });
     $("#mp-dir-input")?.addEventListener("change", (e) => inspectAndFill(e.target.value.trim()));
     $("#mp-pick-key")?.addEventListener("click", async () => {
       const dlg = window.__TAURI__?.dialog;
       if (!dlg?.open) return toast(t("need.tauri"));
+      const editor=mp.edit;
       const picked = await dlg.open({ directory: false, multiple: false });
-      if (typeof picked === "string" && picked && $("#mp-key-input")) {
+      if (active() && editor===mp.edit && typeof picked === "string" && picked && $("#mp-key-input")) {
         $("#mp-key-input").value = picked;
       }
     });
@@ -6027,8 +6125,12 @@ function wire(page) {
         robot: Math.min(30, Math.max(1, parseInt(String(d.get("robot") || "1"), 10) || 1)),
       };
       const privateKey = String(d.get("private_key") || "").trim() || null;
+      if (!active() || mp.saving) return;
+      mp.saving=true;
       try {
-        state.mp.items = await invoke("mp_save", { item, privateKey });
+        mp.items = await invoke("mp_save", { item, privateKey, mcpUpload:d.has("mcp_upload") });
+        if (!active()) return;
+        delete mp.results[item.id];
         state.mp.edit = null;
         state.mp.editInspect = null;
         const b = $("#badge-mp");
@@ -6036,14 +6138,14 @@ function wire(page) {
         toast(t("apps.saved"));
         render();
       } catch (err) {
-        toast(errText(err));
-      }
+        if (active()) toast(errText(err));
+      } finally { mp.saving=false; }
     });
     $$("[data-mp-edit]").forEach((b) =>
       b.addEventListener("click", () => {
         const m = state.mp.items.find((x) => x.id === b.dataset.mpEdit);
         if (!m) return;
-        state.mp.edit = { id: m.id, name: m.name, platform: m.platform, app_id: m.app_id, project_dir: m.project_dir, upload_dir: m.upload_dir || "", robot: m.robot || 1 };
+        state.mp.edit = { id: m.id, name: m.name, platform: m.platform, app_id: m.app_id, project_dir: m.project_dir, upload_dir: m.upload_dir || "", robot: m.robot || 1, mcp_upload:m.mcp_upload };
         state.mp.editInspect = m.detected || null;
         render();
       })
@@ -6051,9 +6153,12 @@ function wire(page) {
     $$("[data-mp-del]").forEach((b) =>
       b.addEventListener("click", async () => {
         const m = state.mp.items.find((x) => x.id === b.dataset.mpDel);
-        if (!m || !(await askYes(t("mp.delAsk", { name: m.name })))) return;
+        if (!m || !(await askYes(t("mp.delAsk", { name: m.name }))) || !active()) return;
         try {
-          state.mp.items = await invoke("mp_delete", { id: m.id });
+          mp.items = await invoke("mp_delete", { id: m.id });
+          if (!active()) return;
+          if (mp.edit?.id===m.id) { mp.edit=null; mp.editInspect=null; }
+          delete mp.drafts[m.id];
           delete state.mp.results[m.id];
           const bEl = $("#badge-mp");
           if (bEl) { bEl.hidden = !state.mp.items.length; bEl.textContent = String(state.mp.items.length); }
@@ -6099,35 +6204,45 @@ function wire(page) {
         const version = $(`[data-mp-ver="${id}"]`)?.value.trim() || "";
         const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
         if (!version) return toast(t("mp.needVersion"));
-        state.mp.busyId = id;
+        const epoch=clientEpoch, item=state.mp.items.find(m=>m.id===id);
+        if (!item || state.mp.busyId || !await askYes(`${t("mp.uploadBtn")} · ${t("mp.plat."+item.platform)}\n${item.name} · ${version}\n${item.upload_dir || item.detected.upload_dir || item.project_dir}\n${desc}`) || epoch!==clientEpoch || state.mp.busyId) return;
+        if (!active()) return;
+        delete mp.results[id];
+        mp.busyId = id;
         render();
         try {
           const res = await invoke("mp_upload", { id, version, desc });
-          state.mp.results[id] = res;
-          state.mp.items = await invoke("mp_list").catch(() => state.mp.items);
+          if (!active()) return;
+          mp.results[id] = res;
           toast(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"));
         } catch (err) {
-          toast(errText(err));
+          if (active()) toast(errText(err));
+        } finally {
+          mp.busyId=null;
+          mp.loaded=false;
+          if (active()) render();
         }
-        state.mp.busyId = null;
-        render();
       })
     );
     $$("[data-mp-preview]").forEach((b) =>
       b.addEventListener("click", async () => {
         const id = b.dataset.mpPreview;
         const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
-        state.mp.busyId = id;
+        if (!active() || mp.busyId) return;
+        delete mp.results[id];
+        mp.busyId = id;
         render();
         try {
           const res = await invoke("mp_preview", { id, desc });
-          state.mp.results[id] = res;
+          if (!active()) return;
+          mp.results[id] = res;
           toast(res.ok ? t("mp.previewReady") : t("mp.uploadFail"));
         } catch (err) {
-          toast(errText(err));
+          if (active()) toast(errText(err));
+        } finally {
+          mp.busyId=null;
+          if (active()) render();
         }
-        state.mp.busyId = null;
-        render();
       })
     );
   }
@@ -6235,6 +6350,7 @@ function wire(page) {
 
   if (page === "settings") {
     wireLicense($("#license-text")?.textContent);
+    $("#upd-notes")?.addEventListener("click", () => showReleaseNotes());
     $("#upd-check")?.addEventListener("click", () => checkForUpdate(false));
     $("#upd-install")?.addEventListener("click", () => installAvailableUpdate());
     const saveWatch = () =>
@@ -6260,9 +6376,16 @@ function wire(page) {
       localStorage.setItem("interval", b.dataset.v);
       render();
     });
-    $("#cli-install")?.addEventListener("click", async () => {
+  }
+
+  if (page === "ai") {
+    $("#ai-refresh")?.addEventListener("click", () => { state.mcpPlan = null; render(); });
+    $("#cli-install")?.addEventListener("click", async (e) => {
+      const dest=e.currentTarget.dataset.dest;
+      if (dest && !await askYes(`${t("mcp.cliUpdate")}\n${dest}`)) return;
       try {
         toast(t("mcp.cliInstalled", { path: await invoke("install_cli") }));
+        state.mcpPlan=null;
       } catch (err) {
         toast(errText(err));
       }
@@ -6282,6 +6405,8 @@ function wire(page) {
     $("#mcp-apply")?.addEventListener("click", async () => {
       const p = state.mcpPlan;
       try {
+        if (!p) return;
+        $("#mcp-apply").disabled = true;
         const backup = await invoke("mcp_apply", { client: p.client, revision: p.revision });
         toast(backup ? t("mcp.doneBackup", { name: p.name, path: backup }) : t("mcp.done", { name: p.name }));
         state.mcpPlan = null;
@@ -6297,7 +6422,13 @@ function wire(page) {
           await navigator.clipboard.writeText(text);
           toast(t("set.copied"));
         } catch {
-          toast(text);
+          const field = $(`#snip-${b.dataset.copy}`);
+          const range = document.createRange();
+          range.selectNodeContents(field);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          toast(t("ai.manualCopy"));
         }
       })
     );
@@ -6305,6 +6436,71 @@ function wire(page) {
 }
 
 // ---------- updater ----------
+// The installed build carries its own localized notes, even for offline
+// installs. Previewing a future release does not acknowledge that version.
+// One control per distinct version. A manual note is never a store response.
+function miniHistory(m,fmtTime) {
+  const events=m.history || [];
+  if (!events.length) return "";
+  const seen=new Set();
+  const rows=events.map((e,i)=>{
+    const label=({uploaded:"mp.uploaded",failed:"mp.uploadFail"})[e.state] || "status."+e.state;
+    const via=e.via==="manual" ? t("act.markManual") : e.via==="mcp" ? "MCP" : "AppRecch";
+    const next=seen.has(e.version) ? [] : ({
+      uploaded:["in_review"],in_review:["pending","rejected","withdrawn"],pending:["live"]
+    })[e.state] || [];
+    if(e.via==="manual" || e.state==="uploaded") seen.add(e.version);
+    const color=({failed:"s-rejected",rejected:"s-rejected",unknown:"s-unknown",live:"s-live",uploaded:"s-live"})[e.state] || "s-pending";
+    return `<div class="mp-event">
+      <bdi class="mono">${esc(e.version)}</bdi>
+      <span class="tag ${color}">${esc(t(label))}</span>
+      <span class="muted">${esc(via)} · ${esc(fmtTime(e.at))}</span>
+      ${next.length ? `<select data-mp-mark="${esc(m.id)}" data-index="${i}" aria-label="${esc(t("act.markManual")+" "+e.version)}">
+        <option value="">${esc(t("act.markManual"))}</option>${next.map(s=>`<option value="${s}">${esc(t("status."+s))}</option>`).join("")}</select>` : ""}
+    </div>`;
+  });
+  return `<section class="mp-history small">
+    <div class="row"><strong>${esc(t("mp.history"))}</strong>
+      ${events[0].state==="uploaded" ? `<a href="#" class="btn sm ext-link" data-open-url="${esc(m.versions_url)}">${esc(t("mp.goAudit"))} ↗</a>` : ""}</div>
+    ${m.platform==="wechat" ? `<p class="muted">${esc(t("mp.route"))}</p>` : ""}
+    ${events[0].state==="unknown" ? `<p class="bad">${esc(t("mp.uncertain"))}</p>` : ""}
+    ${rows[0]}
+    ${rows.length>1 ? `<details><summary>${esc(t("mp.history"))} (${rows.length})</summary>${rows.slice(1).join("")}</details>` : ""}
+  </section>`;
+}
+
+function showReleaseNotes(automatic = false, preview = null) {
+  const version = preview ? preview.version : state.info?.version;
+  if (!version || state.upd.info?.mandatory || $("dialog[open]")) return;
+  const notes = preview ? preview.body : state.strings["upd.notes." + version];
+  const items = String(notes || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (!items.length) return;
+  const key = "releaseNotes.seen." + version;
+  if (automatic) {
+    try { if (localStorage.getItem(key) === "1") return; } catch {}
+  }
+  const dialog = document.createElement("dialog");
+  dialog.id = "release-notes";
+  dialog.className = "modal";
+  dialog.setAttribute("aria-labelledby","notes-title");
+  dialog.innerHTML = `<div class="row"><span class="logo" aria-hidden="true">A</span>
+      <bdi class="notes-version">AppRecch v${esc(version)}</bdi></div>
+    <h2 id="notes-title">${esc(t("upd.whatsNew"))}</h2>
+    <ul>${items.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+    <footer class="row"><button type="button" class="btn primary" autofocus>${esc(t("promise.dismiss"))}</button></footer>`;
+  const acknowledge = () => {
+    if (!preview) {
+      try { localStorage.setItem(key, "1"); } catch {}
+    }
+    dialog.close();
+  };
+  $("button",dialog).onclick = acknowledge;
+  dialog.oncancel = e => { e.preventDefault(); acknowledge(); };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function updateBannerHtml() {
   const info = state.upd.info;
   if (!info?.available) return "";
@@ -6344,6 +6540,7 @@ function updateBannerHtml() {
       <span>${esc(t("upd.bannerMsg", { v: info.version, cur }))}</span>
     </div>
     <div class="upd-banner-actions">
+      ${info.body?.trim() ? `<button type="button" class="btn small" aria-haspopup="dialog" id="upd-preview">${esc(t("upd.whatsNew"))}</button>` : ""}
       <button type="button" class="btn primary small" id="upd-banner-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.bannerInstall"))}</button>
       <button type="button" class="btn small" id="upd-banner-later" ${state.upd.installing ? "disabled" : ""}>${esc(t("upd.bannerLater"))}</button>
     </div>
@@ -6351,6 +6548,7 @@ function updateBannerHtml() {
 }
 
 function wireUpdateBanner() {
+  $("#upd-preview")?.addEventListener("click", () => showReleaseNotes(false, state.upd.info));
   $("#upd-banner-install")?.addEventListener("click", () => installAvailableUpdate());
   $("#upd-force-install")?.addEventListener("click", () => installAvailableUpdate());
   $("#upd-banner-later")?.addEventListener("click", () => {
@@ -6373,6 +6571,7 @@ async function checkForUpdate(silent = false) {
   try {
     const info = await invoke("check_update", { automatic: silent });
     if (info?.available) {
+      if (info.mandatory) $("#release-notes")?.close();
       const keepDismissed = silent && !info.mandatory && prevDismissedVer && prevDismissedVer === info.version;
       state.upd = {
         busy: false,
@@ -6567,14 +6766,25 @@ async function boot() {
     await domainCenter.init();
     renderSidebar();
     if ($("#brand-ver")) $("#brand-ver").textContent = "v" + state.info.version;
+    $("#brand-ver")?.addEventListener("click", () => showReleaseNotes());
     $("#foot-version").textContent = t("foot.version", { v: state.info.version });
     updateNavBadges();
   } catch (e) {
     $("#main").innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;
     return;
   }
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", () => {
+    if (location.hash==="#miniprogram") state.mp.loaded=false;
+    render();
+  });
+  window.addEventListener("focus", () => {
+    if (location.hash==="#miniprogram" && !state.mp.edit && !state.mp.busyId && !$("dialog[open]")) {
+      state.mp.loaded=false;
+      render();
+    }
+  });
   await render();
+  showReleaseNotes(true);
   // Each launch shows the cached state at once, then asks the stores again.
   refreshStatus(currentApp());
   // Check for a newer AppRecch release on launch and every 1 hour thereafter.

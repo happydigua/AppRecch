@@ -758,7 +758,20 @@ fn exe_dir() -> Option<std::path::PathBuf> {
 }
 
 fn cli_path() -> Option<std::path::PathBuf> {
-    mcp_install::find_cli(exe_dir().as_deref())
+    // AppImage mount paths become unusable when the desktop exits.
+    let appimage = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some();
+    let dir = exe_dir();
+    if appimage {
+        if let Some(installed) = dirs::home_dir()
+            .map(|p| p.join(".local/bin/apprecch"))
+            .filter(|p| p.is_file())
+        {
+            return Some(installed);
+        }
+        return mcp_install::find_cli(None)
+            .filter(|path| !dir.as_ref().is_some_and(|d| path.starts_with(d)));
+    }
+    mcp_install::find_cli(dir.as_deref())
 }
 
 #[derive(serde::Serialize)]
@@ -767,6 +780,7 @@ struct CliStatus {
     path: Option<String>,
     /// A copy shipped next to this app, which can be installed.
     bundled: bool,
+    install_path: Option<String>,
 }
 
 #[tauri::command]
@@ -781,9 +795,14 @@ fn cli_status() -> CliStatus {
             .is_file()
         })
         .unwrap_or(false);
+    let install_path =
+        (bundled && cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some())
+            .then(|| dirs::home_dir().map(|p| p.join(".local/bin/apprecch").display().to_string()))
+            .flatten();
     CliStatus {
         path: cli_path().map(|p| p.display().to_string()),
         bundled,
+        install_path,
     }
 }
 
@@ -804,14 +823,8 @@ async fn install_cli() -> Result<String, String> {
             .ok_or("no home folder")?
             .join(".local")
             .join("bin");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let dst = dir.join(name);
-        std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o755));
-        }
+        mcp_install::install_copy(&src, &dst)?;
         Ok(dst.display().to_string())
     })
     .await
@@ -1310,21 +1323,49 @@ fn metadata_open(app: String) -> Result<(), String> {
     std::process::Command::new(opener).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn open_url(url: String) -> Result<(), String> {
-    let policy=network::current();
+fn external_link(raw: &str, policy: &network::Policy) -> Result<tauri::Url, String> {
     policy.allow(policy.links)?;
-    let u = url.trim();
-    if !(u.starts_with("https://") || u.starts_with("http://")) {
-        return Err("only http/https URLs are allowed".into());
+    let url = tauri::Url::parse(raw.trim()).map_err(|_| "err.openBrowser")?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || raw.chars().any(char::is_control)
+    {
+        return Err("err.openBrowser".into());
     }
-    #[cfg(target_os = "macos")]
-    let res = std::process::Command::new("open").arg(u).spawn();
-    #[cfg(target_os = "windows")]
-    let res = std::process::Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(u).spawn();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let res = std::process::Command::new("xdg-open").arg(u).spawn();
-    res.map(|_| ()).map_err(|e| e.to_string())
+    Ok(url)
+}
+
+#[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    blocking(move || {
+        use std::process::{Command, Stdio};
+        let url = external_link(&url, &network::current())?;
+        #[cfg(target_os = "macos")]
+        let mut cmd = Command::new("open");
+        #[cfg(target_os = "windows")]
+        let mut cmd = {
+            let mut command = Command::new("rundll32.exe");
+            command.arg("url.dll,FileProtocolHandler");
+            command
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let mut cmd = Command::new("xdg-open");
+        // A successfully spawned launcher can still reject the URL.
+        let status = cmd
+            .arg(url.as_str())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| "err.openBrowser")?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("err.openBrowser".into())
+        }
+    })
+    .await
 }
 
 // ---------- listing media (icon & screenshots) ----------
@@ -1826,13 +1867,33 @@ async fn mp_inspect_dir(dir: String) -> miniprogram::InspectResult {
 async fn mp_save(
     item: miniprogram::MiniProgram,
     private_key: Option<String>,
+    mcp_upload: Option<bool>,
 ) -> Result<Vec<miniprogram::MiniProgramView>, String> {
     blocking(move || {
         let path = miniprogram::default_path();
-        let (_lib, saved) = miniprogram::upsert(&path, item)?;
-        if let Some(k) = private_key.filter(|s| !s.trim().is_empty()) {
-            miniprogram::save_key(&Keychain, &saved.id, &k)?;
-        }
+        miniprogram::save_project(
+            &path,
+            &Keychain,
+            item,
+            private_key,
+            mcp_upload.unwrap_or(false),
+        )?;
+        miniprogram::list_views(&path, &Keychain)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn mp_mark(
+    id: String,
+    version: String,
+    at: u64,
+    from: String,
+    state: String,
+) -> Result<Vec<miniprogram::MiniProgramView>, String> {
+    blocking(move || {
+        let path = miniprogram::default_path();
+        miniprogram::mark(&path, &id, &version, at, &from, &state)?;
         miniprogram::list_views(&path, &Keychain)
     })
     .await
@@ -1962,6 +2023,13 @@ fn parse_update_policy(
     let cleaned = kept_lines.join("\n").trim().to_string();
     let cleaned_body = if cleaned.is_empty() { None } else { Some(cleaned) };
     (mandatory, min_version, cleaned_body)
+}
+
+#[tauri::command]
+async fn apple_availability(
+    target: adapters::apple_availability::Target,
+) -> Result<adapters::apple_availability::Report, String> {
+    blocking(move || target.read(&Keychain, &UreqTransport::quick())).await
 }
 
 #[tauri::command]
@@ -2136,8 +2204,12 @@ fn main() {
             app_info,
             license_text,
             approved::release_approved_version,
-            domains::domains_action, domains::domains_preview, domains::domains_file,
-            domains::domains_export, domains::domains_language,
+            apple_availability,
+            domains::domains_action,
+            domains::domains_preview,
+            domains::domains_file,
+            domains::domains_export,
+            domains::domains_language,
             get_watch,
             set_watch,
             import_config_live,
@@ -2233,6 +2305,7 @@ fn main() {
             mp_env,
             mp_inspect_dir,
             mp_save,
+            mp_mark,
             mp_delete,
             mp_upload,
             mp_preview,
@@ -2254,6 +2327,28 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_links_respect_network_settings_and_web_schemes() {
+        let mut policy = network::Policy::default();
+        for channel in push::channels() {
+            assert!(external_link(channel.console_url, &policy).is_ok());
+        }
+        for raw in [
+            "",
+            "javascript:noop()",
+            "file:///test",
+            "https://user@example.org/",
+            "https://example.org/\n",
+        ] {
+            assert!(external_link(raw, &policy).is_err());
+        }
+        let url = "https://example.org/";
+        policy.links = false;
+        assert_eq!(external_link(url, &policy).unwrap_err(), "network_disabled");
+        policy.offline = true;
+        assert_eq!(external_link(url, &policy).unwrap_err(), "network_offline");
+    }
 
     #[test]
     fn update_policy_normal_force_and_min_version() {

@@ -1,5 +1,7 @@
 # AppRecch 桌面发布逐店复盘
 
+**v0.1.20 补充**　App Store 与 Mac App Store 可按需查询应用的地区分发状态，已选地区单独展示。微信支持从本机上传开发版、查看历史、跳转微信后台提审和发布。开发版本上传成功与手动状态均不能证明已通过审核。
+
 **v0.1.19 补充**　[苹果审核后发布](apple-release.md)支持对等待开发者发布的 iOS 及 macOS 版本单独确认。已通过模拟接口测试，未对生产应用发起实际操作。以下 v0.1.18 的历史验收数据保持不变。
 
 [对比基线 v0.1.17](https://github.com/happydigua/AppRecch/releases/tag/v0.1.17) · [产品规划](product-roadmap.md) · [发布引擎](../crates/core/src/release.rs) · [渠道注册表](../crates/core/src/store.rs) · [适配器与测试](../crates/core/src/adapters/)

@@ -346,7 +346,12 @@ pub fn import_all(
         summary.sets.push(target);
     }
     if let Some(dir) = restore_dir {
-        pending.extend(payload.auxiliary);
+        // A key may be portable. Authorization to upload from this device
+        // via MCP must always be granted in the destination desktop UI.
+        for (k,mut values) in payload.auxiliary {
+            if k.starts_with("mp:") {values.remove("mcp_upload");}
+            pending.insert(k,values);
+        }
         let mut files = files;
         // Publish the app index last, after its referenced workspace files.
         files.sort_by_key(|(rel, _)| rel == "apps.json");
@@ -439,6 +444,7 @@ fn pack_workspace(dir: &Path, vault: &dyn Vault, p: &mut Payload) -> Result<(), 
     for prefix in AUX {
         for k in vault.entries(prefix)? {
             if let Some(mut values) = vault.stored(&k)? {
+                if k.starts_with("mp:") {values.remove("mcp_upload");}
                 if k.starts_with("mp:") || k.starts_with("push.") {
                     for (name, v) in values.iter_mut() {
                         if [
@@ -619,6 +625,22 @@ pub(crate) fn civil_from_days(z: i64) -> (i64, u32, u32) {
 mod tests {
     use super::*;
     use crate::creds::MemoryVault;
+
+    #[test]
+    fn mini_program_access_requires_new_opt_in_after_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let from = MemoryVault::default();
+        let values = Values::from([("private_key".into(),"mock-only".into()),("mcp_upload".into(),"1".into())]);
+        from.save("mp:demo", &values).unwrap();
+        let pass = "demo backup";
+        let (file, _) = export_all(&from, pass, Some(&tmp.path().join("signing"))).unwrap();
+        let decoded = decode(&file, pass).unwrap();
+        assert!(!decoded.auxiliary["mp:demo"].contains_key("mcp_upload"));
+        let to = MemoryVault::default();
+        import_all(&to, &file, pass, &tmp.path().join("files"), Some(&tmp.path().join("restored/signing"))).unwrap();
+        let restored = to.load("mp:demo").unwrap().unwrap();
+        assert!(restored.contains_key("private_key") && !restored.contains_key("mcp_upload"));
+    }
 
     #[test]
     fn date() {

@@ -484,3 +484,146 @@ test("Apple release requires the exact app, platform and pending-developer state
     }
   }
 });
+
+function desktopDemo() {
+  const memory = new Map(), calls=[], clicks=[];
+  const document={
+    addEventListener(type,fn){ if(type==="click") clicks.push(fn); },
+    querySelector(selector){return selector==="dialog[open]" && this.modal?.open ? this.modal : null;},
+    createElement(tag){
+      assert.equal(tag,"dialog");
+      const button={};
+      return {setAttribute(){},showModal(){this.open=true;},close(){this.open=false;this.onclose();},
+        remove(){},querySelector(s){assert.equal(s,"button");return button;},button};
+    },
+    body:{append(d){document.modal=d;}},
+  };
+  const ctx={
+    setInterval(){},location:{hash:"#ai"},document,
+    localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)},
+    navigator:{platform:"MacIntel"},
+    window:{addEventListener(){},__TAURI__:{core:{async invoke(cmd,args){
+      calls.push([cmd,args]);
+      if(cmd==="cli_status") return {path:"/example/demo/apprecch"};
+      if(cmd==="mcp_clients") return [{id:"desktop",name:"Claude Desktop",state:"added",path:"/demo/config.json"}];
+      return [];
+    }}}},
+  };
+  const regions=fs.readFileSync("crates/desktop/ui/regions.js","utf8")
+    .replace("return {button,open};","return {button,open,names,list,target};");
+  vm.runInNewContext(regions+"\n"+source.replace(/^boot\(\);/m,"")+
+    "\nthis.state=state;this.pages=pages;this.regions=storefronts;",ctx);
+  const state=ctx.state;
+  const locale=code=>{
+    state.lang=code;
+    state.strings=JSON.parse(fs.readFileSync("crates/desktop/ui/locales/"+code+".json","utf8"));
+  };
+  state.info=JSON.parse(fs.readFileSync("crates/desktop/tauri.conf.json","utf8"));
+  locale("zh-CN");
+  state.lib={apps:[{id:"demo",name:"Example",stores:["app_store","mac_app_store"],ios_bundle_id:"org.example.app"}],current:"demo"};
+  return {ctx,document,state,memory,calls,clicks,locale};
+}
+
+test("update dialog acknowledges each installed version once, keeps previews separate and escapes notes",()=>{
+  const {ctx,state,document,memory}=desktopDemo(), current=state.info.version;
+  ctx.showReleaseNotes(true);
+  assert.ok(document.modal.open);
+  assert.ok(document.modal.innerHTML.includes(current));
+  document.modal.button.onclick();
+  ctx.showReleaseNotes(true);
+  assert.equal(document.modal.open,false);
+  ctx.showReleaseNotes();
+  assert.equal(document.modal.open,true);
+  document.modal.oncancel({preventDefault(){}});
+  ctx.showReleaseNotes(false,{version:"next",body:"<img src=x>"});
+  assert.match(document.modal.innerHTML,/&lt;img src=x&gt;/);
+  document.modal.button.onclick();
+  assert.equal(memory.has("releaseNotes.seen.next"),false);
+  state.info.version="next"; state.strings["upd.notes.next"]="New feature";
+  state.upd.info={mandatory:true};
+  ctx.showReleaseNotes(true);
+  assert.equal(document.modal.open,false);
+  state.upd.info=null;
+  ctx.showReleaseNotes(true);
+  assert.ok(document.modal.open);
+});
+
+test("push cards and editor send only the intended external URL to the native launcher",async()=>{
+  const {ctx,state,calls,clicks}=desktopDemo();
+  const url="https://push.oppo.com/";
+  state.push.channels=[{id:"oppo",name_en:"OPPO",name_zh:"OPPO",platform:"android",fields:[],console_url:url}];
+  const card=await ctx.pages.push();
+  assert.ok(card.includes('data-open-url="'+url+'"'));
+  assert.doesNotMatch(card,/_blank/);
+  state.push.editing="oppo";
+  const editor=await ctx.pages.push();
+  assert.equal(editor.split('data-open-url="'+url+'"').length-1,2);
+  let prevented=0;
+  const click=clicks.find(fn=>fn.toString().includes("[data-open-url]"));
+  await click({preventDefault(){prevented++;},target:{closest:s=>s==="[data-open-url]"?{dataset:{openUrl:url}}:null}});
+  assert.equal(prevented,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.filter(([name])=>name==="open_url"))),[["open_url",{url}]]);
+});
+
+test("AI setup and mini program history render safe prompts and console actions in all languages",async()=>{
+  const {ctx,state,calls,locale}=desktopDemo();
+  const url="https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage";
+  const item={id:"demo",name:"Example",platform:"wechat",project_dir:"/demo",mcp_upload:false,versions_url:url,
+    console_url:"https://mp.weixin.qq.com/",key_configured:false,detected:{exists:true},history:[
+      {version:"1.0",via:"manual",at:2,state:"in_review"},
+      {version:"1.0",via:"mcp",at:1,state:"uploaded"},
+      {version:"<old>",via:"desktop",at:0,state:"failed"}]};
+  Object.assign(state.mp,{items:[item],loaded:true});
+  for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
+    locale(code);
+    const html=await ctx.pages.ai();
+    assert.equal((html.match(/data-copy="ask-/g)||[]).length,7);
+    for (const name of ["configure_miniprogram","get_miniprogram_status","upload_wechat_miniprogram"]) {
+      assert.ok(html.includes("AppRecch MCP · "+name));
+    }
+    assert.ok(html.includes(state.strings["mcp.added"]));
+    state.mp.edit=null;
+    const body=await ctx.pages.miniprogram();
+    assert.ok(body.includes('data-open-url="'+url+'"'));
+    assert.equal((body.match(/data-mp-mark=/g)||[]).length,1);
+    assert.match(body,/&lt;old&gt;/);
+    assert.match(body,/data-mp-preview="demo" disabled/);
+    assert.match(body,/data-mp-upload="demo" disabled/);
+    assert.match(body,/npm i -g miniprogram-ci/);
+    assert.doesNotMatch(body,/<old>|name="mcp_upload"/);
+    state.mp.edit=item;
+    const editor=await ctx.pages.miniprogram();
+    assert.match(editor,/name="mcp_upload"/);
+    assert.doesNotMatch(editor,/name="mcp_upload" checked/);
+  }
+  assert.ok(calls.every(([cmd])=>["cli_status","mcp_clients"].includes(cmd)));
+});
+
+test("Apple regions respect app binding, privacy, languages and filters without loading on navigation",()=>{
+  const {ctx,state,calls,locale}=desktopDemo();
+  const app=state.lib.apps[0],ui=ctx.regions;
+  app.macos_bundle_id="org.example.desktop";
+  assert.equal(ui.target(app,"mac_app_store").bundle,"org.example.desktop");
+  assert.equal(ui.target(app,"app_store").bundle,"org.example.app");
+  assert.equal(ui.button(app,"google_play"),"");
+  state.privacy.network.offline=true;
+  assert.match(ui.button(app,"app_store"),/disabled/);
+  state.privacy.network.offline=false;
+  for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
+    locale(code);
+    const rows=ui.names([{code:"JPN",state:"preorder",reasons:[]},{code:"USA",state:"available",reasons:[]},
+      {code:"CHN",state:"blocked",reasons:["<test>"]},{code:"ZZZ",state:"new_state",reasons:[]}],code);
+    assert.equal(rows.find(x=>x.code==="ZZZ").state,"unknown");
+    const similar=ui.names(["USA","RUS","AUS","IND","FIN"].map(code=>({code,state:"available",reasons:[]})),code);
+    assert.match(ui.list(similar,""," us "),/USA/);
+    assert.doesNotMatch(ui.list(similar,"","us"),/RUS|AUS/);
+    assert.match(ui.list(similar,"","in"),/IND/);
+    assert.doesNotMatch(ui.list(similar,"","in"),/FIN/);
+    assert.match(ui.list(rows,"preorder","JP"),/JPN/);
+    assert.doesNotMatch(ui.list(rows,"available","JP"),/JPN/);
+    assert.match(ui.list(rows,"blocked","CHN"),/&lt;test&gt;/);
+    assert.ok(ui.button(app,"app_store").includes(state.strings["regions.title"]));
+    if(code==="zh-CN")assert.match(ui.list(rows,"","美国"),/USA/);
+  }
+  assert.equal(calls.length,0);
+});

@@ -4,6 +4,7 @@
 
 mod amazon;
 mod apple;
+pub use apple::availability as apple_availability;
 pub use apple::manual as apple_release;
 mod google;
 mod honor;

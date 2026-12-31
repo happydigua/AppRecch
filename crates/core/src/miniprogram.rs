@@ -14,6 +14,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::creds::{Values, Vault};
 
+pub mod automation;
+mod build;
+mod history;
+pub use history::{mark, save_project, Event};
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Platform {
@@ -31,6 +36,8 @@ impl Platform {
         }
     }
 }
+
+pub const WECHAT_VERSIONS: &str = "https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage";
 
 fn default_robot() -> u8 {
     1
@@ -70,6 +77,8 @@ pub struct MiniProgram {
 pub struct Library {
     #[serde(default)]
     pub items: Vec<MiniProgram>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    history: std::collections::BTreeMap<String, Vec<Event>>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -90,6 +99,9 @@ pub struct MiniProgramView {
     #[serde(flatten)]
     pub item: MiniProgram,
     pub key_configured: bool,
+    pub versions_url: &'static str,
+    pub mcp_upload: bool,
+    pub history: Vec<Event>,
     pub console_url: &'static str,
     pub detected: InspectResult,
 }
@@ -124,7 +136,12 @@ pub fn secret_key(id: &str) -> String {
 
 pub fn load(path: &Path) -> Result<Library, String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
+        Ok(text) => {
+            let mut lib: Library =
+                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            lib.migrate_history();
+            Ok(lib)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
@@ -134,7 +151,10 @@ fn save(path: &Path, lib: &Library) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    crate::private::write(path, &serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?)
+    crate::private::write(
+        path,
+        &serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?,
+    )
 }
 
 fn now_secs() -> u64 {
@@ -152,46 +172,78 @@ fn new_id() -> String {
     format!("mp-{nanos:x}")
 }
 
-pub fn upsert(path: &Path, mut item: MiniProgram) -> Result<(Library, MiniProgram), String> {
-    item.name = item.name.trim().to_string();
-    item.app_id = item.app_id.trim().to_string();
-    item.project_dir = item.project_dir.trim().to_string();
-    item.upload_dir = item.upload_dir.trim().to_string();
-    if item.name.is_empty() {
-        return Err("name is required".into());
+fn library_lock(path: &Path) -> Result<std::fs::File, String> {
+    let lock = path.with_extension("lock");
+    if path.is_symlink() || lock.is_symlink() {
+        return Err("Unsafe mini-program library path".into());
     }
-    if item.project_dir.is_empty() {
-        return Err("project_dir is required".into());
-    }
-    if item.robot == 0 || item.robot > 30 {
-        item.robot = 1;
-    }
+    crate::private::lock(&lock, false)
+}
+
+pub fn upsert(path: &Path, item: MiniProgram) -> Result<(Library, MiniProgram), String> {
+    let _lock = library_lock(path)?;
+    upsert_locked(path, item)
+}
+
+fn upsert_locked(path: &Path, item: MiniProgram) -> Result<(Library, MiniProgram), String> {
     let mut lib = load(path)?;
-    match lib
-        .items
-        .iter_mut()
-        .find(|x| !item.id.is_empty() && x.id == item.id)
-    {
-        Some(existing) => {
-            if item.last_upload.is_none() {
-                item.last_upload = existing.last_upload.clone();
-            }
-            *existing = item.clone();
-        }
-        None => {
-            item.id = new_id();
-            lib.items.push(item.clone());
-        }
-    }
+    let item = lib.stage_project(item)?;
     save(path, &lib)?;
     Ok((lib, item))
 }
 
+impl Library {
+    fn stage_project(&mut self, mut item: MiniProgram) -> Result<MiniProgram, String> {
+        item.name = item.name.trim().to_string();
+        item.app_id = item.app_id.trim().to_string();
+        item.project_dir = item.project_dir.trim().to_string();
+        item.upload_dir = item.upload_dir.trim().to_string();
+        if item.name.is_empty() {
+            return Err("name is required".into());
+        }
+        if item.project_dir.is_empty() {
+            return Err("project_dir is required".into());
+        }
+        if item.robot == 0 || item.robot > 30 {
+            item.robot = 1;
+        }
+        match self
+            .items
+            .iter_mut()
+            .find(|x| !item.id.is_empty() && x.id == item.id)
+        {
+            Some(existing) => {
+                if existing.platform != item.platform
+                    || (!existing.app_id.is_empty() && item.app_id != existing.app_id)
+                {
+                    return Err("mp.identity".into());
+                }
+                item.last_upload = existing.last_upload.clone();
+                *existing = item.clone();
+            }
+            None => {
+                if !item.id.is_empty() {
+                    return Err("mp.changed".into());
+                }
+                item.last_upload = None;
+                item.id = new_id();
+                self.items.push(item.clone());
+            }
+        }
+        Ok(item)
+    }
+}
+
 pub fn delete(path: &Path, vault: &dyn Vault, id: &str) -> Result<Library, String> {
+    let _lock = library_lock(path)?;
     let mut lib = load(path)?;
+    if !lib.items.iter().any(|x| x.id == id) {
+        return Err("mp.changed".into());
+    }
     lib.items.retain(|x| x.id != id);
+    lib.history.remove(id);
+    vault.delete(&secret_key(id))?;
     save(path, &lib)?;
-    let _ = vault.delete(&secret_key(id));
     Ok(lib)
 }
 
@@ -200,8 +252,9 @@ pub fn save_key(vault: &dyn Vault, id: &str, private_key: &str) -> Result<(), St
     if trimmed.is_empty() {
         return Ok(());
     }
-    let mut v = Values::new();
+    let mut v = vault.load(&secret_key(id))?.unwrap_or_default();
     v.insert("private_key".into(), trimmed.to_string());
+    v.remove("mcp_upload");
     vault.save(&secret_key(id), &v)
 }
 
@@ -215,17 +268,32 @@ pub fn has_key(vault: &dyn Vault, id: &str) -> bool {
 }
 
 pub fn list_views(path: &Path, vault: &dyn Vault) -> Result<Vec<MiniProgramView>, String> {
-    let lib = load(path)?;
+    let mut lib = load(path)?;
     Ok(lib
         .items
         .into_iter()
         .map(|item| {
             let detected = inspect_dir(Path::new(&item.project_dir));
-            let key_configured = has_key(vault, &item.id);
+            let values = vault
+                .load(&secret_key(&item.id))
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            let key_configured = values
+                .get("private_key")
+                .is_some_and(|v| !v.trim().is_empty());
+            let history = lib.history.remove(&item.id).unwrap_or_default();
             let console_url = item.platform.console_url();
             MiniProgramView {
-                item,
                 key_configured,
+                versions_url: if item.platform == Platform::Wechat {
+                    WECHAT_VERSIONS
+                } else {
+                    console_url
+                },
+                mcp_upload: values.contains_key("mcp_upload"),
+                item,
+                history,
                 console_url,
                 detected,
             }
@@ -287,7 +355,10 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
 }
 
 pub fn bump_patch_version(version: &str) -> String {
-    let base = version.trim().trim_start_matches('v').trim_start_matches('V');
+    let base = version
+        .trim()
+        .trim_start_matches('v')
+        .trim_start_matches('V');
     if base.is_empty() {
         return "1.0.0".into();
     }
@@ -547,11 +618,11 @@ pub fn inspect_dir(dir: &Path) -> InspectResult {
 fn enriched_path() -> String {
     let mut dirs: Vec<PathBuf> = vec![];
     if let Some(existing) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&existing));
+        dirs.extend(std::env::split_paths(&existing).filter(|p| p.is_absolute()));
     }
     let home = dirs::home_dir();
-    let extras = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
-    for e in extras {
+    #[cfg(not(windows))]
+    for e in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
         let p = PathBuf::from(e);
         if !dirs.contains(&p) {
             dirs.push(p);
@@ -595,13 +666,20 @@ fn enriched_path() -> String {
 fn find_bin(name: &str) -> Option<PathBuf> {
     let path_str = enriched_path();
     for dir in std::env::split_paths(&path_str) {
-        let cand = dir.join(name);
-        if cand.is_file() {
-            return Some(cand);
+        if !dir.is_absolute() {
+            continue;
+        }
+        #[cfg(not(windows))]
+        {
+            let cand = dir.join(name);
+            if cand.is_file() {
+                return Some(cand);
+            }
         }
         #[cfg(windows)]
         {
-            for ext in ["cmd", "exe", "bat"] {
+            // npm also installs a Unix shell script with no extension.
+            for ext in ["exe", "cmd", "bat"] {
                 let c = dir.join(format!("{name}.{ext}"));
                 if c.is_file() {
                     return Some(c);
@@ -655,6 +733,16 @@ fn materialize_key(raw: &str, ext: &str) -> Result<(PathBuf, TempFileGuard), Str
 
 fn run_cli(program: &Path, args: &[String], _secrets: &Values) -> Result<(bool, String), String> {
     crate::network::current().allow(true)?;
+    #[cfg(windows)]
+    if matches!(
+        program.extension().and_then(|s| s.to_str()),
+        Some("cmd" | "bat")
+    ) && args
+        .iter()
+        .any(|s| s.contains(['\r', '\n', '"', '%', '!', '^', '&', '|', '<', '>']))
+    {
+        return Err("mp.shellChars".into());
+    }
     let out = Command::new(program)
         .args(args)
         .env_clear()
@@ -701,6 +789,27 @@ fn resolve_upload_dir(item: &MiniProgram) -> PathBuf {
     }
 }
 
+fn check_project(item: &MiniProgram, dir: &Path, key: Option<&String>) -> Result<(), String> {
+    if let Some(path) = key.filter(|k| !crate::creds::is_inline_file_content(k.trim())) {
+        let key = Path::new(path.trim())
+            .canonicalize()
+            .map_err(|_| "mp.keyMissing")?;
+        let root = dir.canonicalize().map_err(|_| "mp.dirMissing")?;
+        if key.starts_with(root) {
+            return Err("mp.moveKey".into());
+        }
+    }
+    for folder in [Path::new(&item.project_dir), dir] {
+        if automation::manifest_id(folder, item.platform)
+            .map_err(|_| "mp.invalidProject")?
+            .is_some_and(|id| id != item.app_id)
+        {
+            return Err("mp.invalidProject".into());
+        }
+    }
+    Ok(())
+}
+
 pub fn upload(
     path: &Path,
     vault: &dyn Vault,
@@ -709,6 +818,18 @@ pub fn upload(
     desc: &str,
 ) -> Result<UploadResult, String> {
     crate::network::current().allow(true)?;
+    let _lock = library_lock(path)?;
+    upload_locked(path, vault, id, version, desc, None)
+}
+
+fn upload_locked(
+    path: &Path,
+    vault: &dyn Vault,
+    id: &str,
+    version: &str,
+    desc: &str,
+    prepared: Option<&Path>,
+) -> Result<UploadResult, String> {
     let mut lib = load(path)?;
     let item = lib
         .items
@@ -725,11 +846,39 @@ pub fn upload(
     } else {
         desc.trim().to_string()
     };
-    let upload_dir = resolve_upload_dir(&item);
+    let upload_dir = prepared
+        .map(Path::to_owned)
+        .unwrap_or_else(|| resolve_upload_dir(&item));
     if !upload_dir.is_dir() {
         return Err(format!("directory not found: {}", upload_dir.display()));
     }
     let secrets = vault.load(&secret_key(id))?.unwrap_or_default();
+    if prepared.is_none() {
+        check_project(&item, &upload_dir, secrets.get("private_key"))?;
+    }
+    if prepared.is_some()
+        && (item.platform != Platform::Wechat || !secrets.contains_key("mcp_upload"))
+    {
+        return Err("mp.changed".into());
+    }
+    let mut event = Event::new(
+        ver,
+        "upload",
+        "unknown",
+        if prepared.is_some() { "mcp" } else { "desktop" },
+    );
+    let mut execute = |program: &Path, args: &[String]| -> Result<(bool, String), String> {
+        lib.begin(path, id, event.clone())?;
+        match run_cli(program, args, &secrets) {
+            Ok(result) => Ok(result),
+            Err(e) => {
+                let mut failed = event.clone();
+                failed.state = "failed".into();
+                lib.finish(path, id, failed)?;
+                Err(e)
+            }
+        }
+    };
     let (ok, output) = match item.platform {
         Platform::Wechat => {
             if item.app_id.trim().is_empty() {
@@ -759,7 +908,7 @@ pub fn upload(
                 "-r".into(),
                 item.robot.clamp(1, 30).to_string(),
             ]);
-            run_cli(&prog, &args, &secrets)?
+            execute(&prog, &args)?
         }
         Platform::Alipay => {
             if item.app_id.trim().is_empty() {
@@ -769,7 +918,9 @@ pub fn upload(
             let (prog, mut args) = if let Some(bin) = find_bin("minidev") {
                 (bin, vec![])
             } else {
-                return Err("minidev not found in PATH. Install Node.js and run: npm i -g minidev".into());
+                return Err(
+                    "minidev not found in PATH. Install Node.js and run: npm i -g minidev".into(),
+                );
             };
             args.extend([
                 "upload".into(),
@@ -785,7 +936,7 @@ pub fn upload(
                 _guard = g;
                 args.extend(["--identity-key-path".into(), key_path.display().to_string()]);
             }
-            run_cli(&prog, &args, &secrets)?
+            execute(&prog, &args)?
         }
         Platform::Douyin => {
             let prog = find_bin("tma")
@@ -799,7 +950,7 @@ pub fn upload(
                 desc_clean.clone(),
                 upload_dir.display().to_string(),
             ];
-            run_cli(&prog, &args, &secrets)?
+            execute(&prog, &args)?
         }
     };
 
@@ -810,9 +961,17 @@ pub fn upload(
             desc: desc_clean.clone(),
             uploaded_at,
             ok,
-            summary: output.lines().last().unwrap_or("").chars().take(160).collect(),
+            summary: output
+                .lines()
+                .last()
+                .unwrap_or("")
+                .chars()
+                .take(160)
+                .collect(),
         });
-        let _ = save(path, &lib);
+        event.state = if ok { "uploaded" } else { "failed" }.into();
+        event.at = uploaded_at;
+        lib.finish(path, id, event)?;
     }
 
     Ok(UploadResult {
@@ -826,8 +985,14 @@ pub fn upload(
     })
 }
 
-pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<UploadResult, String> {
+pub fn preview(
+    path: &Path,
+    vault: &dyn Vault,
+    id: &str,
+    desc: &str,
+) -> Result<UploadResult, String> {
     crate::network::current().allow(true)?;
+    let _lock = library_lock(path)?;
     let lib = load(path)?;
     let item = lib
         .items
@@ -846,6 +1011,7 @@ pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<U
         return Err(format!("directory not found: {}", upload_dir.display()));
     }
     let secrets = vault.load(&secret_key(id))?.unwrap_or_default();
+    check_project(&item, &upload_dir, secrets.get("private_key"))?;
     let key_raw = secrets
         .get("private_key")
         .ok_or("WeChat upload private key is not configured")?;
@@ -855,7 +1021,10 @@ pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<U
     let (prog, mut args) = if let Some(bin) = find_bin("miniprogram-ci") {
         (bin, vec![])
     } else {
-        return Err("miniprogram-ci not found in PATH. Install Node.js and run: npm i -g miniprogram-ci".into());
+        return Err(
+            "miniprogram-ci not found in PATH. Install Node.js and run: npm i -g miniprogram-ci"
+                .into(),
+        );
     };
     let desc_clean = if desc.trim().is_empty() {
         "Preview via AppRecch".to_string()
@@ -889,7 +1058,7 @@ pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<U
         None
     };
     Ok(UploadResult {
-        ok,
+        ok: ok && qr_data_url.is_some(),
         version: String::new(),
         desc: desc_clean,
         uploaded_at: now_secs(),

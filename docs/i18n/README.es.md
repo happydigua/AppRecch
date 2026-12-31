@@ -49,6 +49,8 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
 
+**v0.1.20** · La sección de herramientas de IA incluye ejemplos para revisar y confirmar la configuración de miniprogramas. Activa las subidas de desarrollo de WeChat por proyecto y confirma cada una. Consulta el historial local y abre WeChat para solicitar la revisión y publicar. Consulta la disponibilidad en App Store por país o región. Se corrigieron los enlaces a consolas de notificaciones. Pulsa la versión para volver a leer las novedades.
+
 **v0.1.19** · [Dominios y certificados](../domains.md) · [App Store · Publicar esta versión](../apple-release.md) · [Privacidad y red](../privacy.md) · [Comprobación local sin conexión](../store-release-audit.md)
 
 Usa las credenciales de las tiendas solo en esta sesión o guárdalas en este equipo. Haz una copia antes. Usa al menos 12 caracteres para cifrar credenciales guardadas, datos de revisión y archivos de firma gestionados de todos los clientes. Los originales externos y las copias anteriores no cambian. La frase perdida no se puede recuperar.

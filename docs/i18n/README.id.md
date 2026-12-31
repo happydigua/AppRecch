@@ -49,6 +49,8 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 
 Operasi daring terhubung langsung ke layanan yang dipilih. Tim AppRecch tidak menyimpan kredensial Anda.
 
+**v0.1.20** · Halaman alat AI berisi contoh perintah untuk meninjau dan mengonfirmasi pengaturan program mini. Aktifkan unggahan versi pengembangan WeChat per proyek dan konfirmasikan setiap unggahan. Lihat riwayat lokal dan buka WeChat untuk peninjauan dan penerbitan. Periksa ketersediaan App Store berdasarkan negara atau wilayah. Tautan konsol notifikasi telah diperbaiki. Klik nomor versi untuk melihat kembali catatan rilis.
+
 **v0.1.19** · [Domain dan sertifikat](../domains.md) · [App Store · Rilis versi ini](../apple-release.md) · [Privasi dan jaringan](../privacy.md) · [Periksa paket secara luring](../store-release-audit.md)
 
 Gunakan kredensial toko untuk sesi ini saja atau simpan di komputer ini. Cadangkan dahulu. Gunakan frasa minimal 12 karakter untuk mengenkripsi kredensial tersimpan, data peninjauan dan berkas tanda tangan yang dikelola untuk semua klien. Berkas asli eksternal dan cadangan lama tetap sama. Frasa yang hilang tidak dapat dipulihkan.

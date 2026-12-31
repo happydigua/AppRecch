@@ -49,6 +49,8 @@ Transparentní podpora podle oficiálních API:
 
 Online operace se připojují přímo ke zvolené službě. Tým AppRecch vaše přihlašovací údaje neuchovává.
 
+**v0.1.20** · Stránka nástrojů AI obsahuje příklady pro kontrolu a potvrzení nastavení miniaplikací. Nahrávání vývojových verzí WeChat zapněte pro každý projekt a každé nahrání potvrďte. Prohlédněte si místní historii a otevřete WeChat pro kontrolu a vydání. Zkontrolujte dostupnost v App Store podle země nebo oblasti. Odkazy na konzole oznámení opět fungují. Kliknutím na verzi znovu zobrazíte novinky.
+
 **v0.1.19** · [Domény a certifikáty](../domains.md) · [App Store · Vydat tuto verzi](../apple-release.md) · [Soukromí a síť](../privacy.md) · [Kontrola balíčku offline](../store-release-audit.md)
 
 Přihlašovací údaje k obchodům použijte jen pro tuto relaci nebo je uložte do počítače. Nejprve vytvořte zálohu. Heslo s alespoň 12 znaky zašifruje uložené přihlašovací údaje, podklady ke kontrole a spravované podpisové soubory všech klientů. Externí originály a starší zálohy zůstanou beze změny. Ztracené heslo nelze obnovit.

@@ -68,6 +68,8 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
 
+**v0.1.20** · A página de ferramentas de IA traz exemplos para copiar, revisar e confirmar as configurações de miniprogramas. Ative os envios de desenvolvimento do WeChat por projeto e confirme cada envio. Consulte o histórico local e abra o WeChat para revisão e publicação. Consulte a disponibilidade na App Store por país ou região. Corrigimos os links dos consoles de notificações. Clique na versão para rever as novidades.
+
 **v0.1.19** · [Domínios e certificados](../domains.md) · [App Store · Liberar esta versão](../apple-release.md) · [Privacidade e rede](../privacy.md) · [Verificação offline do pacote](../store-release-audit.md)
 
 Use as credenciais das lojas só nesta sessão ou salve-as neste computador. Faça um backup primeiro. Use ao menos 12 caracteres para criptografar as credenciais salvas, os dados de análise e os arquivos de assinatura gerenciados de todos os clientes. Originais externos e backups anteriores ficam inalterados. A frase perdida não pode ser recuperada.

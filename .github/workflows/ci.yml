@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'verify/**']
   pull_request:
 
 permissions:
@@ -26,11 +26,8 @@ jobs:
       - run: bash scripts/check-secrets.sh
       - run: node --check crates/desktop/ui/app.js && node --test scripts/ui.test.cjs
       - run: cargo test --workspace --locked
-      - shell: bash
-        run: |
-          set -eo pipefail
-          cargo run --quiet --locked -p apprecch-cli -- --json stores | node scripts/publish-smoke.cjs
-      - run: cargo build --locked -p apprecch-desktop
+      - run: cargo build --locked -p apprecch-desktop -p apprecch-cli
+      - run: python3 -B scripts/check-release-cli.py target/debug/apprecch
       - name: Boot desktop with an isolated offline profile
         run: dbus-run-session -- xvfb-run -a python3 scripts/desktop-startup.py
         env:
@@ -61,4 +58,6 @@ jobs:
           cargo test --workspace --locked
           cargo build --locked -p apprecch-desktop -p apprecch-cli
           python3 scripts/desktop-startup.py
-          cargo run --quiet --locked -p apprecch-cli -- --json stores | node scripts/publish-smoke.cjs
+          ext=""
+          if [[ "$RUNNER_OS" == "Windows" ]]; then ext=".exe"; fi
+          python3 -B scripts/check-release-cli.py "target/debug/apprecch$ext"

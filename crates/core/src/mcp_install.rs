@@ -1,8 +1,7 @@
 //! Adds AppRecch's MCP server to AI coding tools' config files.
 //!
-//! Every change is planned first: the plan shows the file, its current
-//! text and the text it would get, so it can be shown as a diff before
-//! anything is written. Applying a plan copies the existing file to
+//! Preview only the generated entry. Preserve unrelated fields locally and
+//! check the revision before writing. Applying a plan copies the existing file to
 //! `<file>.apprecch-backup-<time>` first. Only the `apprecch` entry is
 //! added or replaced; other servers and settings are kept.
 
@@ -200,10 +199,15 @@ pub fn plan(c: &Client, exe: &Path) -> Result<Plan, String> {
     };
     let unchanged = normalize(&before, c.format) == normalize(&after, c.format);
     use sha2::{Digest, Sha256};
-    let revision = hex::encode(Sha256::digest(serde_json::to_vec(&(exists, &c.id, &before, &after)).unwrap()));
+    let revision = hex::encode(Sha256::digest(
+        serde_json::to_vec(&(exists, &c.id, &before, &after)).unwrap(),
+    ));
     // Render only the fields generated here, never the original edit context.
     let snippet = match c.format {
-        Format::CodexToml => format!("[mcp_servers.apprecch]\ncommand = {}\nargs = [\"mcp\"]", toml_string(&exe_s)),
+        Format::CodexToml => format!(
+            "[mcp_servers.apprecch]\ncommand = {}\nargs = [\"mcp\"]",
+            toml_string(&exe_s)
+        ),
         Format::Json => {
             let mut entry = serde_json::json!({"command":exe_s,"args":["mcp"]});
             if c.typed {
@@ -435,7 +439,11 @@ pub fn apply(p: &Plan) -> Result<Option<String>, String> {
         return Err("the file changed since it was checked; check again".into());
     }
     let backup = if path.is_file() {
-        let b = PathBuf::from(format!("{}.apprecch-backup-{}", p.path, crate::private::id()));
+        let b = PathBuf::from(format!(
+            "{}.apprecch-backup-{}",
+            p.path,
+            crate::private::id()
+        ));
         crate::private::export(&b, now.as_bytes())?;
         Some(b.display().to_string())
     } else {
@@ -448,8 +456,31 @@ pub fn apply(p: &Plan) -> Result<Option<String>, String> {
     Ok(backup)
 }
 
-/// The `apprecch` command line tool: on PATH, in ~/.cargo/bin or
-/// ~/.local/bin, or next to `beside` (the running program).
+/// AppImage mounts are ephemeral. Update a stable user copy atomically so
+/// existing MCP processes can finish with the old executable.
+pub fn install_copy(src: &Path, dst: &Path) -> Result<(), String> {
+    let dir = dst.parent().ok_or("missing CLI directory")?;
+    crate::private::directory(dir)?;
+    if dst.is_symlink() || (dst.exists() && !dst.is_file()) {
+        return Err("Check the CLI destination before installing".into());
+    }
+    let mut input = std::fs::File::open(src).map_err(|e| e.to_string())?;
+    let mut copy = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    std::io::copy(&mut input, &mut copy).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        copy.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    copy.as_file().sync_all().map_err(|e| e.to_string())?;
+    copy.persist(dst)
+        .map(|_| ())
+        .map_err(|e| e.error.to_string())
+}
+
+/// Prefer the CLI shipped alongside the desktop, then installed copies.
 pub fn find_cli(beside: Option<&Path>) -> Option<PathBuf> {
     let name = if cfg!(windows) {
         "apprecch.exe"
@@ -464,14 +495,38 @@ pub fn find_cli(beside: Option<&Path>) -> Option<PathBuf> {
     dirs.push(PathBuf::from("/usr/local/bin"));
     dirs.push(PathBuf::from("/opt/homebrew/bin"));
     if let Some(b) = beside {
-        dirs.push(b.to_path_buf());
+        dirs.insert(0, b.to_path_buf());
     }
-    dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file())
+    dirs.into_iter()
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrading_cli_preserves_link_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("bundled");
+        let dst = dir.path().join("bin/apprecch");
+        std::fs::write(&src, b"version one").unwrap();
+        install_copy(&src, &dst).unwrap();
+        let previous = dir.path().join("old");
+        std::fs::hard_link(&dst, &previous).unwrap();
+        std::fs::write(&src, b"version two").unwrap();
+        install_copy(&src, &dst).unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"version two");
+        assert_eq!(std::fs::read(&previous).unwrap(), b"version one");
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("symlink");
+            std::os::unix::fs::symlink(&previous, &link).unwrap();
+            assert!(install_copy(&src, &link).is_err());
+        }
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("apprecch-mcpi-{name}-{}", std::process::id()));
@@ -625,17 +680,26 @@ mod tests {
             std::fs::write(&f, original).unwrap();
             let p = plan(&c(f.clone(), format, key, false), Path::new("/apprecch")).unwrap();
             let wire = serde_json::to_string(&p).unwrap();
-            assert!(!wire.contains("private-fixture") && !wire.contains("\"before\"") && !wire.contains("\"after\""));
+            assert!(
+                !wire.contains("private-fixture")
+                    && !wire.contains("\"before\"")
+                    && !wire.contains("\"after\"")
+            );
             assert!(wire.contains("apprecch"));
             let backup = apply(&p).unwrap().unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 for path in [&f, Path::new(&backup)] {
-                    assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+                    assert_eq!(
+                        std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+                        0o600
+                    );
                 }
             }
-            assert!(std::fs::read_to_string(&f).unwrap().contains("private-fixture"));
+            assert!(std::fs::read_to_string(&f)
+                .unwrap()
+                .contains("private-fixture"));
             assert!(apply(&p).is_err());
         }
     }

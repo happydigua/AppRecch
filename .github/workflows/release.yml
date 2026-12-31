@@ -318,9 +318,14 @@ jobs:
               raise SystemExit("Unexpected release contents")
 
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          # Use the same versioned notes as the offline desktop dialog.
+          def release_notes(locale):
+              texts = json.loads(Path(f"crates/desktop/ui/locales/{locale}.json").read_text(encoding="utf-8"))
+              return texts[f"upd.notes.{version}"].strip()
+
           manifest = {
               "version": version,
-              "notes": f"AppRecch {tag} — Local TLS monitoring, certificate comparisons and reminders. Release approved iOS and macOS versions after confirmation. Back up each client before upgrading.\n新增本机 SSL 检查、换证对比与到期提醒。支持确认后发布已审核的 iOS 和 macOS 版本。升级前请分别备份各个客户。",
+              "notes": f"AppRecch {tag}\n" + release_notes("en-US") + "\n\n" + release_notes("zh-CN") + "\n\nBack up each client before upgrading. 升级前请分别备份各个客户。",
               "pub_date": pub_date,
               "platforms": {p: platforms[p] for p in required_platforms},
           }

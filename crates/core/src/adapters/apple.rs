@@ -5,6 +5,7 @@
 //! into a 20-minute ES256 token. Apple's API has no call that returns
 //! rejection reasons; only the state is available.
 
+pub mod availability;
 pub mod manual;
 
 use md5::Digest;

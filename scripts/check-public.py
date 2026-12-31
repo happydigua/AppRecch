@@ -73,6 +73,8 @@ check(len(codes) == len(set(codes)), "Duplicate locale")
 check(set(codes) == {p.stem for p in locale.glob("*-*.json")}, "Locale index mismatch")
 for code in codes:
     texts = read(locale / (code + ".json"))
+    notes = texts.get(f"upd.notes.{version}")
+    check(isinstance(notes, str) and notes.strip(), f"{code} missing release notes for {version}")
     check(base.keys() == texts.keys(), f"{code} keys")
     for key in base.keys() & texts.keys():
         check(slots(texts[key]) == slots(base[key]), f"{code} {key} placeholders")

@@ -99,6 +99,7 @@ fn store_console(store_id: &str) -> &'static str {
 
 /// Every supported vendor push channel.
 pub fn channels() -> Vec<ChannelSpec> {
+    const AGC: &str = "https://developer.huawei.com/consumer/cn/service/josp/agc/index.html";
     vec![
         ChannelSpec {
             id: "huawei",
@@ -106,7 +107,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "华为推送 (Android)",
             name_en: "Huawei Push Kit (Android)",
             platform: "android",
-            console_url: store_console("huawei_android"),
+            console_url: AGC,
             supports_test_push: true,
             fields: vec![
                 f("app_id", "App ID", "App ID", "104000001", FieldKind::Text, false),
@@ -120,7 +121,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "华为鸿蒙推送 (Push Kit v3)",
             name_en: "Huawei HarmonyOS Push (v3)",
             platform: "harmony",
-            console_url: store_console("huawei_harmony"),
+            console_url: AGC,
             supports_test_push: true,
             fields: vec![
                 f(
@@ -153,7 +154,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "小米推送 (MiPush)",
             name_en: "Xiaomi MiPush",
             platform: "android",
-            console_url: store_console("xiaomi"),
+            console_url: "https://admin.xmpush.xiaomi.com/",
             supports_test_push: true,
             fields: vec![
                 f("app_id", "AppID", "AppID", "28823037615...", FieldKind::Text, false),
@@ -168,7 +169,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "OPPO 推送 (OPush)",
             name_en: "OPPO Push",
             platform: "android",
-            console_url: store_console("oppo"),
+            console_url: "https://push.oppo.com/",
             supports_test_push: true,
             fields: vec![
                 f("app_id", "AppId", "AppId", "", FieldKind::Text, true),
@@ -197,7 +198,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "魅族推送 (Flyme Push)",
             name_en: "Meizu Flyme Push",
             platform: "android",
-            console_url: store_console("meizu"),
+            console_url: "https://open.flyme.cn/service?type=push",
             supports_test_push: true,
             fields: vec![
                 f("app_id", "AppId", "AppId", "", FieldKind::Text, false),
@@ -211,7 +212,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "Google FCM (HTTP v1)",
             name_en: "Google FCM (HTTP v1)",
             platform: "global",
-            console_url: store_console("google_play"),
+            console_url: "https://console.firebase.google.com/",
             supports_test_push: true,
             fields: vec![
                 f(
@@ -230,7 +231,7 @@ pub fn channels() -> Vec<ChannelSpec> {
             name_zh: "Apple APNs (iOS / macOS)",
             name_en: "Apple APNs (iOS / macOS)",
             platform: "ios",
-            console_url: store_console("app_store"),
+            console_url: "https://developer.apple.com/account/resources/authkeys/list",
             supports_test_push: true,
             fields: vec![
                 f("team_id", "Team ID", "Team ID", "A1B2C3D4E5", FieldKind::Text, false),
@@ -999,6 +1000,19 @@ mod tests {
     use super::*;
     use crate::creds::MemoryVault;
     use crate::http::MockTransport;
+
+    #[test]
+    fn push_consoles_use_public_https_pages_without_app_data() {
+        for channel in channels() {
+            let url = url::Url::parse(channel.console_url).unwrap();
+            assert_eq!(url.scheme(), "https");
+            assert!(url.host_str().is_some() && url.username().is_empty() && url.password().is_none());
+            assert!(url.query().is_none() || url.query() == Some("type=push"));
+        }
+        assert_eq!(find_channel("oppo").unwrap().console_url, "https://push.oppo.com/");
+        assert!(find_channel("fcm").unwrap().console_url.contains("console.firebase.google.com"));
+        assert!(find_channel("apns").unwrap().console_url.contains("/resources/authkeys/"));
+    }
 
     #[test]
     fn save_export_env_and_agc_json() {

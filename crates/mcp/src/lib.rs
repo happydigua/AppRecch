@@ -1,14 +1,14 @@
 //! Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0).
 //!
-//! Only read-only tools for now, each marked `readOnlyHint`. Write tools
-//! (upload, submit, withdraw, rollout) will default to a dry run and need an
-//! explicit confirmation. No tool ever returns a credential or signing key.
+//! Mini-program writes use a per-connection preview followed by confirmation.
+//! No tool accepts or returns a credential or signing key.
 
 use std::io::{self, BufRead, Write};
 
 use apprecch_core::adapters;
 use apprecch_core::creds::{self, Keychain};
 use apprecch_core::http::UreqTransport;
+use apprecch_core::miniprogram::automation::Session;
 use serde_json::{json, Value};
 
 const SERVER_NAME: &str = "apprecch";
@@ -22,6 +22,41 @@ fn tools() -> Value {
         }
         t["inputSchema"]["properties"]["client"] = json!({"type": "string", "description": "Client (company) name or id. Default: the current client"});
     }
+    let entries = list.as_array_mut().unwrap();
+    entries.push(json!({
+        "name":"get_miniprogram_status",
+        "description":"Read the active client's saved mini programs and up to 20 local events each. Manual notes are not live review status. Do not ask for keys or control the desktop.",
+        "inputSchema":{"type":"object","properties":{"name":{"type":"string","description":"Exact project name, optional"}},"additionalProperties":false},
+        "annotations":{"readOnlyHint":true,"openWorldHint":false}
+    }));
+    let mut configure = json!({
+        "name":"configure_miniprogram",
+        "description":"Preview adding a mini program to the current client, or updating the same project's name and robot. Use public values only. Never read or request secrets. No uploads.",
+        "inputSchema":{"type":"object","required":["name","platform","project_dir"],"additionalProperties":false,"properties":{
+            "name":{"type":"string","maxLength":96},
+            "platform":{"type":"string","enum":["wechat","alipay","douyin"]},
+            "project_dir":{"type":"string","description":"Absolute local project directory approved by the user."},
+            "upload_dir":{"type":"string","description":"Build directory inside project_dir, defaults to project_dir."},
+            "app_id":{"type":"string","description":"Public app ID only. Omit when in the project manifest."},
+            "robot":{"type":"integer","minimum":1,"maximum":30,"default":1}
+        }},
+        "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}
+    });
+    let mut upload = json!({
+        "name":"upload_wechat_miniprogram",
+        "description":"Preview sending a saved WeChat development build to WeChat. Requires a separate desktop opt-in and local key. Never auto-retry. Never submit for review or publish.",
+        "inputSchema":{"type":"object","required":["name","version"],"additionalProperties":false,"properties":{
+            "name":{"type":"string","description":"Exact, unique WeChat project name in the current client."},
+            "version":{"type":"string","maxLength":64},
+            "desc":{"type":"string","maxLength":200,"description":"Public version notes only."}
+        }},
+        "annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":true,"idempotentHint":false}
+    });
+    for tool in [&mut configure, &mut upload] {
+        tool["inputSchema"]["properties"]["dry_run"] = json!({"type":"boolean","default":true});
+        tool["inputSchema"]["properties"]["confirm"] = json!({"type":"string","description":"Only after showing the preview and receiving explicit user approval, repeat the same fields in this session with dry_run=false and confirm set to the single-use preview_id (5 minutes)."});
+    }
+    entries.extend([configure, upload]);
     list
 }
 
@@ -124,7 +159,7 @@ fn base_tools() -> Value {
         {
             "name": "list_clients",
             "title": "List clients",
-            "description": "List the clients (companies) the developer publishes for, each with its own apps, store accounts and signing files, and which one is current. Every other tool accepts an optional `client` (name or id) to work in another client than the current one.",
+            "description": "List the clients and current selection. Mini-program tools always use the current client.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         }
@@ -143,8 +178,17 @@ fn tool_error(msg: &str) -> Value {
     json!({"content": [{"type": "text", "text": msg}], "isError": true})
 }
 
-fn call_tool(name: &str, args: &Value) -> Value {
+fn call_tool(session: &mut Session, name: &str, args: &Value) -> Value {
     use apprecch_core::clients;
+    if matches!(
+        name,
+        "configure_miniprogram" | "upload_wechat_miniprogram" | "get_miniprogram_status"
+    ) {
+        return match session.call(name, args.clone()) {
+            Ok(v) => text_result(v),
+            Err(e) => tool_error(e),
+        };
+    }
     if name == "list_clients" {
         return match clients::list(&clients::root()) {
             Ok(c) => text_result(json!(c)),
@@ -250,7 +294,11 @@ fn call_tool_in_client(name: &str, args: &Value) -> Value {
                 Ok(text) => {
                     let base = std::path::Path::new(path).parent();
                     if args.get("online").and_then(Value::as_bool) == Some(true) {
-                        return text_result(json!(apprecch_core::import::check(&text, base, &UreqTransport::quick())));
+                        return text_result(json!(apprecch_core::import::check(
+                            &text,
+                            base,
+                            &UreqTransport::quick()
+                        )));
                     }
                     let r = apprecch_core::config::apply_all(
                         &text,
@@ -313,6 +361,10 @@ fn call_tool_in_client(name: &str, args: &Value) -> Value {
 
 /// Handles one JSON-RPC message. Returns `None` for notifications.
 pub fn handle(msg: &Value) -> Option<Value> {
+    handle_in(&mut Session::default(), msg)
+}
+
+fn handle_in(session: &mut Session, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
@@ -322,6 +374,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
 
     let result = match method {
         "initialize" => {
+            *session = Session::default();
             let version = params
                 .get("protocolVersion")
                 .and_then(Value::as_str)
@@ -330,7 +383,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": false}},
                 "serverInfo": {"name": SERVER_NAME, "title": "AppRecch", "version": apprecch_core::VERSION},
-                "instructions": "AppRecch publishes apps to many app stores. Use check_short_description before submitting; list_stores to see what each store's API can do. Credentials are never exposed."
+                "instructions": "Use list_stores for capabilities. For mini-program writes always preview, explain the exact target and wait for separate explicit user approval before each write. Never read keys, use desktop control, submit for review, publish, or retry an upload."
             }))
         }
         "ping" => Ok(json!({})),
@@ -341,7 +394,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            Ok(call_tool(name, &args))
+            Ok(call_tool(session, name, &args))
         }
         _ => Err(json!({"code": -32601, "message": format!("Method not found: {method}")})),
     };
@@ -355,6 +408,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
 /// Runs the server on stdin/stdout until stdin closes.
 pub fn run_stdio() -> io::Result<()> {
     let stdin = io::stdin();
+    let mut session = Session::default();
     let mut stdout = io::stdout().lock();
     for line in stdin.lock().lines() {
         let line = line?;
@@ -362,7 +416,7 @@ pub fn run_stdio() -> io::Result<()> {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle(&msg),
+            Ok(msg) => handle_in(&mut session, &msg),
             Err(e) => Some(
                 json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": format!("Parse error: {e}")}}),
             ),
@@ -391,10 +445,29 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_is_read_only() {
+    fn only_scoped_mini_program_writes() {
+        let mut writes = Vec::new();
         for t in tools().as_array().unwrap() {
-            assert_eq!(t["annotations"]["readOnlyHint"], true);
+            if t["annotations"]["readOnlyHint"] == true {
+                continue;
+            }
+            let name = t["name"].as_str().unwrap();
+            writes.push(name.to_owned());
+            assert_eq!(t["annotations"]["readOnlyHint"], false);
+            assert_eq!(
+                t["annotations"]["openWorldHint"],
+                name == "upload_wechat_miniprogram"
+            );
+            assert_eq!(t["inputSchema"]["additionalProperties"], false);
+            let props = &t["inputSchema"]["properties"];
+            assert_eq!(props["dry_run"]["default"], true);
+            assert_eq!(props["confirm"]["type"], "string");
+            assert!(props.get("client").is_none());
         }
+        assert_eq!(
+            writes,
+            ["configure_miniprogram", "upload_wechat_miniprogram"]
+        );
     }
 
     #[test]

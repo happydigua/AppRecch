@@ -25,16 +25,12 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
 
 ---
 
-## Why AppRecch?
+## When to use AppRecch
 
-| Capability | **AppRecch** | Fastlane | Cloud Release SaaS | Manual Web Consoles |
-| --- | :---: | :---: | :---: | :---: |
-| **Ship iOS `.ipa` from Windows & Linux (No Mac / No Transporter)** | **Yes** | macOS only | Yes (cloud) | macOS Transporter only |
-| **Manage Apple certs, Bundle IDs & profiles from Windows/Linux** | **Yes** | macOS only | Partial | Web only |
-| **Global + Chinese stores (incl. HarmonyOS `.app`)** | **14+ stores** | iOS & Google Play | Varies | One by one |
-| **Local credential storage and direct store API access** | **Yes** | Yes | Depends on service | Yes |
-| **Pre-check rejection traps before submitting** | **Yes** | Minimal | Partial | After 1–3 days review |
-| **Desktop UI + CLI (`--json`) + AI MCP Server** | **All 3** | CLI only | Web only | Web only |
+- **Prepare a release for several stores.** Choose a build folder, check identifiers, versions, signatures and listing copy, then preview what each store will receive.
+- **Follow review and distribution.** Check progress on the dashboard. After Apple approves a version that awaits manual release, confirm its release or inspect app availability by country and region.
+- **Maintain a WeChat mini program.** Upload a development build locally and open the WeChat console from its version history for review and publication. Manual notes update the local record only.
+- **Publish for clients.** Keep each client’s apps, accounts, signing files and release history separate. Check the selected client before taking action.
 
 ---
 
@@ -82,6 +78,8 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 
 ## Security & Privacy Model
 
+**v0.1.20** · The AI tools page has sample prompts to preview and confirm mini program settings. Enable WeChat development uploads per project and confirm each upload. View local history and open WeChat for review and publication. Check App Store availability by country or region. Push console links work again. Click the version number to revisit release notes.
+
 **v0.1.19** adds [Domains & TLS](docs/domains.md#english-guide) for direct TLS checks, CDN and origin comparisons, offline certificates and local reminders. The dashboard can [release an approved iOS or macOS version](docs/apple-release.md#english) after individual confirmation.
 
 AppRecch includes offline package checks without an account, session-only store access, optional local vault encryption and network controls. See [privacy and recovery](docs/privacy.md) and the [store-by-store audit](docs/store-release-audit.md).
@@ -89,7 +87,7 @@ AppRecch includes offline package checks without an account, session-only store 
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
 - **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
 - **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
-- **MCP** exposes nine read-only tools. Clients can see business data including names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
+- **MCP** offers ten read-only tools and two preview-first mini-program actions. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients and keep per-call approval enabled for writes. Store submissions require a fresh preview after a change and are never retried automatically.
 
 ---
 
@@ -97,7 +95,7 @@ AppRecch includes offline package checks without an account, session-only store 
 
 [Choose an installer and verify its source](docs/downloads.md#installers)
 
-> Use an [official installer](https://github.com/happydigua/AppRecch/releases/latest) and the bundled CLI available in desktop settings. The source build instructions below are for verification only.
+> Use an [official installer](https://github.com/happydigua/AppRecch/releases/latest) and the bundled CLI listed on the AI tools page. The source build instructions below are for verification only.
 
 ### Prerequisites
 
@@ -155,7 +153,15 @@ In CI use `APPRECCH_<CLIENT_ID>_<SET>_<FIELD>`. Only the default client also acc
 
 ## AI Coding Tools (MCP)
 
-Install the bundled CLI from desktop settings. Register the stdio MCP service with your preferred client.
+Open **AI tools** in the desktop sidebar. Choose Claude Desktop, Claude Code or another client, review and confirm its configuration, then restart it. In a new chat, ask “Use only AppRecch MCP’s `list_stores` to name three supported stores.” Computer control is unnecessary.
+
+- Use `configure_miniprogram` to preview a name, platform, local project and build folders, and robot number for the current client. AppRecch can read the public AppID from the project manifest. Confirm to save these settings.
+- Select the WeChat upload key in the desktop app and opt in to MCP uploads for that project. Install [miniprogram-ci](https://developers.weixin.qq.com/miniprogram/dev/devtools/ci.html) and prepare a clean build containing `app.json`. Preview and separately approve a development build upload with `upload_wechat_miniprogram`.
+- Use `get_miniprogram_status` for the last 20 local events per project. Verify the account and build in [WeChat version management](https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage) and follow [WeChat’s instructions](https://developers.weixin.qq.com/miniprogram/dev/framework/quickstart/release.html) for review, verification and publication.
+
+Both actions default to a preview. Ask the client to display it and wait for explicit approval before repeating the same arguments with `dry_run=false` and `confirm=<preview_id>` on the same connection. Previews expire in five minutes and can only be used once. Keep keys out of chat.
+
+You can also register the stdio MCP service manually.
 
 ```bash
 claude mcp add apprecch -- apprecch mcp              # Claude Code
