@@ -7,6 +7,8 @@ pub mod adapters;
 pub mod apple_signing;
 pub mod apps;
 pub mod private;
+pub mod protection;
+pub mod network;
 pub mod backup;
 pub mod cache;
 pub mod clients;

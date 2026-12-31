@@ -87,9 +87,12 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     } else if !top_msg.is_empty() && !top_msg.starts_with("Request failed with status code") {
         top_msg
     } else {
-        let trimmed = r.text.trim();
-        if !trimmed.is_empty() {
-            trimmed.chars().take(400).collect()
+        // Recognize known errors without returning the complete API body.
+        if is_not_in_service(&r.text) {
+            return Err(StoreError::api(NOT_IN_SERVICE, format!("{what}: not in service")));
+        }
+        if r.text.to_ascii_lowercase().contains("status is not registration") {
+            "status is not registration".to_string()
         } else {
             top_msg
         }
@@ -648,10 +651,10 @@ impl Adapter for Samsung {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let h = self.headers(t).map_err(|e| ("auth".into(), e))?;
-        done.push("auth".into());
+        done.complete("auth")?;
         let (id, cur, blocking) = self
             .find_content_with_lock(t, &h, &info.package)
             .map_err(|e| ("app_id".into(), e))?;
@@ -664,11 +667,11 @@ impl Adapter for Samsung {
                 ),
             ));
         }
-        done.push("app_id".into());
+        done.complete("app_id")?;
         let apk_key = self
             .upload_file(t, &h, &input.package_path, "application/vnd.android.package-archive")
             .map_err(|e| ("upload".into(), e))?;
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let mut payload = base_update_payload(&id, &cur);
         payload["newFeature"] = json!(input.notes);
@@ -710,7 +713,7 @@ impl Adapter for Samsung {
             .json(bin_payload);
         ok(&send(t, &breq).map_err(|e| ("bind".into(), e))?, "content/binary")
             .map_err(|e| ("bind".into(), e))?;
-        done.push("bind".into());
+        done.complete("bind")?;
 
         let sreq = Request::post(format!("{API}/seller/contentSubmit"))
             .headers(&h)
@@ -718,7 +721,7 @@ impl Adapter for Samsung {
             .json(json!({ "contentId": id }));
         ok(&send(t, &sreq).map_err(|e| ("submit".into(), e))?, "contentSubmit")
             .map_err(|e| ("submit".into(), e))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(id))
     }
 }
@@ -884,6 +887,7 @@ mod tests {
         });
         let mut done = vec![];
         let id = super::super::release(&v, &t, "samsung", &info, &input, &mut done).unwrap();
+        t.lose_final_reply(|wire,progress|super::super::release(&v, wire, "samsung", &info, &input, progress));
         assert_eq!(id.as_deref(), Some("000001234567"));
         assert_eq!(done, ["auth", "app_id", "upload", "bind", "submit"]);
     }

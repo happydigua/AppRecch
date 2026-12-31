@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · **🇻🇳 Tiếng Việt** · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -41,6 +42,16 @@ AppRecch là công cụ quản lý phát hành **chạy 100% cục bộ, không 
 Hiển thị minh bạch đúng khả năng API chính thức:
 
 **App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (chỉ đọc) · **Mini Program WeChat / Alipay / Douyin**
+
+---
+
+## Quyền riêng tư và mạng
+
+Các thao tác trực tuyến kết nối trực tiếp với dịch vụ đã chọn. Nhóm AppRecch không lưu giữ thông tin đăng nhập của bạn.
+
+**v0.1.18** · [Quyền riêng tư và mạng](../privacy.md) · [Kiểm tra gói ngoại tuyến](../store-release-audit.md)
+
+Dùng thông tin đăng nhập cửa hàng cho phiên này hoặc lưu trên máy tính. Hãy sao lưu trước. Dùng cụm mật khẩu ít nhất 12 ký tự để mã hóa thông tin đăng nhập đã lưu, dữ liệu xét duyệt và tệp ký được quản lý của mọi khách hàng. Tệp gốc bên ngoài và bản sao lưu cũ không đổi. Không thể khôi phục mật khẩu đã mất.
 
 ---
 

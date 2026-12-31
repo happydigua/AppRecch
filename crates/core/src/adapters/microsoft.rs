@@ -364,10 +364,10 @@ impl Adapter for Microsoft {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(|e| ("auth".into(), e))?;
-        done.push("auth".into());
+        done.complete("auth")?;
         let app = self
             .find_app(t, input.store_app_id.as_deref().unwrap_or(&info.package))
             .map_err(|e| ("app_id".into(), e))?;
@@ -380,7 +380,7 @@ impl Adapter for Microsoft {
         let archive = package_archive(info, &input.package_path)
             .map_err(|e| ("package".into(), StoreError::new(ErrorKind::Local, e)))?;
         let app_id = str_of(&app["id"]).unwrap_or_default();
-        done.push("app_id".into());
+        done.complete("app_id")?;
 
         let sub_id = self
             .ensure_pending_submission(t, &app_id, &app)
@@ -392,7 +392,7 @@ impl Adapter for Microsoft {
                 "submission detail",
             )
             .map_err(|e| ("draft".into(), e))?;
-        done.push("draft".into());
+        done.complete("draft")?;
 
         let upload_url = str_of(&sub["fileUploadUrl"]).ok_or_else(|| {
             (
@@ -432,7 +432,7 @@ impl Adapter for Microsoft {
         .json(sub);
         ok(&send(t, &preq).map_err(|e| ("bind".into(), e))?, "update submission")
             .map_err(|e| ("bind".into(), e))?;
-        done.push("bind".into());
+        done.complete("bind")?;
 
         let mut ureq = Request::with_method(crate::http::Method::Put, upload_url)
             .header("x-ms-blob-type", "BlockBlob")
@@ -445,13 +445,13 @@ impl Adapter for Microsoft {
                 StoreError::api(ur.status.to_string(), "Archive upload failed"),
             ));
         }
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let creq = Request::post(format!("{API}/applications/{app_id}/submissions/{sub_id}/commit"))
             .header("Authorization", &format!("Bearer {tok}"));
         ok(&send(t, &creq).map_err(|e| ("submit".into(), e))?, "commit submission")
             .map_err(|e| ("submit".into(), e))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(sub_id))
     }
 }
@@ -589,6 +589,7 @@ mod tests {
         let mut done = vec![];
         let adapter = Microsoft::new(creds().load("microsoft").unwrap().unwrap());
         adapter.release(&t, &info, &input, &mut done).unwrap();
+        t.lose_final_reply(|wire,progress|adapter.release(wire, &info, &input, progress));
         assert!(done.ends_with(&["bind".into(), "upload".into(), "submit".into()]));
     }
 }

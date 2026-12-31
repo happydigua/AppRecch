@@ -654,6 +654,7 @@ fn materialize_key(raw: &str, ext: &str) -> Result<(PathBuf, TempFileGuard), Str
 }
 
 fn run_cli(program: &Path, args: &[String], _secrets: &Values) -> Result<(bool, String), String> {
+    crate::network::current().allow(true)?;
     let out = Command::new(program)
         .args(args)
         .env_clear()
@@ -707,6 +708,7 @@ pub fn upload(
     version: &str,
     desc: &str,
 ) -> Result<UploadResult, String> {
+    crate::network::current().allow(true)?;
     let mut lib = load(path)?;
     let item = lib
         .items
@@ -825,6 +827,7 @@ pub fn upload(
 }
 
 pub fn preview(path: &Path, vault: &dyn Vault, id: &str, desc: &str) -> Result<UploadResult, String> {
+    crate::network::current().allow(true)?;
     let lib = load(path)?;
     let item = lib
         .items

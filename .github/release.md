@@ -1,18 +1,26 @@
-## AppRecch 0.1.17
+## AppRecch 0.1.18
 
-**个人和企业均可免费使用官方版发布商业应用。** 经客户授权，您也可以代为发布、维护应用并收取服务费，无需向 AppRecch 分成。
+这次更新集中改进桌面发布、审核跟踪和本机隐私。Windows、macOS 和 Linux 同步提供。
 
-- 在「设置 → 关于 → 许可证」离线查阅并接受中英文协议。接受记录仅保存在当前设备。
-- 源码可供审阅和自行编译验证。二次开发、换壳发布、再分发、转售或向第三方提供直接操作的托管服务，须事先取得书面许可。
-- [v0.1.17 许可全文](https://github.com/happydigua/AppRecch/blob/v0.1.17/LICENSE)适用于本次发行。v0.1.16 及更早的已发布版本保留[原许可](https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE)。
+- **离线体检**　首次打开即可拖入安装包或试用虚构样例，无需配置商店账号。
+- **凭据管理**　商店账号可选仅本次使用，有效期 30 分钟。切换客户、清空会话、锁定或退出后清除临时授权。可在「设置 → 隐私与网络」开启本机凭据库加密和离线模式。
+- **防止重复提交**　切换客户、账号、安装包或轨道后需重新核对。提交中断时保留已完成步骤，批量发布跳过已提交及待核对渠道。遇到不确定结果，请先查看商店后台。
+- **全球发布**　按应用选择目标市场，支持独立的 macOS Bundle ID、Google Play 发布轨道、文案与素材语言和定时时区。修复 RuStore 草稿编号、Apple 语言匹配等问题。
+- **审核看板**　区分审核中、待上线和已上架。短暂查询失败时保留最后一次成功记录，标明错误和时间。
+
+**升级前**　请为各客户分别备份并验证恢复。本机加密由你主动开启，启用前已保存的凭据文件仍是明文。妥善保管口令，遗失无法找回。外部原件、旧备份与已导出的明文文件需另行保护。[隐私与恢复](https://github.com/happydigua/AppRecch/blob/v0.1.18/docs/privacy.md#中文摘要) · [逐店支持与验收范围](https://github.com/happydigua/AppRecch/blob/v0.1.18/docs/store-release-audit.md)
 
 ## English
 
-**Individuals and businesses can use official builds for commercial apps free of charge.** You may also charge for publishing and maintaining a client's apps with their authorization. No revenue share is due.
+This release improves desktop publishing, review tracking and local privacy on Windows, macOS and Linux.
 
-- Read and accept the English and Chinese terms offline in Settings → About → License. Acceptance stays on this device.
-- Source builds are for verification only. Modification, rebranding, redistribution, resale and hosted access for third parties require prior written permission.
-- The [v0.1.17 license](https://github.com/happydigua/AppRecch/blob/v0.1.17/LICENSE) applies to this release. Releases through v0.1.16 retain their [original license](https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE).
+- **Inspect packages offline.** Drop in a package or try the sample without connecting a store account.
+- **Choose how credentials are kept.** Session-only store access lasts up to 30 minutes. Switching clients, clearing the session, locking or quitting ends it. Enable local vault encryption or offline mode in Settings → Privacy and network.
+- **Avoid duplicate submissions.** Review changed accounts, packages and tracks again. Interrupted operations retain their progress. Batch publishing skips completed or uncertain submissions. Check the store console before repeating an uncertain action.
+- **Choose the right target.** Select markets per app, a separate Mac bundle ID, Google Play tracks, listing and media languages, and time zones. Fixes include RuStore draft IDs and Apple localization selection.
+- **Track reviews more accurately.** Distinguish in review, pending release and live. Temporary query errors preserve the timestamped last successful result.
+
+**Before upgrading**, back up and verify each client separately. Local encryption is opt-in. Until enabled, saved credentials remain unencrypted. Keep your passphrase safe. It cannot be recovered. Protect external originals, old backups and exported plaintext separately. [Privacy and recovery](https://github.com/happydigua/AppRecch/blob/v0.1.18/docs/privacy.md)
 
 ### 下载 / Downloads
 
@@ -22,6 +30,6 @@
 | Windows x64 | `*-setup.exe`, `*.msi` |
 | Linux x64 | `*.AppImage`, `*.deb`, `*.rpm` |
 
-自动更新包带有独立的更新签名。社区安装包没有商业代码签名或 Apple 公证，请核对来源和校验值。
+自动更新包有独立更新签名。安装包未使用商业代码签名或 Apple 公证，请核对来源和 SHA-256。官方版继续允许个人和企业免费商用及受托代发，历史授权不变。
 
-The updater verifies signed packages. Community installers do not carry commercial code signatures or Apple notarization. Check the source and file digest before installation.
+The updater checks signed update packages. Installers do not carry commercial code signatures or Apple notarization. Check the source and SHA-256. Official builds remain free for personal and business use, including authorized client publishing. See the [v0.1.18 license](https://github.com/happydigua/AppRecch/blob/v0.1.18/LICENSE). Releases through v0.1.16 retain their [original license](https://github.com/happydigua/AppRecch/blob/v0.1.16/LICENSE).

@@ -278,7 +278,7 @@ impl Adapter for Honor {
             PlannedCall::new("bind", "POST", format!("{API}/update-file-info")).param("bindingFileList", "objectId of the upload"),
         ];
         if !input.notes.is_empty() {
-            c.push(PlannedCall::new("notes", "POST", format!("{API}/update-language-info")).param("newFeature", &input.notes).param("setAll", "0 (other languages untouched)"));
+            c.push(PlannedCall::new("notes", "POST", format!("{API}/update-language-info")).param("languageId",input.language()).param("newFeature", &input.notes).param("setAll", "0 (other languages untouched)"));
         }
         if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             c.push(
@@ -307,7 +307,7 @@ impl Adapter for Honor {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let h = self.auth(t).map_err(at("auth"))?;
         let app_id = self.app_id(t, &h, &info.package).map_err(at("app_id"))?;
@@ -322,7 +322,7 @@ impl Adapter for Honor {
             return Err(("upload_url".into(), StoreError::api("no_object", "get-file-upload-url: no objectId")));
         };
         let oid = str_of(&object_id).unwrap_or_default();
-        done.push("upload_url".into());
+        done.complete("upload_url")?;
 
         let req = Request::post(format!("{API}/file-upload"))
             .headers(&h)
@@ -330,23 +330,23 @@ impl Adapter for Honor {
             .query("objectId", &oid)
             .multipart(vec![Part::file("file", Path::new(&info.path), "application/vnd.android.package-archive")]);
         ok(&send(t, &req).map_err(at("upload"))?, "file-upload").map_err(at("upload"))?;
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let req = Request::post(format!("{API}/update-file-info"))
             .headers(&h)
             .query("appId", &app_id)
             .json(serde_json::json!({"bindingFileList": [{"objectId": object_id}]}));
         ok(&send(t, &req).map_err(at("bind"))?, "update-file-info").map_err(at("bind"))?;
-        done.push("bind".into());
+        done.complete("bind")?;
 
         if !input.notes.is_empty() {
-            // Send the default language back with the new notes; setAll 0
+            // Send the chosen language back with the new notes; setAll 0
             // leaves every other language as it is.
             let req = Request::get(format!("{API}/get-app-detail")).headers(&h).query("appId", &app_id);
             let d = ok(&send(t, &req).map_err(at("notes"))?, "get-app-detail").map_err(at("notes"))?;
-            let default_lang = d["basicInfo"]["defaultLanguage"].as_str();
+            let target_lang=Some(input.language());
             let langs = d["languageInfo"].as_array().cloned().unwrap_or_default();
-            let Some(l) = langs.iter().find(|l| l["languageId"].as_str() == default_lang).or(langs.first()) else {
+            let Some(l) = langs.iter().find(|l| l["languageId"].as_str() == target_lang) else {
                 return Err(("notes".into(), StoreError::api("no_language", "get-app-detail: the app has no language info")));
             };
             let mut entry = serde_json::json!({
@@ -360,7 +360,7 @@ impl Adapter for Honor {
                 .query("appId", &app_id)
                 .json(serde_json::json!({"languageInfoList": [entry], "setAll": 0}));
             ok(&send(t, &req).map_err(at("notes"))?, "update-language-info").map_err(at("notes"))?;
-            done.push("notes".into());
+            done.complete("notes")?;
         }
 
         if let Some(icp) = input.icp_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -369,7 +369,7 @@ impl Adapter for Honor {
                 .query("appId", &app_id)
                 .json(serde_json::json!({"appRegistrationNumber": icp}));
             if ok(&send(t, &ireq).map_err(at("icp"))?, "update-basic-info").is_ok() {
-                done.push("icp".into());
+                done.complete("icp")?;
             }
         }
 
@@ -399,7 +399,7 @@ impl Adapter for Honor {
         }
         let req = Request::post(format!("{API}/submit-audit")).headers(&h).query("appId", &app_id).json(body);
         let d = ok(&send(t, &req).map_err(at("submit"))?, "submit-audit").map_err(at("submit"))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(str_of(&d))
     }
 
@@ -585,6 +585,7 @@ mod tests {
         });
         let mut done = vec![];
         let r = release(&v, &t, "honor", &info, &input, &mut done).unwrap();
+        t.lose_final_reply(|wire,progress|release(&v, wire, "honor", &info, &input, progress));
         assert_eq!(r.as_deref(), Some("rel-1"));
         assert_eq!(done, ["upload_url", "upload", "bind", "notes", "submit"]);
         let reqs = t.requests.lock().unwrap();

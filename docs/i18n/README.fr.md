@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · **🇫🇷 Français** · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -41,6 +42,16 @@ AppRecch est un gestionnaire de publication **100 % local et sans serveur interm
 Prise en charge transparente basée sur les API officielles :
 
 **App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (lecture seule) · **Mini-programmes WeChat / Alipay / Douyin**
+
+---
+
+## Confidentialité et réseau
+
+Les opérations en ligne contactent directement le service choisi. L’équipe AppRecch n’héberge pas vos identifiants.
+
+**v0.1.18** · [Confidentialité et réseau](../privacy.md) · [Contrôle de paquet hors ligne](../store-release-audit.md)
+
+Utilisez les identifiants des boutiques pour cette session ou enregistrez-les sur cet ordinateur. Sauvegardez d’abord. Une phrase de 12 caractères minimum chiffre les identifiants, les données de validation et les fichiers de signature gérés de tous les clients. Les originaux externes et les anciennes sauvegardes restent inchangés. Toute phrase perdue est irrécupérable.
 
 ---
 

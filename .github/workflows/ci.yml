@@ -22,17 +22,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev pkg-config
       - run: python3 scripts/check-public.py
+      - run: python3 scripts/test_release_downloads.py
       - run: bash scripts/check-secrets.sh
       - run: node --check crates/desktop/ui/app.js && node --test scripts/ui.test.cjs
       - run: cargo test --workspace --locked
+      - shell: bash
+        run: |
+          set -eo pipefail
+          cargo run --quiet --locked -p apprecch-cli -- --json stores | node scripts/publish-smoke.cjs
       - run: cargo build --locked -p apprecch-desktop
 
-  macos:
-    runs-on: macos-15-intel
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: cargo build --locked -p apprecch-desktop -p apprecch-cli
+      - name: Desktop and store regression tests in an isolated profile
+        env:
+          APPRECCH_DATA_DIR: ${{ runner.temp }}/AppRecch 测试
+        run: |
+          set -eo pipefail
+          node --check crates/desktop/ui/app.js
+          node --test scripts/ui.test.cjs
+          cargo test --workspace --locked
+          cargo build --locked -p apprecch-desktop -p apprecch-cli
+          cargo run --quiet --locked -p apprecch-cli -- --json stores | node scripts/publish-smoke.cjs

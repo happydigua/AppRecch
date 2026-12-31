@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · **🇷🇺 Русский** · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -41,6 +42,16 @@ AppRecch — это **100% локальный инструмент для рел
 Честное описание возможностей официальных API:
 
 **App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (только чтение) · **Мини-приложения WeChat / Alipay / Douyin**
+
+---
+
+## Конфиденциальность и сеть
+
+Приложение подключается напрямую к выбранному сервису. Команда AppRecch не хранит ваши учётные данные.
+
+**v0.1.18** · [Конфиденциальность и сеть](../privacy.md) · [Проверка пакета без сети](../store-release-audit.md)
+
+Используйте данные для входа в магазины только в этом сеансе или сохраните их на компьютере. Сначала создайте резервную копию. Фраза от 12 символов зашифрует сохранённые учётные данные, материалы проверки и управляемые файлы подписи всех клиентов. Внешние оригиналы и старые копии не изменятся. Забытый пароль восстановить нельзя.
 
 ---
 

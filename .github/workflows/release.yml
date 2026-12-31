@@ -61,15 +61,19 @@ jobs:
         run: |
           PYTHON=$(command -v python3 || command -v python)
           "$PYTHON" scripts/check-public.py --tag "$GITHUB_REF_NAME"
+          "$PYTHON" -B scripts/test_release_downloads.py
           node --check crates/desktop/ui/app.js
           node --test scripts/ui.test.cjs
           npm ci --prefix .github/tauri --ignore-scripts --no-audit --no-fund
 
-      - name: Test workspace
+      - name: Check for exposed secrets
         if: matrix.os == 'ubuntu-22.04'
-        run: |
-          bash scripts/check-secrets.sh
-          cargo test --workspace --locked
+        run: bash scripts/check-secrets.sh
+
+      - name: Test workspace in an isolated profile
+        env:
+          APPRECCH_DATA_DIR: ${{ runner.temp }}/AppRecch 测试
+        run: cargo test --workspace --locked
 
       - name: Bundle desktop and CLI without signing credentials
         shell: bash
@@ -85,6 +89,8 @@ jobs:
           ext=""
           if [[ $triple == *-windows-* ]]; then ext=.exe; fi
           cp "target/${RUST_TARGET:+$RUST_TARGET/}release/apprecch$ext" "crates/desktop/binaries/apprecch-$triple$ext"
+          PYTHON=$(command -v python3 || command -v python)
+          "$PYTHON" -B scripts/check-release-cli.py "crates/desktop/binaries/apprecch-$triple$ext"
           cd crates/desktop
           node ../../.github/tauri/node_modules/@tauri-apps/cli/tauri.js build --ci --no-sign "${args[@]}" --config '{"bundle":{"externalBin":["binaries/apprecch"]}}' -- --locked
 
@@ -314,15 +320,21 @@ jobs:
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           manifest = {
               "version": version,
-              "notes": f"AppRecch {tag} — Official builds are free for personal and business use, including authorized client releases. Read the license in Settings → About.\n官方版允许个人和企业免费商用及受托代发。请在「设置 → 关于」查阅许可协议。历史版本授权不变。",
+              "notes": f"AppRecch {tag} — Offline package checks, session-only credentials, optional local encryption, safer submissions and time zones. Back up each client before upgrading.\n离线安装包体检、临时凭据、可选本机加密、提审防重和时区选择。升级前请分别备份各个客户。",
               "pub_date": pub_date,
               "platforms": {p: platforms[p] for p in required_platforms},
           }
           latest_path = pub_dir / "latest.json"
           latest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-          print("Generated latest.json:")
-          print(latest_path.read_text(encoding="utf-8"))
+          print(f"Verified updater signatures for {len(platforms)} platforms")
+          import hashlib
+          with open("release-notes.md", "w", encoding="utf-8") as notes:
+              notes.write(Path(".github/release.md").read_text(encoding="utf-8"))
+              notes.write("\n<details><summary>SHA-256 · 14 files / 14 个文件</summary>\n\n```text\n")
+              for file in sorted(pub_dir.iterdir()):
+                  notes.write(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n")
+              notes.write("```\n\n</details>\n")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"tag={tag}\n")
@@ -332,5 +344,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "AppRecch $GITHUB_REF_NAME" --notes-file .github/release.md publish-assets/*
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "AppRecch $GITHUB_REF_NAME" --notes-file release-notes.md publish-assets/*
+          python3 .github/verify-release-upload.py
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

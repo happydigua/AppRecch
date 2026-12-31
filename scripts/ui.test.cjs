@@ -9,16 +9,113 @@ function part(start,end) {
   assert(pos>=0 && last>pos);
   return source.slice(pos,last);
 }
-test("package selection follows the channel priority and compatibility list",()=>{
-  const ctx={};
-  vm.runInNewContext(part("function pkgFor(", "function ensureRelState"),ctx);
-  const pkg=(...kinds)=>kinds.map(kind=>({kind}));
+function publishContext() {
+  const app = {
+    id: "app", package_dir: "/build", android_package: "org.example.current",
+    ios_bundle_id: "org.example.current", harmony_bundle: "org.example.current",
+    store_ids: { microsoft: "store-id" }, stores: ["oppo", "google_play", "tencent"],
+  };
+  const kinds = {
+    google_play: ["aab","apk"], oppo: ["apk"], tencent: [], rustore: ["apk"],
+    huawei_harmony: ["app"], mac_app_store: ["pkg"], microsoft: ["msixbundle","msix","appx"],
+  };
+  const ctx = {
+    app, currentApp: () => ctx.app,
+    findStore: id => kinds[id] && {id, publishing: { package_kinds: kinds[id] }},
+    state: { pkgs: { app: app.id, list: [] }, pkgDirScan: { app: app.id, items: [] }, statusByApp: {} },
+    location: { hash: "" }, render: () => {}, errText: String,
+  };
+  vm.runInNewContext(part("function canRelease(", "function ensureRelState") +
+    part("function storeVersionRelation(", "// Install packages:") +
+    part("function syncScannedPkgsToStores(", 'window.__TAURI__?.event?.listen("tauri://drag-drop"'), ctx);
+  return ctx;
+}
+
+function scanned(kind, version_code, name = "org.example.current", path = name + "." + kind) {
+  return { path, info: {
+    kind, package: name, path, version_code, sha256: String(version_code),
+    platform: kind === "msix" ? "windows" : "android",
+  }};
+}
+
+test("package selection follows the release engine and checks app identity", () => {
+  const ctx = publishContext();
+  const pkg=(...kinds)=>kinds.map(kind=>scanned(kind,1).info);
   assert.equal(ctx.pkgFor("google_play",pkg("apk","aab")).kind,"aab");
   assert.equal(ctx.pkgFor("microsoft",pkg("appx","msix","msixbundle")).kind,"msixbundle");
   assert.equal(ctx.pkgFor("huawei_harmony",pkg("hap")),undefined);
   assert.equal(ctx.pkgFor("rustore",pkg("aab")),undefined);
   assert.equal(ctx.pkgFor("mac_app_store",pkg("ipa","pkg")).kind,"pkg");
+  assert.equal(ctx.pkgFor("tencent",pkg("apk")),undefined);
+  assert.equal(ctx.pkgFor("unknown",pkg("apk")),undefined);
+  assert.equal(ctx.pkgFor("oppo",[scanned("apk",9,"org.example.other").info]), undefined);
+  assert.equal(ctx.pkgFor("oppo",pkg("apk"),{}), undefined);
 });
+
+test("scan ignores foreign builds, skips query-only stores and picks both APK and AAB in either order", () => {
+  for (const order of [["oppo","google_play"],["google_play","oppo"]]) {
+    const ctx=publishContext();
+    ctx.app.stores=[...order,"tencent"];
+    ctx.state.statusByApp.app={rows:[{store:"oppo",state:{status:"live",version_code:2}}]};
+    ctx.state.pkgDirScan.items=[scanned("apk",2,"foreign"),scanned("apk",3),scanned("aab",3)];
+    ctx.syncScannedPkgsToStores(ctx.app,{autoSkip:true});
+    assert.deepEqual([...ctx.state.selected.set],order);
+    assert.deepEqual(Array.from(ctx.state.pkgs.list, p=>p.info.kind).sort(),["aab","apk"]);
+    assert.ok(ctx.state.pkgs.list.every(p=>p.info.package===ctx.app.android_package));
+  }
+});
+
+test("a replacement or removal invalidates the preview without dropping other manual files", () => {
+  const ctx=publishContext();
+  const manual=scanned("ipa",1);
+  ctx.state.pkgs.list=[manual];
+  ctx.state.pkgDirScan.items=[scanned("apk",2)];
+  ctx.syncScannedPkgsToStores(ctx.app,{autoSkip:true});
+  ctx.state.rel={app:"app",plans:{oppo:{confirm:"old"}}};
+  ctx.state.pkgDirScan.items=[scanned("apk",3)];
+  ctx.syncScannedPkgsToStores(ctx.app,{autoSkip:true});
+  assert.equal(ctx.state.pkgs.list[1].info.version_code,3);
+  assert.equal(ctx.state.rel.stale,true);
+  ctx.state.rel.stale=false;
+  ctx.state.pkgDirScan.items=[];
+  ctx.syncScannedPkgsToStores(ctx.app,{autoSkip:true});
+  assert.deepEqual([...ctx.state.pkgs.list],[manual]);
+  assert.equal(ctx.state.rel.stale,true);
+});
+
+test("ambiguous Windows builds require an explicit selection", () => {
+  const ctx=publishContext();
+  ctx.app.stores=["microsoft"];
+  const chosen=scanned("msix",1,"org.example.a");
+  ctx.state.pkgDirScan.items=[chosen,scanned("msix",2,"org.example.b")];
+  ctx.syncScannedPkgsToStores(ctx.app,{autoSkip:true});
+  assert.equal(ctx.state.pkgs.list.length,0);
+  ctx.state.pkgs.list.push({...chosen,fromScan:true});
+  ctx.syncScannedPkgsToStores(ctx.app);
+  assert.deepEqual(Array.from(ctx.state.pkgs.list,p=>p.path),[chosen.path]);
+});
+
+test("out-of-order scans cannot overwrite a newer folder or another app", async () => {
+  const ctx=publishContext();
+  const waiting=[];
+  ctx.invoke=()=>new Promise(resolve=>waiting.push(resolve));
+  const first=ctx.scanAppPackageDir(ctx.app,true);
+  const second=ctx.scanAppPackageDir(ctx.app,true);
+  waiting[1]([scanned("apk",9)]);
+  await second;
+  waiting[0]([scanned("apk",7)]);
+  await first;
+  assert.equal(ctx.state.pkgs.list[0].info.version_code,9);
+  const late=ctx.scanAppPackageDir(ctx.app,true);
+  ctx.app={...ctx.app,id:"other"};
+  ctx.state.pkgs={app:"other",list:[]};
+  waiting[2]([scanned("apk",10)]);
+  await late;
+  assert.equal(ctx.state.pkgs.app,"other");
+  assert.equal(ctx.state.pkgs.list.length,0);
+  assert.equal(ctx.state.pkgDirScan.busy,false);
+});
+
 test("local config validation never saves or contacts stores", async()=>{
   const events=[];
   const ctx={location:{hash:"#stores"},state:{},render:async()=>{},invoke:async (cmd,args)=>{
@@ -82,4 +179,186 @@ test("license consent requires a click, stays local and is specific to the displ
   assert.equal(show(terms).textContent, "set.licenseAccepted");
   assert.equal(show(terms + " revised").disabled, false);
   assert.equal(show("").click, undefined);
+});
+
+
+test("a failed status check preserves only a labelled historical result, never current state", () => {
+  const ctx={t:(k,args)=>k==="live.previous" ? args.status : k,esc:String,state:{lang:"en-US"}};
+  vm.runInNewContext(part("const fromCache =", "async function refreshStatus(")+"this.convert=fromCache;",ctx);
+  const c=ctx.convert({rows:[{store:"oppo",error:{kind:"network"}}],checked_at:50,
+    previous_success:{oppo:{at:10,status:"live",version_name:"2.0",version_code:21}}});
+  assert.equal(c.rows[0].state,undefined);
+  assert.equal(c.rows[0].checkedAt.getTime(),50000);
+  assert.match(ctx.lastSuccessfulStatus(c.rows[0]),/status.live.*2.0.*21/);
+  assert.equal(ctx.lastSuccessfulStatus({}),"");
+});
+
+test("Xiaomi refresh throttling uses this app's own successful check, and failures can be retried", async () => {
+  const events=[];
+  const ctx={state:{statusByApp:{},privacy:{network:{}}},clientEpoch:1,render(){},renderSidebar(){},
+    invoke:async(_,args)=>{ events.push(args.stores);return {rows:[], checked_at:1}; }};
+  vm.runInNewContext(part("const fromCache =", "// Refresh when the last result"),ctx);
+  const app={id:"current",stores:["xiaomi","vivo"]};
+  ctx.state.statusByApp.current={rows:[{store:"xiaomi",state:{},checkedAt:new Date()}]};
+  await ctx.refreshStatus(app);
+  assert.deepEqual(events[0],["vivo"]);
+  await ctx.refreshStatus({...app,id:"other"});
+  assert.equal(events[1],null);
+  ctx.state.statusByApp.current={rows:[{store:"xiaomi",error:{},checkedAt:new Date()}]};
+  await ctx.refreshStatus(app);
+  assert.equal(events[2],null);
+});
+
+test("Google Play tab selection, cancelled reads and local saves never open remote edits", async () => {
+  const api=[], buttons={}, app={id:"demo"};
+  let agree=false;
+  const binding=id=>({addEventListener(_,fn){ buttons[id]=fn; }});
+  const ctx={
+    state:{meta:{store:"amazon",app:app.id,busy:false}}, currentApp:()=>app,
+    $:binding,$$:()=>[{...binding("tab"),dataset:{metaStore:"google_play"}}],
+    render:async()=>{}, t:key=>key, toast:()=>{},errText:String,
+    clientEpoch:1, askYes: async()=>agree,
+    invoke:async(cmd,args)=>{api.push([cmd,args]);return {remote:{en:"demo"},local:{}};},
+  };
+  vm.runInNewContext(part("function wireMeta(", "function ensureMediaState("),ctx);
+  ctx.wireMeta();
+  await buttons.tab();
+  assert.equal(ctx.state.meta.store,"google_play");
+  ctx.wireMeta();
+  await buttons["#meta-pull"]();
+  assert.equal(api.length,0);
+  agree=true;
+  await buttons["#meta-pull"]();
+  assert.equal(api[0][1].allowGoogleEdit,true);
+  await buttons["#meta-save"]();
+  assert.deepEqual(api.map(x=>x[0]),["metadata_pull","metadata_save"]);
+  ctx.askYes=async()=>{ctx.clientEpoch++;return true};
+  await buttons["#meta-pull"]();
+  assert.equal(api.length,2);
+});
+
+test("a late render cannot replace a newer client or app view", async()=>{
+  const pending=[], main={};
+  const ctx={state:{privacy:{network:{},temporary:[]}},currentApp:()=>null,esc:String,clientEpoch:1,location:{hash:"#dashboard"},pages:{dashboard:()=>new Promise(r=>pending.push(r))},
+    document:{querySelectorAll:()=>[]},$:()=>main,updateBannerHtml:()=>"",wireUpdateBanner(){},wire(){},updateNavBadges(){}};
+  vm.runInNewContext(part("let renderSequence", "// A failing button"),ctx);
+  const prev=ctx.render(), current=ctx.render();
+  pending[1]("new");await current;
+  pending[0]("old");await prev;
+  assert.equal(main.innerHTML,"new");
+  const late=ctx.render();
+  ctx.clientEpoch++;
+  pending[2]("old client");await late;
+  assert.equal(main.innerHTML,"new");
+});
+
+test("time zones preserve a real instant through gaps, folds, half-hour offsets and midnight", () => {
+  const ctx={t:key=>key};
+  vm.runInNewContext(part("function wallInstants(", "function zoneOptions("),ctx);
+  const local=(at,zone,fold="")=>ctx.scheduleInstant({at,zone,fold});
+  assert.equal(local("", "America/New_York"),null);
+  assert.throws(()=>local("2026-03-08T02:30","America/New_York"),/invalidTime/);
+  assert.throws(()=>local("2026-11-01T01:30","America/New_York"),/fold/);
+  const fold=ctx.wallInstants("2026-11-01T01:30","America/New_York");
+  assert.deepEqual([...fold].map(t=>new Date(t*1000).toISOString()),["2026-11-01T05:30:00.000Z","2026-11-01T06:30:00.000Z"]);
+  assert.equal(local("2026-11-01T01:30","America/New_York",String(fold[1])),fold[1]);
+  assert.throws(()=>local("2026-11-01T01:30","America/New_York","128"),/fold/);
+  assert.throws(()=>local("2026-02-29T01:30","Asia/Tokyo"),/invalidTime/);
+  assert.throws(()=>local("2026-02-26T01:30","Unknown/TZ"),/invalidTime/);
+  assert.equal(local("2026-03-01T00:10","Asia/Kolkata"),Date.UTC(2026,1,28,18,40)/1000);
+  assert.equal(local("2026-03-01T00:10","Asia/Shanghai"),Date.UTC(2026,1,28,16,10)/1000);
+});
+
+test("completed and uncertain receipts stay bound to app, package, account and track", () => {
+  const ctx={accountFor:(app,set)=>app.accounts[set],setForStore:()=> "play"};
+  vm.runInNewContext(part("function previousReceipt(", "function releaseSummary("),ctx);
+  const entry={store:"google_play",app_id:"a",account_id:"other",track:"qa",file_sha256:"aa",ok:true};
+  const get=e=>ctx.previousReceipt([e],{id:"a",accounts:{play:"other"}},"google_play",{sha256:"aa"},{googleTrack:"qa"});
+  assert.equal(get(entry),entry);
+  for(const delta of [{account_id:"default"},{track:"production"},{app_id:"b"},{file_sha256:"bb"},{store:"honor"},{ok:false,failed_step:"auth"}])
+    assert.equal(get({...entry,...delta}),undefined);
+  for(const delta of [{needs_check:true},{failed_step:"in_progress"}])
+    assert.ok(get({...entry,ok:false,...delta}));
+});
+
+test("offline inspection report excludes identifiers, paths, raw warnings and key material",()=>{
+  const ctx={};
+  vm.runInNewContext(part("function inspectionResult(", "function inspectionCard("),ctx);
+  const sensitive="private-example";
+  const row={path:sensitive,info:{kind:"apk",file_name:sensitive,package:sensitive,app_name:sensitive,cert_sha256:sensitive,
+    version_name:sensitive,profile:{name:sensitive},sha256:sensitive,signing:[sensitive],warnings:[sensitive]}};
+  const report=ctx.inspectionReport([row,{error:sensitive}]);
+  assert.equal(report.includes(sensitive),false);
+  assert.deepEqual(JSON.parse(report).map(x=>x.result),["warning","blocked"]);
+  row.info.warnings=[];
+  assert.equal(ctx.inspectionResult(row),"parsed");
+  row.info.cert_sha256=null;
+  assert.equal(ctx.inspectionResult(row),"unknown");
+  row.info.warnings=["unsigned: missing"];
+  assert.equal(ctx.inspectionResult(row),"blocked");
+});
+
+test("separate Mac bundle ID and conflicting Windows package identities",()=>{
+  const c=publishContext();
+  c.app.macos_bundle_id="org.example.mac";
+  const mac=scanned("pkg",4,"org.example.mac").info;
+  assert.equal(c.pkgFor("mac_app_store",[scanned("pkg",2).info,mac]),mac);
+  const windows=[scanned("msix",3,"Example.A").info,scanned("msixbundle",2,"Example.B").info];
+  assert.equal(c.pkgFor("microsoft",windows),undefined);
+});
+
+test("offline mode and locked vault skip automatic operations, manual refresh remains opt-in",async()=>{
+  const events=[],ctx={state:{privacy:{network:{offline:true},locked:false},statusByApp:{}},clientEpoch:1,
+    render(){},renderSidebar(){},invoke:async cmd=>{events.push(cmd);return {rows:[],checked_at:1}}};
+  const app={id:"demo",stores:["honor"]};
+  vm.runInNewContext(part("const fromCache =", "// Refresh when the last result"),ctx);
+  await ctx.refreshStatus(app);
+  await ctx.refreshStatus(app,null,true);
+  ctx.state.privacy.network={refresh:false};
+  await ctx.refreshStatus(app);
+  ctx.state.privacy.locked=true;
+  await ctx.refreshStatus(app,null,true);
+  assert.deepEqual(events,[]);
+  ctx.state.privacy.locked=false;
+  await ctx.refreshStatus(app,null,true);
+  assert.deepEqual(events,["query_app_status"]);
+});
+
+test("no IPC endpoint can return a signing password or a dropped private key",()=>{
+  const backend=fs.readFileSync("crates/desktop/src/main.rs","utf8");
+  assert.doesNotMatch(backend+source,/signing_password|signing_read_path|data-sig-copy-pw/);
+  const notification=partOf(backend,"fn check_and_notify(","fn start_watcher(");
+  function partOf(s,start,end) {return s.slice(s.indexOf(start),s.indexOf(end));}
+  assert.doesNotMatch(notification,/\.reason|\.version|app\.name/);
+});
+
+test("market controls affect only enabled stores in their own group", () => {
+  const elements = (data = {}) => {
+    const handlers = {};
+    return {checked:false, ...data, addEventListener(k, cb) {handlers[k] = cb;}, change() {handlers.change();}};
+  };
+  const global = elements({dataset:{market:"global"}});
+  const china = elements({dataset:{market:"mainland"}});
+  const rows = ["google_play", "app_store", "oppo", "getapps"].map(value => elements({value}));
+  rows[1].checked = true;
+  rows[3].disabled = true;
+  const form = {querySelectorAll(selector) {
+    if (selector === "[data-market]") return [global, china];
+    assert.equal(selector, "input[name=stores]:enabled");
+    return rows.filter(r => !r.disabled);
+  }};
+  const ctx = {findStore: id => ({region:id === "oppo" ? "mainland" : "global"})};
+  vm.runInNewContext(part("function wireMarketGroups(", "function blankApp("), ctx);
+  ctx.wireMarketGroups(form);
+  assert.equal(global.indeterminate, true);
+  global.checked = true;
+  global.change();
+  assert.deepEqual(rows.map(x => x.checked), [true, true, false, false]);
+  assert.equal(global.indeterminate, false);
+  rows[2].checked = true;
+  rows[2].change();
+  assert.equal(china.checked, true);
+  global.checked = false;
+  global.change();
+  assert.deepEqual(rows.map(x => x.checked), [false, false, true, false]);
 });

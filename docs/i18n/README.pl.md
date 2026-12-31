@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · **🇵🇱 Polski** · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -41,6 +42,16 @@ AppRecch to **w 100% lokalny menedżer wydań bez serwerów pośredniczących**.
 Uczciwe oznaczenie możliwości oficjalnych API:
 
 **App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (tylko odczyt) · **Mini programy WeChat / Alipay / Douyin**
+
+---
+
+## Prywatność i sieć
+
+Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
+
+**v0.1.18** · [Prywatność i sieć](../privacy.md) · [Sprawdzanie pakietu offline](../store-release-audit.md)
+
+Użyj danych logowania do sklepów tylko w tej sesji lub zapisz je na komputerze. Najpierw utwórz kopię. Hasło od 12 znaków szyfruje zapisane dane logowania, informacje dla recenzentów i zarządzane pliki podpisów wszystkich klientów. Zewnętrzne oryginały i stare kopie pozostają bez zmian. Utraconego hasła nie można odzyskać.
 
 ---
 

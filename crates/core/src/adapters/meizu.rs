@@ -408,7 +408,7 @@ impl Adapter for Meizu {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let item = self.find_app(t, &info.package).map_err(at("check"))?;
         let ver_id = int_of(&item["verId"]).ok_or_else(|| {
@@ -448,7 +448,7 @@ impl Adapter for Meizu {
                 );
             }
             if new_icon.is_some() || !new_shots.is_empty() {
-                done.push("sync_media".into());
+                done.complete("sync_media")?;
             }
         }
 
@@ -462,7 +462,7 @@ impl Adapter for Meizu {
                 "apk/upload",
             )
             .map_err(at("upload"))?;
-        done.push("upload".into());
+        done.complete("upload")?;
 
         // Build publish / failapp-update payload preserving existing listing metadata.
         let mut body = Map::new();
@@ -547,7 +547,7 @@ impl Adapter for Meizu {
             )
             .map_err(at("submit"))?;
         let res = ok(&send(t, &req).map_err(at("submit"))?, "submit").map_err(at("submit"))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(str_of(&res["verId"]))
     }
 }
@@ -676,6 +676,7 @@ mod tests {
         });
         let mut done = vec![];
         let reference = release(&v, &t, "meizu", &info, &input, &mut done).unwrap();
+        t.lose_final_reply(|wire,progress|release(&v, wire, "meizu", &info, &input, progress));
         assert_eq!(done, ["sync_media", "upload", "submit"]);
         assert_eq!(reference.as_deref(), Some("1001"));
     }

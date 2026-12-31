@@ -204,7 +204,7 @@ impl Adapter for Oppo {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let p = self.signed(t, vec![("pkg_name".into(), info.package.clone())]).map_err(at("check"))?;
         let cur = ok(&send(t, &Request::get(format!("{API}/resource/v1/app/info")).query_all(p)).map_err(at("check"))?, "app/info").map_err(at("check"))?;
@@ -214,7 +214,7 @@ impl Adapter for Oppo {
         let (Some(url), Some(sign)) = (str_of(&u["upload_url"]), str_of(&u["sign"])) else {
             return Err(("upload_url".into(), StoreError::api("no_url", "get-upload-url: no upload_url")));
         };
-        done.push("upload_url".into());
+        done.complete("upload_url")?;
 
         let req = Request::post(url).multipart(vec![
             Part::text("type", "apk"),
@@ -225,7 +225,7 @@ impl Adapter for Oppo {
         let (Some(file_url), Some(md5)) = (str_of(&f["url"]), str_of(&f["md5"])) else {
             return Err(("upload".into(), StoreError::api("no_file", "upload: no url or md5")));
         };
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let version = info.version_code.unwrap_or_default().to_string();
         let mut fields: Vec<(String, String)> = vec![
@@ -276,7 +276,7 @@ impl Adapter for Oppo {
                 new_pic_urls.push(upload_photo(sc)?);
             }
             if new_icon_url.is_some() || !new_pic_urls.is_empty() {
-                done.push("sync_media".into());
+                done.complete("sync_media")?;
             }
         }
         let custom_test_desc = input.review_info.combined_text(400);
@@ -303,7 +303,7 @@ impl Adapter for Oppo {
             let msg = str_of(&d["message"]).unwrap_or_default();
             return Err(("submit".into(), StoreError::api("upd_failed", format!("app/upd: {msg}"))));
         }
-        done.push("submit".into());
+        done.complete("submit")?;
 
         // OPPO processes the version in the background (read-only checks).
         for i in 0..POLL.1 {
@@ -320,7 +320,7 @@ impl Adapter for Oppo {
                 .map_err(at("wait"))?;
             match str_of(&s["task_state"]).as_deref() {
                 Some("2") => {
-                    done.push("wait".into());
+                    done.complete("wait")?;
                     return Ok(None);
                 }
                 Some("3") => {
@@ -495,6 +495,10 @@ mod tests {
         });
         let mut done = vec![];
         release(&v, &t, "oppo", &info, &input, &mut done).unwrap();
+        let replay = |wire: &dyn Transport, progress: &mut Vec<String>|
+            release(&v, wire, "oppo", &info, &input, progress);
+        t.lose_reply_at(Some("/resource/v1/app/upd"), "submit", replay);
+        t.lose_reply_at(None, "wait", replay);
         assert_eq!(done, ["upload_url", "upload", "submit", "wait"]);
         assert!(t.requests.lock().unwrap().iter().all(|r| r.url.ends_with("/token") || r.param("client_secret").is_none()));
     }

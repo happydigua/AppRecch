@@ -134,7 +134,7 @@ impl Adapter for Vivo {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let md5 = md5_file(std::path::Path::new(&info.path)).map_err(|e| ("upload".to_string(), StoreError::new(ErrorKind::Local, e)))?;
         // The device setting the app already has, so an update doesn't change it.
@@ -150,7 +150,7 @@ impl Adapter for Vivo {
         let Some(serial) = str_of(&up["serialnumber"]) else {
             return Err(("upload".into(), StoreError::api("no_serial", "app.upload.apk.app: no serialnumber")));
         };
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let version = int_of(&up["versionCode"]).or(info.version_code).unwrap_or_default();
         let mut p = vec![
@@ -189,7 +189,7 @@ impl Adapter for Vivo {
         }
         let form = self.signed("app.sync.update.app", p);
         ok(&send(t, &Request::post(API).form(form)).map_err(at("submit"))?, "app.sync.update.app").map_err(at("submit"))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(serial))
     }
 
@@ -345,6 +345,7 @@ mod tests {
         });
         let mut done = vec![];
         assert_eq!(release(&v, &t, "vivo", &info, &input, &mut done).unwrap().as_deref(), Some("SN1"));
+        t.lose_final_reply(|wire,progress|release(&v, wire, "vivo", &info, &input, progress));
         assert_eq!(done, ["upload", "submit"]);
         let reqs = t.requests.lock().unwrap();
         assert!(reqs.iter().all(|r| r.param("access_secret").is_none()));

@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · **🇪🇸 Español** · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -41,6 +42,16 @@ AppRecch es un gestor de lanzamientos **100 % local y sin servidores intermedios
 Capacidades documentadas con transparencia según las API oficiales:
 
 **App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (solo lectura) · **Miniprogramas WeChat / Alipay / Douyin**
+
+---
+
+## Privacidad y red
+
+Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
+
+**v0.1.18** · [Privacidad y red](../privacy.md) · [Comprobación local sin conexión](../store-release-audit.md)
+
+Usa las credenciales de las tiendas solo en esta sesión o guárdalas en este equipo. Haz una copia antes. Usa al menos 12 caracteres para cifrar credenciales guardadas, datos de revisión y archivos de firma gestionados de todos los clientes. Los originales externos y las copias anteriores no cambian. La frase perdida no se puede recuperar.
 
 ---
 

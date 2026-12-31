@@ -1,8 +1,8 @@
 //! Xiaomi automatic publishing API.
 //! Docs: https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134
 //!
-//! Xiaomi has no review-status query: `updateVersion=false` from
-//! `/dev/query` is the only sign that a version is in review.
+//! `updateVersion` describes whether an update is permitted. A lock alone
+//! cannot establish whether a particular version is under review.
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -81,7 +81,7 @@ impl Xiaomi {
         let bytes = if inline {
             raw.as_bytes().to_vec()
         } else {
-            std::fs::read(raw).map_err(|e| {
+            crate::protection::read(std::path::Path::new(raw)).map_err(|e| {
                 StoreError::new(ErrorKind::Local, format!("certificate file {raw}: {e}"))
             })?
         };
@@ -201,12 +201,12 @@ impl Adapter for Xiaomi {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         // The current name, and whether an update is allowed now.
         let cur = self.query(t, &info.package, None).map_err(at("check"))?;
-        if cur.status == Some(Status::InReview) {
-            return Err(("check".into(), StoreError::api("in_review", "Xiaomi doesn't allow an update now (a version is in review)")));
+        if cur.status == Some(Status::Unknown) {
+            return Err(("check".into(), StoreError::api("update_blocked", "Xiaomi does not allow updates now. Check the store console.")));
         }
         let app_name = cur.app_name.unwrap_or_else(|| info.app_name.clone().unwrap_or_default());
         let data = push_data(&self.v["email"], &app_name, info, input).to_string();
@@ -237,7 +237,7 @@ impl Adapter for Xiaomi {
             let code = str_of(&j["result"]).unwrap_or_else(|| r.status.to_string());
             return Err(("submit".into(), StoreError::api(code, format!("dev/push: {msg}"))));
         }
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(None)
     }
 
@@ -273,10 +273,10 @@ impl Adapter for Xiaomi {
             return Ok(());
         }
         let cur = self.query(t, package, None)?;
-        if cur.status == Some(Status::InReview) {
+        if cur.status == Some(Status::Unknown) {
             return Err(StoreError::api(
-                "in_review",
-                "小米当前有版本正在审核，暂不允许更新应用资料",
+                "update_blocked",
+                "小米暂不允许更新应用资料，请在商店后台核实",
             ));
         }
         let app_name = cur.app_name.unwrap_or_else(|| package.to_string());
@@ -351,14 +351,10 @@ impl Adapter for Xiaomi {
         if info.is_null() {
             return Err(StoreError::new(ErrorKind::AppNotFound, package));
         }
-        let (raw, status) = if j["updateVersion"].as_bool() == Some(false) {
-            (
-                "不允许版本更新（一般是有版本正在审核）".to_string(),
-                Some(Status::InReview),
-            )
-        } else {
-            // Xiaomi does not return an explicit review status, only that updates are allowed.
-            ("允许提交更新".to_string(), None)
+        let (raw, status) = match j["updateVersion"].as_bool() {
+            Some(false) => ("UPDATE_BLOCKED".to_string(), Some(Status::Unknown)),
+            Some(true) => ("允许提交更新".to_string(), None),
+            None => return Err(StoreError::api("invalid_response", "Missing updateVersion in Xiaomi response")),
         };
         Ok(RemoteState {
             app_name: str_of(&info["appName"]),
@@ -404,7 +400,7 @@ mod tests {
     }
 
     #[test]
-    fn in_review_when_update_blocked() {
+    fn an_update_lock_is_not_a_review_outcome() {
         let cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-cert.pem");
         let vault = testutil::vault(
             "xiaomi",
@@ -421,8 +417,13 @@ mod tests {
             )
         });
         let s = query(&vault, &t, "xiaomi", "com.example.app").unwrap();
-        assert_eq!(s.status, Some(Status::InReview));
+        assert_eq!(s.status, Some(Status::Unknown));
+        assert_eq!(s.raw_status, "UPDATE_BLOCKED");
         assert_eq!(s.version_code, Some(180));
+        let missing = MockTransport::new(|_| MockTransport::ok(
+            r#"{"result":0,"packageInfo":{"versionCode":180}}"#,
+        ));
+        assert!(query(&vault, &missing, "xiaomi", "com.example.app").is_err());
     }
 
     #[test]
@@ -463,6 +464,7 @@ mod tests {
         });
         let mut done = vec![];
         release(&vault, &t, "xiaomi", &info, &input, &mut done).unwrap();
+        t.lose_final_reply(|wire,progress|release(&vault, wire, "xiaomi", &info, &input, progress));
         assert_eq!(done, ["submit"]);
         assert_eq!(t.requests.lock().unwrap().iter().filter(|r| r.url.ends_with("/dev/push")).count(), 1);
     }

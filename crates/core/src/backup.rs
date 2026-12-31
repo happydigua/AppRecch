@@ -117,7 +117,7 @@ pub fn export_all(
                 if creds::is_inline_file_content(path) {
                     continue;
                 }
-                match std::fs::read(path) {
+                match crate::protection::read(Path::new(path)) {
                     Ok(bytes) => {
                         payload
                             .files
@@ -319,7 +319,7 @@ pub fn import_all(
                     "bin"
                 };
                 let path = dir.join(format!("{}-{}.{ext}", f.key, crate::private::id()));
-                crate::private::export(&path, &bytes)?;
+                crate::protection::export(&path, &bytes)?;
                 Ok(path)
             });
             match written {
@@ -453,7 +453,7 @@ fn pack_workspace(dir: &Path, vault: &dyn Vault, p: &mut Payload) -> Result<(), 
                             && !creds::is_inline_file_content(v)
                             && Path::new(v).is_file()
                         {
-                            *v = std::fs::read_to_string(&*v).map_err(|_| "Unable to include a referenced key file")?;
+                            *v = String::from_utf8(crate::protection::read(Path::new(&*v))?).map_err(|_| "Unable to include a referenced key file")?;
                         }
                     }
                 }

@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · **🇧🇷 Português** · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -43,22 +44,33 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 | Loja | Plataforma | Status e Motivo | Upload e Envio | Textos / Mídia | Observações |
 | --- | --- | :---: | :---: | :---: | --- |
-| **App Store** | iOS | Sim | Sim (`.ipa`) | Sim | Build Uploads API (sem Transporter); gestão de certificados e perfis |
-| **Mac App Store** | macOS | Sim | Sim (`.pkg`) | Sim | Compartilha a chave do App Store Connect |
-| **Google Play** | Android | Sim | Sim (`.apk` / `.aab`) | Sim | Service Account JSON |
+| **App Store** | iOS | Apenas status | Sim (`.ipa`) | Sim | Build Uploads API (sem Transporter); gestão de certificados e perfis |
+| **Mac App Store** | macOS | Apenas status | Sim (`.pkg`) | Sim | Compartilha a chave do App Store Connect |
+| **Google Play** | Android | Apenas status | Sim (`.apk` / `.aab`) | Sim | Service Account JSON |
 | **Huawei AppGallery (CN)** | Android | Sim | Sim (`.apk` / `.aab`) | Sim | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | Sim | Sim (`.app`) | Sim | Mesmas credenciais AGC |
 | **Huawei AppGallery (Global)** | Android | Sim | Sim (`.apk` / `.aab`) | Sim | Mesmas credenciais AGC |
 | **Honor** | Android | Sim | Sim (`.apk`) | Sim | Honor Publishing API |
-| **Xiaomi** | Android | Inferido* | Sim (`.apk`) | Ícone + URL de privacidade automática | *`/dev/query` da Xiaomi não retorna status de revisão; inferido pelo histórico local |
+| **Xiaomi** | Android | Versão publicada e permissão para atualizar | Sim (`.apk`) | Ícone e capturas | Consulte o resultado no console. A diferença de versão não comprova uma rejeição. |
 | **OPPO** | Android | Sim | Sim (`.apk`) | Ícone e capturas | OPPO Publishing API |
-| **vivo** | Android | Sim | Sim (`.apk`) | Mídia via console | vivo Publishing API |
-| **Samsung Galaxy Store** | Android | Sim | Sim (`.apk`) | — | Seller Portal API |
-| **Amazon Appstore** | Android | Sim | Sim (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | Sim | Sim (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
-| **RuStore** | Android | Sim | Sim (`.apk`) | — | RuStore Public API |
-| **Tencent MyApp** | Android | Somente leitura | — | — | Adaptador pronto; aguardando verificação com conta real |
+| **vivo** | Android | Status, motivo não verificado | Sim (`.apk`) | Mídia via console | vivo Publishing API |
+| **Meizu App Store** | Android | Apenas status | Atualização de `.apk` de 64 bits | Mídia com a versão | Crie o app no console primeiro |
+| **Samsung Galaxy Store** | Android | Status, motivo não verificado | Sim (`.apk`) | Textos e mídia | Seller Portal API |
+| **Amazon Appstore** | Android | Resposta original | Sim (`.apk`) | Textos | App Submission API |
+| **Microsoft Store** | Windows | Sim | Sim (`.msix` / `.msixbundle` / `.appx`) | Textos | Store Submission API |
+| **RuStore** | Android | Apenas status | Sim (`.apk`) | — | RuStore Public API |
+| **Tencent MyApp** | Android | Somente consulta, sem verificação | — | — | Adaptador pronto; aguardando verificação com conta real |
 | **ONE store / GetApps Global** | Android | — | — | — | Sem API pública de publicação |
+
+---
+
+## Privacidade e rede
+
+As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
+
+**v0.1.18** · [Privacidade e rede](../privacy.md) · [Verificação offline do pacote](../store-release-audit.md)
+
+Use as credenciais das lojas só nesta sessão ou salve-as neste computador. Faça um backup primeiro. Use ao menos 12 caracteres para criptografar as credenciais salvas, os dados de análise e os arquivos de assinatura gerenciados de todos os clientes. Originais externos e backups anteriores ficam inalterados. A frase perdida não pode ser recuperada.
 
 ---
 

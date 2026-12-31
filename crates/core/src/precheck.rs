@@ -193,7 +193,8 @@ pub fn accepted_kinds(store_id: &str) -> &'static [Kind] {
         "huawei_android" | "appgallery_global" => &[Kind::Apk, Kind::Aab],
         "mac_app_store" => &[Kind::Pkg],
         "microsoft" => &[Kind::Msixbundle, Kind::Msix, Kind::Appx],
-        _ => &[Kind::Apk],
+        "honor" | "xiaomi" | "oppo" | "vivo" | "meizu" | "samsung" | "amazon" | "rustore" => &[Kind::Apk],
+        _ => &[],
     }
 }
 
@@ -243,10 +244,16 @@ pub fn check_packages(
             ));
             continue;
         }
-        let Some(p) = kinds
-            .iter()
-            .find_map(|k| packages.iter().find(|p| p.kind == *k))
-        else {
+        // Match the selected app before applying the channel's format preference.
+        // If every file is foreign, keep the mismatch diagnostic for manual checks.
+        // Microsoft Store IDs are not package identities, so only a live query can verify them.
+        let expected = app.package_for(id).filter(|_| id != "microsoft");
+        let pick = |identity: Option<&str>| {
+            kinds.iter().find_map(|kind| {
+                packages.iter().find(|p| p.kind == *kind && identity.is_none_or(|name| p.package == name))
+            })
+        };
+        let Some(p) = pick(expected).or_else(|| pick(None)) else {
             let want = kinds
                 .iter()
                 .map(|k| format!("{k:?}").to_uppercase().replace("APP", ".app"))
@@ -487,6 +494,22 @@ mod package_tests {
             .find(|c| c.store == store && c.rule_en == rule)
             .map(|c| c.level)
             .unwrap()
+    }
+
+    #[test]
+    fn prefer_the_current_app_even_when_another_has_a_preferred_format() {
+        let files = [
+            pkg(Kind::Aab, "org.example.foreign", 30, None),
+            pkg(Kind::Apk, "org.example.foreign", 30, None),
+            pkg(Kind::Apk, "com.example.ledger", 12, None),
+        ];
+        let stores = ["google_play".into(), "oppo".into(), "tencent".into()];
+        let rows = check_packages(&app(), &files, &stores, &Default::default());
+        for id in ["google_play", "oppo"] {
+            assert_eq!(level(&rows, id, "Package name"), Level::Pass);
+        }
+        assert_eq!(level(&rows, "tencent", "Package"), Level::Skip);
+        assert!(accepted_kinds("unknown").is_empty());
     }
 
     #[test]

@@ -6,7 +6,7 @@ use apprecch_core::creds::{self, CredentialSet, Keychain, SetStatus, Values, Vau
 use apprecch_core::http::UreqTransport;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
-use apprecch_core::release;
+use apprecch_core::{release, protection, network};
 use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, miniprogram, package, precheck, push, signing, store};
 
 #[tauri::command]
@@ -31,6 +31,41 @@ fn check_short_description(
     stores: Option<Vec<String>>,
 ) -> Vec<precheck::CheckResult> {
     precheck::check_short_description(&text, stores.as_deref())
+}
+
+#[derive(serde::Serialize)]
+struct PrivacyState {
+    network: network::Policy,
+    recent: Vec<network::Activity>,
+    encrypted: bool,
+    locked: bool,
+    temporary: Vec<String>,
+}
+#[tauri::command]
+fn privacy_state() -> PrivacyState {
+    PrivacyState {
+        recent: network::recent(),
+        network: network::current(), encrypted: protection::encrypted(),
+        locked: protection::locked(), temporary: protection::session_keys()
+    }
+}
+#[tauri::command]
+fn save_network(policy: network::Policy) -> Result<PrivacyState,String> {
+    network::save(policy)?;
+    Ok(privacy_state())
+}
+#[tauri::command]
+fn lock_vault() -> PrivacyState {
+    clear_local_session();
+    protection::lock();
+    privacy_state()
+}
+#[tauri::command]
+async fn unlock_vault(passphrase:String, enable:bool) -> Result<PrivacyState,String> {
+    blocking(move || {
+        protection::unlock(passphrase, enable)?;
+        Ok(privacy_state())
+    }).await
 }
 
 /// Field lists and help text. No values.
@@ -74,15 +109,18 @@ async fn credential_public_values(set: String, account: Option<String>) -> Value
     .await
 }
 
-/// Values go from the form straight into the local secrets file; nothing is returned.
+/// Only the verification result leaves the backend.
 #[tauri::command]
-async fn save_credentials(set: String, values: Values, account: Option<String>, force: Option<bool>) -> Result<String, String> {
+async fn save_credentials(set: String, values: Values, account: Option<String>, force: Option<bool>, session: Option<bool>) -> Result<String, String> {
     use apprecch_core::import::{check_account, Live};
+    let epoch=protection::epoch()?;
     blocking(move || {
         // When updating an already-configured account, keep existing secret/file values
         // for any field the user left blank so they don't have to re-enter everything.
         let mut merged = values;
-        if let (Some(spec), Ok(Some(existing))) = (creds::set(&set), Keychain.load(&account_key(&set, account.as_deref()))) {
+        let key=account_key(&set,account.as_deref());
+        let prior=if session==Some(true){Keychain.load(&key)}else{Keychain.stored(&key)};
+        if let (Some(spec), Ok(Some(existing))) = (creds::set(&set),prior) {
             for f in &spec.fields {
                 if matches!(f.kind, creds::FieldKind::Secret | creds::FieldKind::File) {
                     let empty = merged.get(f.key).map(|s| s.trim().is_empty()).unwrap_or(true);
@@ -116,7 +154,13 @@ async fn save_credentials(set: String, values: Values, account: Option<String>, 
             Live::Verified => "verified",
             Live::Unchecked => "unchecked",
         };
-        Keychain.save(&account_key(&set, account.as_deref()), &v)?;
+        let id=account_key(&set, account.as_deref());
+        if session == Some(true) {
+            protection::remember(epoch,&id,&v)?;
+            return Ok(word.to_owned());
+        }
+        if protection::epoch()? != epoch {return Err("session_changed".into())}
+        Keychain.save(&id, &v)?;
         if account.as_deref().is_none_or(|a| a.is_empty() || a == clients::DEFAULT) {
             let _ = apprecch_core::drafts::remove(&clients::active_dir(), &set);
         }
@@ -184,33 +228,41 @@ async fn signing_list() -> Vec<SigningRow> {
     blocking(signing_rows).await
 }
 
-/// Reads a file without saving it: what it is, and whether it needs a password.
-#[tauri::command]
-async fn signing_inspect(name: String, bytes: Vec<u8>, password: Option<String>) -> Result<signing::Item, String> {
-    blocking(move || signing::inspect_bytes(&name, &bytes, password.as_deref())).await
+// A dropped file stays in the backend. A browser-picked file is input only.
+fn signing_source(name:String, bytes:Option<Vec<u8>>, path:Option<String>)->Result<(String,Vec<u8>),String>{
+    use std::io::Read;
+    const LIMIT:usize=5*1024*1024;
+    let (name,bytes)=match (path,bytes){
+        (Some(path),None)=>{
+            let p=std::path::Path::new(&path);
+            if !p.is_file() || p.is_symlink() {return Err("Invalid signing file".into())}
+            let mut data=Vec::new();
+            std::fs::File::open(p).and_then(|f|f.take((LIMIT+1) as u64).read_to_end(&mut data))
+                .map_err(|_|"Cannot read signing file")?;
+            (p.file_name().ok_or("Invalid file name")?.to_string_lossy().into_owned(),data)
+        },
+        (None,Some(data))=>(name,data),
+        _=>return Err("Choose one signing file".into())
+    };
+    if bytes.len()>LIMIT {return Err("file is larger than 5 MB".into())}
+    Ok((name,bytes))
 }
 
 #[tauri::command]
-async fn signing_add(name: String, bytes: Vec<u8>, password: Option<String>, label: Option<String>) -> Result<Vec<SigningRow>, String> {
+async fn signing_inspect(name: String, bytes: Option<Vec<u8>>, path:Option<String>, password: Option<String>) -> Result<signing::Item, String> {
     blocking(move || {
+        let (name,bytes)=signing_source(name,bytes,path)?;
+        signing::inspect_bytes(&name,&bytes,password.as_deref())
+    }).await
+}
+
+#[tauri::command]
+async fn signing_add(name: String, bytes: Option<Vec<u8>>, path:Option<String>, password: Option<String>, label: Option<String>) -> Result<Vec<SigningRow>, String> {
+    blocking(move || {
+        let (name,bytes)=signing_source(name,bytes,path)?;
         signing::add_bytes(&signing::default_dir(), &Keychain, &name, &bytes, password.as_deref(), label.as_deref())?;
         Ok(signing_rows())
-    })
-    .await
-}
-
-#[tauri::command]
-async fn signing_read_path(path: String) -> Result<(String, Vec<u8>), String> {
-    blocking(move || {
-        let p = std::path::PathBuf::from(&path);
-        let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
-        if len > 5 * 1024 * 1024 {
-            return Err("file is larger than 5 MB".into());
-        }
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        Ok((name, std::fs::read(&p).map_err(|e| e.to_string())?))
-    })
-    .await
+    }).await
 }
 
 #[tauri::command]
@@ -229,11 +281,6 @@ async fn signing_remove(id: String) -> Result<Vec<SigningRow>, String> {
         Ok(signing_rows())
     })
     .await
-}
-
-#[tauri::command]
-async fn signing_password(id: String) -> Result<Option<String>, String> {
-    blocking(move || signing::get_password(&Keychain, &id)).await
 }
 
 #[tauri::command]
@@ -277,13 +324,15 @@ async fn harmony_generate_csr(
         };
         let key_path = dir.join(format!("{stem}.key.pem"));
         let csr_path = dir.join(format!("{stem}.csr"));
-        std::fs::write(&key_path, &key_pem).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600));
+        if out_dir.trim().is_empty(){
+            signing::save_managed_key(&key_path,&key_pem)?;
+        } else {
+            apprecch_core::private::export(&key_path,&key_pem)?;
         }
-        std::fs::write(&csr_path, csr_pem.as_bytes()).map_err(|e| e.to_string())?;
+        if let Err(e)=apprecch_core::private::export(&csr_path,csr_pem.as_bytes()){
+            let _=std::fs::remove_file(key_path);
+            return Err(e)
+        }
         Ok(HarmonyCsrResult {
             key_path: key_path.display().to_string(),
             csr_path: csr_path.display().to_string(),
@@ -457,6 +506,7 @@ async fn add_client(name: String, note: String) -> Result<ClientList, String> {
     blocking(move || {
         let c = clients::add(&clients::root(), &name, &note)?;
         clients::set_current(&clients::root(), &c.id)?;
+        clear_local_session();
         client_list()
     })
     .await
@@ -475,6 +525,7 @@ async fn update_client(id: String, name: String, note: String) -> Result<ClientL
 async fn set_current_client(id: String) -> Result<ClientList, String> {
     blocking(move || {
         clients::set_current(&clients::root(), &id)?;
+        clear_local_session();
         client_list()
     })
     .await
@@ -484,6 +535,7 @@ async fn set_current_client(id: String) -> Result<ClientList, String> {
 async fn remove_client(id: String) -> Result<ClientList, String> {
     blocking(move || {
         clients::remove(&clients::root(), &creds::RawKeychain, &id)?;
+        clear_local_session();
         client_list()
     })
     .await
@@ -646,8 +698,10 @@ fn status_word(s: Option<apprecch_core::Status>, zh: bool) -> &'static str {
 /// With `only`, just those stores are asked; the other rows are kept.
 fn check_and_notify(handle: &tauri::AppHandle, app: &apps::App, only: Option<&[String]>) -> Result<cache::Cached, String> {
     use tauri_plugin_notification::NotificationExt;
+    network::current().allow(true)?;
+    if protection::locked(){return Err("vault_locked".into())}
     let path = cache::default_path();
-    let old = cache::get(&path, &app.id).map(|c| c.rows).unwrap_or_default();
+    let old = cache::get(&path, &app.id);
     let rows = match only {
         None => adapters::query_app(&Keychain, &UreqTransport::default(), app),
         Some(only) => {
@@ -656,21 +710,17 @@ fn check_and_notify(handle: &tauri::AppHandle, app: &apps::App, only: Option<&[S
             adapters::query_app(&Keychain, &UreqTransport::default(), &some)
         }
     };
-    let changed = cache::changes(&old, &rows);
+    let changed = old.map(|c| c.changes_since(&rows)).unwrap_or_default();
     let saved = cache::update(&path, &app.id, rows, only.map(|_| app.stores.as_slice()))?;
     let w = load_watch();
     if w.enabled {
         let zh = w.lang.starts_with("zh");
         for c in changed {
             let store = if zh { &c.store_zh } else { &c.store_en };
-            let mut body = format!("{store}：{} → {}", status_word(c.from, zh), status_word(c.to, zh));
-            if let Some(v) = &c.version {
-                body.push_str(&format!(" · {v}"));
+            let body = format!("{store} · {} → {}", status_word(c.from, zh), status_word(c.to, zh));
+            if !protection::locked() && clients::load(&clients::root()).is_some_and(|x| x.current==clients::active()) {
+                let _ = handle.notification().builder().title("AppRecch").body(body).show();
             }
-            if let Some(r) = &c.reason {
-                body.push_str(&format!("\n{r}"));
-            }
-            let _ = handle.notification().builder().title(&app.name).body(body).show();
         }
     }
     Ok(saved)
@@ -681,12 +731,15 @@ fn start_watcher(handle: tauri::AppHandle) {
     std::thread::spawn(move || loop {
         let w = load_watch();
         std::thread::sleep(std::time::Duration::from_secs(w.minutes.max(10) * 60));
-        if !load_watch().enabled {
+        let policy=network::current();
+        if !load_watch().enabled || policy.allow(policy.refresh).is_err() || protection::locked() {
             continue;
         }
         let _scope = clients::enter(clients::active());
         let Ok(lib) = apps::load(&apps_path()) else { continue };
         for app in lib.apps.iter().filter(|a| !a.stores.is_empty()) {
+            let policy=network::current();
+            if policy.allow(policy.refresh).is_err() || protection::locked() {break;}
             let _ = check_and_notify(&handle, app, None);
         }
     });
@@ -886,8 +939,8 @@ fn config_base(path: &Option<String>) -> Option<std::path::PathBuf> {
         .or_else(dirs::home_dir)
 }
 #[tauri::command]
-async fn check_config_online(content: String, source_path: Option<String>) -> apprecch_core::import::Outcome {
-    blocking(move || apprecch_core::import::check(&content, config_base(&source_path).as_deref(), &UreqTransport::quick()))
+async fn check_config_online(content: String, source_path: Option<String>) -> Result<apprecch_core::import::Outcome,String> {
+    blocking(move || Ok(apprecch_core::import::check(&config_input(content,&source_path)?, config_base(&source_path).as_deref(), &UreqTransport::quick())))
         .await
 }
 
@@ -897,15 +950,15 @@ async fn release_history() -> Vec<release::JournalEntry> {
 }
 
 #[tauri::command]
-async fn import_config(content: String, dry_run: bool, source_path: Option<String>) -> config::Report {
+async fn import_config(content: String, dry_run: bool, source_path: Option<String>) -> Result<config::Report,String> {
     blocking(move || {
-        config::apply_all(
-            &content,
+        Ok(config::apply_all(
+            &config_input(content,&source_path)?,
             config_base(&source_path).as_deref(),
             &apprecch_core::clients::root(),
             &apprecch_core::creds::RawKeychain,
             dry_run,
-        )
+        ))
     })
     .await
 }
@@ -922,8 +975,10 @@ async fn import_config_live(
     force: Vec<String>,
     again: bool,
     source_path: Option<String>,
-) -> apprecch_core::import::Outcome {
+) -> Result<apprecch_core::import::Outcome,String> {
+    let epoch=protection::epoch()?;
     blocking(move || {
+        let content=config_input(content,&source_path)?;
         let (out, undo) = apprecch_core::import::import(
             &content,
             config_base(&source_path).as_deref(),
@@ -933,13 +988,14 @@ async fn import_config_live(
             &force,
         );
         let mut last = LAST_IMPORT.lock().unwrap();
+        if protection::epoch()?!=epoch {return Err("session_changed".into())}
         let earlier = if again { last.take() } else { None };
         let undo = match earlier {
             Some(e) => e.then(undo),
             None => undo,
         };
         *last = (!undo.is_empty()).then_some(undo);
-        out
+        Ok(out)
     })
     .await
 }
@@ -956,6 +1012,27 @@ async fn undo_import() -> Result<(), String> {
 #[tauri::command]
 fn config_template() -> String {
     config::template()
+}
+
+struct ConfigSelection {
+    client: String, path:String, handle:String, text:String, at:std::time::Instant,
+}
+static PICKED:std::sync::Mutex<Option<ConfigSelection>>=std::sync::Mutex::new(None);
+fn clear_local_session(){
+    network::clear_recent();
+    protection::clear_session();
+    *PICKED.lock().unwrap()=None;
+    *LAST_IMPORT.lock().unwrap()=None;
+}
+fn config_input(content:String,path:&Option<String>)->Result<String,String>{
+    if let Some(path)=path {
+        let picked=PICKED.lock().unwrap();
+        let selected=picked.as_ref().filter(|f| f.path==*path && f.handle==content
+            && f.client==clients::active() && f.at.elapsed().as_secs()<1800).ok_or("session_changed")?;
+        return Ok(selected.text.clone());
+    }
+    if content.starts_with("local-config-"){return Err("session_changed".into())}
+    Ok(content)
 }
 
 #[derive(serde::Serialize)]
@@ -979,11 +1056,15 @@ async fn read_config_file(path: String) -> Result<PickedFile, String> {
         if size > 1024 * 1024 {
             return Err("file is larger than 1 MB".into());
         }
+        if !p.is_file() || p.is_symlink() {return Err("Invalid config file".into())}
+        let text=std::fs::read_to_string(&p).map_err(|_|"Cannot read config file")?;
+        let handle=format!("local-config-{}",apprecch_core::private::id());
+        *PICKED.lock().unwrap()=Some(ConfigSelection{client:clients::active(),path:path.clone(),handle:handle.clone(),text,at:std::time::Instant::now()});
         Ok(PickedFile {
             path,
             name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             size,
-            content: std::fs::read_to_string(&p).map_err(|e| e.to_string())?,
+            content: handle,
         })
     })
     .await
@@ -1019,7 +1100,9 @@ async fn inspect_packages(paths: Vec<String>) -> Vec<Inspected> {
     blocking(move || {
         paths
             .into_iter()
-            .map(|p| match package::parse(std::path::Path::new(&p)) {
+            .map(|p| match std::fs::metadata(&p) {
+                Ok(meta) if meta.len()>16*1024*1024*1024u64 => Inspected{path:p,info:None,error:Some("too_large".into())},
+                Ok(meta) if meta.is_file() => match package::parse(std::path::Path::new(&p)) {
                 Ok(info) => Inspected {
                     path: p,
                     info: Some(info),
@@ -1030,6 +1113,8 @@ async fn inspect_packages(paths: Vec<String>) -> Vec<Inspected> {
                     info: None,
                     error: Some(e),
                 },
+                },
+                _=>Inspected{path:p,info:None,error:Some("unreadable".into())},
             })
             .collect()
     })
@@ -1162,15 +1247,15 @@ struct MetaView {
     changes: Vec<apprecch_core::metadata::Change>,
 }
 
-/// The store's listing next to the files (read-only).
+/// The store's listing next to the files. Google Play needs explicit edit permission.
 #[tauri::command]
-async fn metadata_pull(app: String, store: String) -> Result<MetaView, String> {
+async fn metadata_pull(app: String, store: String, allow_google_edit: Option<bool>) -> Result<MetaView, String> {
     use apprecch_core::metadata;
     blocking(move || {
         let app = find_app(&app)?;
         let dir = metadata::app_dir(&app.id);
         let v = app_vault(&app, &store, &Keychain);
-        let remote = metadata::pull(v.as_ref(), &UreqTransport::default(), &app, &store).map_err(|e| e.to_string())?;
+        let remote = metadata::pull(v.as_ref(), &UreqTransport::default(), &app, &store, allow_google_edit.unwrap_or(false)).map_err(|e| e.to_string())?;
         let local = metadata::load(&dir, &store);
         let changes = metadata::diff(&local, &remote);
         Ok(MetaView { dir: dir.display().to_string(), local, remote, changes })
@@ -1182,31 +1267,32 @@ async fn metadata_pull(app: String, store: String) -> Result<MetaView, String> {
 #[tauri::command]
 async fn metadata_save(app: String, store: String, listing: apprecch_core::metadata::Listing) -> Result<usize, String> {
     blocking(move || {
-        let dir = apprecch_core::metadata::app_dir(&app);
+        let current = find_app(&app)?;
+        let dir = apprecch_core::metadata::app_dir(&current.id);
         apprecch_core::metadata::save(&dir, &store, &listing).map(|w| w.len())
     })
     .await
 }
 
 #[tauri::command]
-async fn metadata_plan(app: String, store: String) -> Result<apprecch_core::metadata::PushPlan, String> {
+async fn metadata_plan(app: String, store: String, allow_google_edit: Option<bool>, lang:Option<String>) -> Result<apprecch_core::metadata::PushPlan, String> {
     use apprecch_core::metadata;
     blocking(move || {
         let app = find_app(&app)?;
         let v = app_vault(&app, &store, &Keychain);
-        metadata::plan_push(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id)).map_err(|e| e.to_string())
+        metadata::plan_push_locale(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id), allow_google_edit.unwrap_or(false),lang.as_deref()).map_err(|e| e.to_string())
     })
     .await
 }
 
 /// Sends the changed text once, if `confirm` matches the preview.
 #[tauri::command]
-async fn metadata_push(app: String, store: String, confirm: String) -> Result<usize, String> {
+async fn metadata_push(app: String, store: String, confirm: String, allow_google_edit: Option<bool>, lang:Option<String>) -> Result<usize, String> {
     use apprecch_core::metadata;
     blocking(move || {
         let app = find_app(&app)?;
         let v = app_vault(&app, &store, &Keychain);
-        metadata::push(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id), &confirm).map_err(|e| e.to_string())
+        metadata::push_locale(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id), &confirm, allow_google_edit.unwrap_or(false),lang.as_deref()).map_err(|e| e.to_string())
     })
     .await
 }
@@ -1214,7 +1300,7 @@ async fn metadata_push(app: String, store: String, confirm: String) -> Result<us
 /// Opens the app's listing folder in Finder / Explorer.
 #[tauri::command]
 fn metadata_open(app: String) -> Result<(), String> {
-    let dir = apprecch_core::metadata::app_dir(&app);
+    let dir = apprecch_core::metadata::app_dir(&find_app(&app)?.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let opener = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
     std::process::Command::new(opener).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -1222,6 +1308,8 @@ fn metadata_open(app: String) -> Result<(), String> {
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
+    let policy=network::current();
+    policy.allow(policy.links)?;
     let u = url.trim();
     if !(u.starts_with("https://") || u.starts_with("http://")) {
         return Err("only http/https URLs are allowed".into());
@@ -1229,7 +1317,7 @@ fn open_url(url: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let res = std::process::Command::new("open").arg(u).spawn();
     #[cfg(target_os = "windows")]
-    let res = std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn();
+    let res = std::process::Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(u).spawn();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let res = std::process::Command::new("xdg-open").arg(u).spawn();
     res.map(|_| ()).map_err(|e| e.to_string())
@@ -1386,14 +1474,14 @@ async fn media_push(
 }
 
 #[tauri::command]
-async fn media_diffs(app: String) -> Result<Vec<apprecch_core::metadata::MediaDiff>, String> {
+async fn media_diffs(app: String, lang:Option<String>) -> Result<Vec<apprecch_core::metadata::MediaDiff>, String> {
     blocking(move || {
         let app = find_app(&app)?;
         let dir = apprecch_core::metadata::app_dir(&app.id);
         Ok(app
             .stores
             .iter()
-            .map(|s| apprecch_core::metadata::diff_media_sync(&dir, s))
+            .map(|s| apprecch_core::metadata::diff_media_sync_for(&dir, s,lang.as_deref().unwrap_or("zh-CN")))
             .collect())
     })
     .await
@@ -1406,6 +1494,12 @@ struct ReleaseArgs {
     path: String,
     #[serde(default)]
     notes: String,
+    #[serde(default)]
+    notes_locale:String,
+    #[serde(default)]
+    media_locale:String,
+    #[serde(default)]
+    google_track:String,
     /// Unix seconds; none = release once approved.
     #[serde(default)]
     release_at: Option<u64>,
@@ -1417,32 +1511,24 @@ struct ReleaseArgs {
     review_info: Option<apps::ReviewInfo>,
 }
 
-fn resolve_privacy_url(app: &apps::App, override_url: Option<String>) -> Option<String> {
-    if let Some(u) = override_url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        return Some(u);
+// Previews may only use the URL shown in the form or explicitly saved in this app.
+// Never copy a URL from another store's cache into the library during a preview.
+fn resolve_privacy_url(store: &str, saved: &str, override_url: Option<String>) -> Option<String> {
+    if !matches!(store, "xiaomi" | "meizu") {
+        return None;
     }
-    let saved = app.privacy_url.trim();
-    if !saved.is_empty() {
-        return Some(saved.to_string());
-    }
-    // Automatically reuse the privacy policy URL already fetched from Huawei/Honor/OPPO/vivo.
-    if let Some(cached) = cache::get(&cache::default_path(), &app.id) {
-        for row in cached.rows {
-            if let Some(url) = row
-                .state
-                .and_then(|s| s.detail)
-                .and_then(|d| d.privacy_url)
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-            {
-                let mut updated = app.clone();
-                updated.privacy_url = url.clone();
-                let _ = apps::upsert(&apps_path(), updated);
-                return Some(url);
-            }
-        }
-    }
-    None
+    override_url.as_deref().into_iter().chain([saved])
+        .map(str::trim).find(|url| !url.is_empty()).map(str::to_owned)
+}
+
+#[test]
+fn privacy_url_is_scoped_to_explicit_inputs_and_relevant_stores() {
+    let saved = "https://example.org/saved";
+    let typed = "https://example.org/typed";
+    assert_eq!(resolve_privacy_url("xiaomi", saved, Some(typed.into())).as_deref(), Some(typed));
+    assert_eq!(resolve_privacy_url("meizu", saved, None).as_deref(), Some(saved));
+    assert_eq!(resolve_privacy_url("xiaomi", "", None), None);
+    assert_eq!(resolve_privacy_url("google_play", saved, Some(typed.into())), None);
 }
 
 impl ReleaseArgs {
@@ -1466,7 +1552,7 @@ impl ReleaseArgs {
         } else {
             (None, vec![])
         };
-        let privacy_url = resolve_privacy_url(&app, self.privacy_url);
+        let privacy_url = resolve_privacy_url(&self.store, &app.privacy_url, self.privacy_url);
         let review_info = match self.review_info {
             Some(input) => input,
             None => apps::review(&apps_path(), &app)?,
@@ -1478,6 +1564,7 @@ impl ReleaseArgs {
             package_path: self.path.into(),
             store_app_id: None,
             notes: self.notes,
+            notes_locale:self.notes_locale,media_locale:self.media_locale,google_track:self.google_track,
             release_at: self.release_at,
             privacy_url,
             icon,
@@ -1505,6 +1592,8 @@ async fn release_plan(args: ReleaseArgs) -> Result<release::Plan, String> {
 /// Sends a release the developer previewed and confirmed with its code.
 #[derive(Clone, serde::Serialize)]
 struct ReleaseProgress {
+    client_id: String,
+    app_id: String,
     store: String,
     phase: String,
     sent: u64,
@@ -1525,10 +1614,14 @@ async fn release_execute(
         let (app, input) = args.split()?;
         let v = app_vault(&app, &input.store, &Keychain);
         let store_id = input.store.clone();
+        let client_id = clients::active();
+        let app_id = app.id.clone();
         let pkg_size = std::fs::metadata(&input.package_path).map(|m| m.len()).unwrap_or(0);
         let _ = window.emit(
             "release-progress",
             ReleaseProgress {
+                client_id: client_id.clone(),
+                app_id: app_id.clone(),
                 store: store_id.clone(),
                 phase: "starting".into(),
                 sent: 0,
@@ -1562,6 +1655,8 @@ async fn release_execute(
             let _ = win.emit(
                 "release-progress",
                 ReleaseProgress {
+                    client_id: client_id.clone(),
+                    app_id: app_id.clone(),
                     store: store_id.clone(),
                     phase: phase.into(),
                     sent,
@@ -1953,7 +2048,9 @@ async fn push_send_test(
 }
 
 #[tauri::command]
-async fn check_update(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
+async fn check_update(app: tauri::AppHandle, automatic: Option<bool>) -> Result<UpdateInfo, String> {
+    let policy=network::current();
+    policy.allow(automatic!=Some(true) || policy.updates)?;
     let current_version = app.package_info().version.to_string();
     let updater = app.updater().map_err(|e| e.to_string())?;
     match updater.check().await.map_err(|e| e.to_string())? {
@@ -1984,6 +2081,7 @@ async fn check_update(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
 
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    network::current().allow(true)?;
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("Already on the latest version".into());
@@ -2014,6 +2112,12 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             start_watcher(app.handle().clone());
+            std::thread::spawn(|| loop {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                let _=protection::epoch();
+                let mut picked=PICKED.lock().unwrap();
+                if picked.as_ref().is_some_and(|f|f.at.elapsed().as_secs()>=1800){*picked=None;}
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2078,10 +2182,9 @@ fn main() {
             signing_list,
             signing_inspect,
             signing_add,
-            signing_read_path,
+            privacy_state, save_network, unlock_vault, lock_vault,
             signing_rename,
             signing_remove,
-            signing_password,
             signing_set_password,
             harmony_generate_csr,
             apple_signing_overview,

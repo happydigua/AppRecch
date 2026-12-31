@@ -242,6 +242,7 @@ fn file_packages(text: &str, include_top: bool, client_name: Option<&str>) -> BT
             android_package: a.android_package.trim().to_string(),
             harmony_bundle: a.harmony_bundle.trim().to_string(),
             ios_bundle_id: a.ios_bundle_id.trim().to_string(),
+            macos_bundle_id: a.macos_bundle_id.trim().to_string(),
             store_ids: a.store_ids.clone(),
             ..Default::default()
         };

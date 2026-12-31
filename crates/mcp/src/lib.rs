@@ -95,7 +95,7 @@ fn base_tools() -> Value {
         {
             "name": "get_config_template",
             "title": "Get config template",
-            "description": "Get the apprecch.json template and its JSON Schema: the user's apps (name, android_package, harmony_bundle, ios_bundle_id, stores) and one accounts.<id> object per store account with its fields; the schema describes every field. Use it to help the user write their config. For secret fields write {\"env\": \"VAR\"} or {\"file\": \"~/path\"} instead of the value, so you never handle secrets. The user then runs `apprecch config import <file>` or uses the desktop app.",
+            "description": "Get the apprecch.json template and its JSON Schema: the user's apps (name, android_package, harmony_bundle, ios_bundle_id, macos_bundle_id, stores) and one accounts.<id> object per store account with its fields; the schema describes every field. Use it to help the user write their config. For secret fields write {\"env\": \"VAR\"} or {\"file\": \"~/path\"} instead of the value, so you never handle secrets. The user then runs `apprecch config import <file>` or uses the desktop app.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },

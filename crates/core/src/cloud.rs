@@ -379,6 +379,8 @@ pub fn upload(
     file_name: &str,
     bytes: &[u8],
 ) -> Result<Uploaded, String> {
+    let policy=crate::network::current();
+    policy.allow(policy.cloud)?;
     let key = d.object_key(file_name);
     let req = signed(d, Method::Put, &key, bytes, vault, &amz_now())?;
     let r = t.send(&req)?;

@@ -42,7 +42,11 @@
                 },
                 "ios_bundle_id": {
                   "type": "string",
-                  "description": "Bundle id: App Store and Mac App Store"
+                  "description": "iOS bundle ID"
+                },
+                "macos_bundle_id": {
+                  "type": "string",
+                  "description": "Mac App Store bundle ID. Defaults to ios_bundle_id when omitted."
                 },
                 "stores": {
                   "type": "array",
@@ -1391,7 +1395,11 @@
           },
           "ios_bundle_id": {
             "type": "string",
-            "description": "Bundle id: App Store and Mac App Store"
+            "description": "iOS bundle ID"
+          },
+          "macos_bundle_id": {
+            "type": "string",
+            "description": "Mac App Store bundle ID. Defaults to ios_bundle_id when omitted."
           },
           "stores": {
             "type": "array",

@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · **🇯🇵 日本語** · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -40,7 +41,17 @@ AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ�
 
 各ストア公式 API の実仕様に合わせて正直に対応範囲を明示しています：
 
-**App Store** (iOS `.ipa`) · **Mac App Store** (`.ipa`/`.pkg`) · **Google Play** (`.apk`/`.aab`) · **Huawei (Android / HarmonyOS `.app` / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (読み取り専用) · **WeChat / Alipay / Douyin ミニプログラム**
+**App Store** (iOS `.ipa`) · **Mac App Store** (`.pkg`) · **Google Play** (`.apk`/`.aab`) · **Huawei (Android / HarmonyOS `.app` / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (読み取り専用) · **WeChat / Alipay / Douyin ミニプログラム**
+
+---
+
+## プライバシーとネットワーク
+
+通信先は選択したサービスです。AppRecch の運営者は認証情報を預かりません。
+
+**v0.1.18** · [プライバシーとネットワーク](../privacy.md) · [オフラインパッケージ検査](../store-release-audit.md)
+
+ストアの認証情報は今回だけ使用するか、この端末に保存できます。 先にバックアップしてください。12 文字以上のパスフレーズで、全顧客の保存済み認証情報、審査情報、管理中の署名ファイルを暗号化します。外部の原本と既存のバックアップは変更されません。パスフレーズの復旧はできません。
 
 ---
 

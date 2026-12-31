@@ -166,9 +166,14 @@ pub struct App {
     /// iOS bundle id (App Store).
     #[serde(default)]
     pub ios_bundle_id: String,
+    #[serde(default)]
+    pub macos_bundle_id: String,
     /// Store ids this app ships to.
     #[serde(default)]
     pub stores: Vec<String>,
+    /// Optional desktop navigation preferences. Never changes account access.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_sections: Vec<String>,
     /// The app's own id at stores that need one besides the package name:
     /// `tencent` (应用宝 app ID), `amazon` (App ID), `microsoft` (Store ID).
     #[serde(default)]
@@ -217,6 +222,7 @@ impl App {
     pub fn package_for(&self, store_id: &str) -> Option<&str> {
         let p = match store_id {
             "huawei_harmony" => self.harmony_bundle.as_str(),
+            "mac_app_store" if !self.macos_bundle_id.trim().is_empty() => self.macos_bundle_id.as_str(),
             "app_store" | "mac_app_store" => self.ios_bundle_id.as_str(),
             // Windows apps have no Android package; the Store ID is the key.
             "microsoft" => self.store_app_id("microsoft").unwrap_or(""),
@@ -313,7 +319,7 @@ fn save(path: &Path, lib: &Library) -> Result<(), String> {
 
 pub fn public_summary(a: &App) -> serde_json::Value {
     serde_json::json!({"id":a.id,"name":a.name,"stores":a.stores,"store_ids":a.store_ids,
-        "android_package":a.android_package,"harmony_bundle":a.harmony_bundle,"ios_bundle_id":a.ios_bundle_id,
+        "android_package":a.android_package,"harmony_bundle":a.harmony_bundle,"ios_bundle_id":a.ios_bundle_id,"macos_bundle_id":a.macos_bundle_id,
         "review_configured":a.review_configured})
 }
 
@@ -343,6 +349,7 @@ pub fn validate(app: &App) -> Vec<&'static str> {
     if !valid_pkg(app.harmony_bundle.trim()) {
         bad.push("harmony_bundle");
     }
+    if !valid_pkg(app.macos_bundle_id.trim()) { bad.push("macos_bundle_id"); }
     if !valid_pkg(app.ios_bundle_id.trim()) {
         bad.push("ios_bundle_id");
     }
@@ -373,6 +380,7 @@ pub fn upsert(path: &Path, mut app: App) -> Result<Library, String> {
     app.android_package = app.android_package.trim().to_string();
     app.harmony_bundle = app.harmony_bundle.trim().to_string();
     app.ios_bundle_id = app.ios_bundle_id.trim().to_string();
+    app.macos_bundle_id = app.macos_bundle_id.trim().to_string();
     let mut lib = load(path)?;
     match lib
         .apps
@@ -441,11 +449,10 @@ pub fn merge_found(lib: &Library, found: &[crate::adapters::ListedApp]) -> Vec<A
         let by_id = f.store == "microsoft";
         let matches = |a: &App| {
             if by_id {
-                f.app_id.is_some() && a.store_app_id("microsoft") == f.app_id.as_deref()
-                    || a.name.trim().eq_ignore_ascii_case(name.trim())
+                f.app_id.as_deref().is_some_and(|id| !id.trim().is_empty() && a.store_app_id("microsoft") == Some(id.trim()))
             } else {
                 !pkg.is_empty()
-                    && [&a.android_package, &a.harmony_bundle, &a.ios_bundle_id]
+                    && [&a.android_package, &a.harmony_bundle, &a.ios_bundle_id, &a.macos_bundle_id]
                         .iter()
                         .any(|p| p.trim() == pkg)
             }
@@ -468,7 +475,8 @@ pub fn merge_found(lib: &Library, found: &[crate::adapters::ListedApp]) -> Vec<A
         };
         let app = &mut out[idx];
         match f.store.as_str() {
-            "app_store" | "mac_app_store" => app.ios_bundle_id = pkg.clone(),
+            "app_store" => app.ios_bundle_id = pkg.clone(),
+            "mac_app_store" => app.macos_bundle_id = pkg.clone(),
             "huawei_harmony" => app.harmony_bundle = pkg.clone(),
             "microsoft" => {}
             _ => {
@@ -594,13 +602,26 @@ mod tests {
                 f("microsoft", "Contoso.B", "B", Some("9NB")),
             ],
         );
-        assert_eq!(out.len(), 2);
+        // Identical display names do not prove that two store entries are one app.
+        assert_eq!(out.len(), 3);
         assert_eq!(out[0].id, "x");
         assert_eq!(out[0].ios_bundle_id, "com.a");
         assert_eq!(out[0].stores, vec!["oppo", "app_store", "samsung"]);
         assert_eq!(out[1].name, "B");
-        assert_eq!(out[1].stores, vec!["app_store", "microsoft"]);
-        assert_eq!(out[1].store_app_id("microsoft"), Some("9NB"));
+        assert_eq!(out[1].stores, vec!["app_store"]);
+        assert_eq!(out[2].stores, vec!["microsoft"]);
+        assert_eq!(out[2].store_app_id("microsoft"), Some("9NB"));
         assert_eq!(out[1].android_package, "");
     }
+
+    #[test]
+    fn separate_mac_and_ios_ids_survive_reload_with_legacy_fallback() {
+        let mut a=App{ios_bundle_id:"org.example.ios".into(),..Default::default()};
+        assert_eq!(a.package_for("mac_app_store"),Some("org.example.ios"));
+        a.macos_bundle_id="org.example.mac".into();
+        let b:App=serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(b.package_for("mac_app_store"),Some("org.example.mac"));
+        assert_eq!(b.package_for("app_store"),Some("org.example.ios"));
+    }
+
 }

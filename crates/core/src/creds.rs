@@ -1,6 +1,6 @@
 //! Store credentials.
 //!
-//! Credentials live only in a private file on this computer,
+//! Saved credentials live in one private, optionally age-encrypted file on this computer,
 //! `secrets.json` in AppRecch's data folder (folder 0700, file 0600), one
 //! entry per credential set. The OS keychain is not used. For CI they can come from
 //! environment variables instead: `APPRECCH_<SET>_<FIELD>`, for example
@@ -359,7 +359,13 @@ impl Vault for Keychain {
         if client == "_unavailable" {
             return Err("Client unavailable".into());
         }
-        crate::clients::ClientVault::new(&RawKeychain, &client).save_many(pending)
+        crate::clients::ClientVault::new(&RawKeychain, &client).save_many(pending)?;
+        // A confirmed restore/import must become effective immediately. Keep
+        // unrelated session credentials intact, even for other accounts.
+        for id in pending.keys() {
+            crate::protection::forget(&crate::clients::namespaced(&client, id))?;
+        }
+        Ok(())
     }
     fn stored(&self, id: &str) -> Result<Option<Values>, String> {
         RawKeychain.load(&crate::clients::namespaced(&crate::clients::active(), id))
@@ -374,6 +380,7 @@ impl Vault for Keychain {
         if client == "_unavailable" {
             return Err("Client unavailable".into());
         }
+        if let Some(v)=crate::protection::lookup(&crate::clients::namespaced(&client,set_id))? {return Ok(Some(v))}
         let v = crate::clients::ClientVault::new(&RawKeychain, &client);
         if !set_id.contains('#') {
             if let Some(x) = crate::clients::client_env(&client, set_id) {
@@ -393,17 +400,21 @@ impl Vault for Keychain {
         if client == "_unavailable" {
             return Err("Client unavailable".into());
         }
-        crate::clients::ClientVault::new(&RawKeychain, &client).save(set_id, values)
+        crate::clients::ClientVault::new(&RawKeychain, &client).save(set_id, values)?;
+        crate::protection::forget(&crate::clients::namespaced(&client,set_id))?;
+        Ok(())
     }
 
     fn delete(&self, set_id: &str) -> Result<(), String> {
-        crate::clients::ClientVault::new(&RawKeychain, &crate::clients::active()).delete(set_id)
+        let client=crate::clients::active();
+        if crate::protection::forget(&crate::clients::namespaced(&client,set_id))? {return Ok(())}
+        crate::clients::ClientVault::new(&RawKeychain, &client).delete(set_id)
     }
 }
 
 /// The local secrets file: `<AppRecch data folder>/secrets.json`, readable
 /// only by this user (folder 0700, file 0600), written atomically. Never
-/// in a project folder; nothing here touches the local secrets file.
+/// in a project folder. With protection enabled its contents are age ciphertext.
 pub fn secrets_path() -> std::path::PathBuf {
     crate::clients::root().join("secrets.json")
 }
@@ -411,9 +422,13 @@ pub fn secrets_path() -> std::path::PathBuf {
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 
 fn read_all(path: &std::path::Path) -> Result<BTreeMap<String, Values>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(s) => serde_json::from_str(&s).map_err(|_| format!("{} is not valid AppRecch data", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+    let root=path.parent().ok_or("no folder")?;
+    match std::fs::read(path) {
+        Ok(s) => serde_json::from_slice(&crate::protection::decode_json(root,s)?).map_err(|_| "Invalid AppRecch data".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            crate::protection::encode_json(root,b"{}")?;
+            Ok(BTreeMap::new())
+        },
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
@@ -421,7 +436,8 @@ fn read_all(path: &std::path::Path) -> Result<BTreeMap<String, Values>, String> 
 fn write_all(path: &std::path::Path, all: &BTreeMap<String, Values>) -> Result<(), String> {
     let dir = path.parent().ok_or("no folder")?;
     crate::private::protect(dir)?;
-    crate::private::write(path, &serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?)
+    let plain=serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?;
+    crate::private::write(path, &crate::protection::encode_json(dir,&plain)?)
 }
 
 /// A vault in one local file (see [`secrets_path`]).
@@ -558,6 +574,14 @@ pub fn validate(set_id: &str, values: &Values) -> Result<Values, Vec<&'static st
 
 /// Replace every secret value found in `text` with `***`.
 pub fn redact(text: &str, values: &Values) -> String {
+    // Authentication headers, temporary grants and signed upload URLs can
+    // contain values issued by a store that are absent from the local vault.
+    let lower=text.to_ascii_lowercase();
+    if ["authorization:", "authorization=", "bearer ", "basic ", "-----begin ", "access_token", "access_token=", "access-token:", "refresh_token", "private_key", "client_secret", "password=", "password:", "password\"", "set-cookie:", "cookie:", "x-amz-", "x-goog-", "signature=", "token=", "apikey=", "api_key=", "secret=", "sig=", "key="]
+        .iter().any(|key|lower.contains(key)) ||
+        lower.split_whitespace().any(|w|w.contains("://") && (w.contains('?') || w.contains('@'))) {
+        return "***".into();
+    }
     let mut out = text.to_string();
     let mut longest: Vec<_> = values.values().collect();
     longest.sort_by_key(|s| std::cmp::Reverse(s.len()));
@@ -685,4 +709,15 @@ mod tests {
         }
         assert!(std::fs::read_dir(&dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
     }
+
+    #[test]
+    fn headers_and_signed_links_never_survive_diagnostics() {
+        for s in ["Authorization: Bearer temporary", "unavailable https://example.invalid/item?signed=temporary",
+                  "https://a:temporary@example.invalid", r#"{"access_token":"temporary"}"#, "X-Amz-Signature=temporary",
+                  "Cookie: temporary", "password=temporary"] {
+            assert!(!redact(s,&Values::new()).contains("temporary"));
+        }
+        assert_eq!(redact("Missing permissions",&Values::new()),"Missing permissions");
+    }
+
 }

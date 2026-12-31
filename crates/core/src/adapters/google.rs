@@ -18,11 +18,12 @@ use crate::http::Request;
 const API: &str = "https://androidpublisher.googleapis.com/androidpublisher/v3";
 const UPLOAD_API: &str = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3";
 const SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
-const TRACKS: [&str; 4] = ["production", "beta", "alpha", "internal"];
+const TRACKS: [&str; 4] = ["production", "beta", "alpha", "qa"];
 
 pub struct Google {
     v: Values,
     token: Mutex<Option<String>>,
+    track: Option<String>,
 }
 
 pub fn map_state(s: &str) -> Status {
@@ -62,7 +63,13 @@ impl Google {
         Google {
             v,
             token: Mutex::new(None),
+            track: None,
         }
+    }
+
+    pub(super) fn for_track(v:Values,track:&str)->Result<Self>{
+        if !TRACKS.contains(&track){return Err(StoreError::new(ErrorKind::Local,"Invalid Play track"))}
+        Ok(Self { track:Some(track.to_owned()), ..Self::new(v) })
     }
 
     fn auth(&self, t: &dyn Transport) -> Result<String> {
@@ -121,13 +128,16 @@ impl Google {
         Ok(())
     }
 
-    fn delete_edit(&self, t: &dyn Transport, tok: &str, package: &str, edit_id: &str) {
+    fn delete_edit(&self, t: &dyn Transport, tok: &str, package: &str, edit_id: &str) -> Result<()> {
         let req = Request::with_method(
             crate::http::Method::Delete,
             format!("{API}/applications/{package}/edits/{edit_id}"),
         )
         .header("Authorization", &format!("Bearer {tok}"));
-        let _ = send(t, &req);
+        match send(t,&req) {
+            Ok(r) if (200..300).contains(&r.status) || r.status==404 => Ok(()),
+            _=>Err(StoreError::api("edit_cleanup","Could not confirm removal of the Play edit. Check Play Console before making changes."))
+        }
     }
 }
 
@@ -166,12 +176,13 @@ impl Adapter for Google {
         let tok = self.auth(t)?;
         // Production first; fall back to testing tracks for apps not yet live.
         for track in TRACKS {
+            if self.track.as_deref().is_some_and(|selected|selected!=track){continue;}
             let req = Request::get(format!(
                 "{API}/applications/{package}/tracks/{track}/releases"
             ))
             .header("Authorization", &format!("Bearer {tok}"));
             let r = send(t, &req)?;
-            if r.status == 404 && track != "production" {
+            if self.track.is_none() && r.status == 404 && track != "production" {
                 continue;
             }
             let j = ok(&r, "releases").map_err(|e| {
@@ -209,7 +220,7 @@ impl Adapter for Google {
         let req = Request::get(format!("{API}/applications/{package}/edits/{edit_id}/listings"))
             .header("Authorization", &format!("Bearer {tok}"));
         let res = send(t, &req).and_then(|r| ok(&r, "listings.list"));
-        self.delete_edit(t, &tok, package, &edit_id);
+        self.delete_edit(t, &tok, package, &edit_id)?;
         let j = res?;
         let mut out = crate::metadata::Listing::new();
         for item in j["listings"].as_array().into_iter().flatten() {
@@ -272,7 +283,7 @@ impl Adapter for Google {
             .header("Authorization", &format!("Bearer {tok}"))
             .json(Value::Object(obj));
             if let Err(e) = send(t, &req).and_then(|r| ok(&r, "listings.update")) {
-                self.delete_edit(t, &tok, package, &edit_id);
+                self.delete_edit(t, &tok, package, &edit_id)?;
                 return Err(e);
             }
         }
@@ -347,7 +358,10 @@ impl Adapter for Google {
                     format!("{API}/applications/{package}/edits/{edit_id}/listings/{lang}/phoneScreenshots"),
                 )
                 .header("Authorization", &format!("Bearer {tok}"));
-                let _ = send(t, &del);
+                let response = send(t, &del)?;
+                if !(200..300).contains(&response.status) {
+                    return Err(StoreError::api(response.status, "Google Play refused to clear existing screenshots"));
+                }
                 for sc in screenshots.iter().take(8) {
                     let mime = if sc.format == "jpeg" { "image/jpeg" } else { "image/png" };
                     let mut req = Request::post(format!(
@@ -363,7 +377,7 @@ impl Adapter for Google {
             self.commit_edit(t, &tok, package, &edit_id)
         })();
         if res.is_err() {
-            self.delete_edit(t, &tok, package, &edit_id);
+            self.delete_edit(t, &tok, package, &edit_id)?;
         }
         res
     }
@@ -374,11 +388,11 @@ impl Adapter for Google {
         let mut track = PlannedCall::new(
             "track",
             "PUT",
-            format!("{API}/applications/{}/edits/{{editId}}/tracks/production", info.package),
+            format!("{API}/applications/{}/edits/{{editId}}/tracks/{}", info.package,input.track()),
         )
         .param("status", "completed");
         if !input.notes.trim().is_empty() {
-            track = track.param("releaseNotes", &input.notes);
+            track = track.param("language",input.language()).param("releaseNotes", &input.notes);
         }
         Ok(vec![
             PlannedCall::new("edit", "POST", format!("{API}/applications/{}/edits", info.package)),
@@ -398,11 +412,11 @@ impl Adapter for Google {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(at("auth"))?;
         let edit_id = self.open_edit(t, &tok, &info.package).map_err(at("edit"))?;
-        done.push("edit".into());
+        done.complete("edit")?;
 
         let is_aab = info.kind == crate::package::Kind::Aab || info.path.to_ascii_lowercase().ends_with(".aab");
         let (ep, mime) = if is_aab {
@@ -421,16 +435,15 @@ impl Adapter for Google {
         let uploaded = send(t, &up)
             .and_then(|r| ok(&r, ep))
             .map_err(|e| {
-                self.delete_edit(t, &tok, &info.package, &edit_id);
-                ("upload".into(), e)
+                ("upload".into(), self.delete_edit(t,&tok,&info.package,&edit_id).err().unwrap_or(e))
             })?;
         let vc = int_of(&uploaded["versionCode"])
-            .or(info.version_code)
+            .filter(|code|info.version_code.is_none_or(|expected|expected==*code))
             .ok_or_else(|| {
-                self.delete_edit(t, &tok, &info.package, &edit_id);
-                ("upload".into(), StoreError::api("no_version_code", "upload returned no versionCode"))
+                let e=StoreError::api("no_version_code","Missing or unexpected versionCode. Verify the uploaded package.");
+                ("upload".into(), self.delete_edit(t,&tok,&info.package,&edit_id).err().unwrap_or(e))
             })?;
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let mut release_obj = json!({
             "versionCodes": [vc.to_string()],
@@ -438,30 +451,28 @@ impl Adapter for Google {
         });
         if !input.notes.trim().is_empty() {
             release_obj["releaseNotes"] = json!([
-                { "language": "zh-CN", "text": input.notes },
-                { "language": "en-US", "text": input.notes }
+                { "language": input.language(), "text": input.notes }
             ]);
         }
         let track_req = Request::with_method(
             crate::http::Method::Put,
-            format!("{API}/applications/{}/edits/{edit_id}/tracks/production", info.package),
+            format!("{API}/applications/{}/edits/{edit_id}/tracks/{}", info.package,input.track()),
         )
         .header("Authorization", &format!("Bearer {tok}"))
         .json(json!({
-            "track": "production",
+            "track": input.track(),
             "releases": [release_obj],
         }));
         send(t, &track_req)
             .and_then(|r| ok(&r, "tracks.update"))
             .map_err(|e| {
-                self.delete_edit(t, &tok, &info.package, &edit_id);
-                ("track".into(), e)
+                ("track".into(), self.delete_edit(t,&tok,&info.package,&edit_id).err().unwrap_or(e))
             })?;
-        done.push("track".into());
+        done.complete("track")?;
 
         self.commit_edit(t, &tok, &info.package, &edit_id)
             .map_err(at("submit"))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(edit_id))
     }
 }
@@ -483,6 +494,30 @@ mod tests {
         });
         std::fs::write(&path, key.to_string()).unwrap();
         testutil::vault("google_play", &[("key_file", path.to_str().unwrap())])
+    }
+
+    #[test]
+    fn failed_screenshot_clear_abandons_edit_without_upload_or_commit() {
+        let adapter = Google::new(Default::default());
+        *adapter.token.lock().unwrap() = Some("mock".into());
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/edits") {
+                return MockTransport::ok(r#"{"id":"temporary"}"#);
+            }
+            assert_eq!(req.method, crate::http::Method::Delete);
+            if req.url.ends_with("/phoneScreenshots") {
+                return crate::http::Response { status: 403, text: "{}".into(), headers: vec![] };
+            }
+            assert!(req.url.ends_with("/edits/temporary"));
+            MockTransport::ok("")
+        });
+        let shot = crate::metadata::MediaFile {
+            name: "example.png".into(), path: "example.png".into(), size: 1,
+            width: 1080, height: 1920, format: "png".into(), sha256: String::new(),
+            orientation: "portrait".into(), data_url: None,
+        };
+        assert!(adapter.put_media(&t, "org.example.demo", "en-US", None, &[shot]).is_err());
+        assert_eq!(t.requests.lock().unwrap().len(), 3);
     }
 
     #[test]
@@ -538,4 +573,57 @@ mod tests {
         assert_eq!(e.kind, ErrorKind::AuthFailed);
         assert_eq!(e.code.as_deref(), Some("invalid_grant"));
     }
+
+    #[test]
+    fn qa_preview_lookup_and_write_use_one_track_and_one_language() {
+        let adapter=Google::for_track(Default::default(),"qa").unwrap();
+        *adapter.token.lock().unwrap()=Some("mock".into());
+        let info=testutil::package("example.aab","org.example.demo",42);
+        let mut input=testutil::input("google_play","Bonjour");
+        input.google_track="qa".into();
+        input.notes_locale="fr-FR".into();
+        let calls=adapter.release_calls(&info,&input).unwrap();
+        assert!(calls.iter().any(|c| c.endpoint.ends_with("/tracks/qa")));
+        let t=MockTransport::new(|req|{
+            assert!(!req.url.contains("production"));
+            if req.url.ends_with("/tracks/qa/releases") {
+                return MockTransport::ok(r#"{"releases":[]}"#)
+            }
+            if req.url.ends_with("/edits") { return MockTransport::ok(r#"{"id":"demo"}"#) }
+            if req.url.ends_with("/bundles") {return MockTransport::ok(r#"{"versionCode":42}"#)}
+            if req.url.ends_with("/tracks/qa"){
+                let crate::http::Body::Json(body)=&req.body else {panic!("expected a track update")};
+                assert_eq!(body["track"],"qa");
+                assert_eq!(body["releases"][0]["releaseNotes"],json!([{"language":"fr-FR","text":"Bonjour"}]));
+                return MockTransport::ok("{}")
+            }
+            assert!(req.url.ends_with("demo:commit"));
+            // A store can receive a submission even if the response is lost.
+            Response{status:0,text:"response lost".into(),headers:vec![]}
+        });
+        adapter.query(&t,&info.package,None).unwrap();
+        let mut steps=vec![];
+        assert_eq!(adapter.release(&t,&info,&input,&mut steps).unwrap_err().0,"submit");
+        assert_eq!(steps,["edit","upload","track"]);
+        assert_eq!(t.requests.lock().unwrap().len(),5);
+        assert!(Google::for_track(Default::default(),"bad/track").is_err());
+    }
+
+    #[test]
+    fn mismatched_upload_or_failed_cleanup_never_commits() {
+        let adapter=Google::new(Default::default());
+        *adapter.token.lock().unwrap()=Some("mock".into());
+        let t=MockTransport::new(|req|{
+            if req.url.ends_with("/edits") {return MockTransport::ok(r#"{"id":"demo"}"#)}
+            if req.url.ends_with("/apks") {return MockTransport::ok(r#"{"versionCode":41}"#)}
+            assert_eq!(req.method,crate::http::Method::Delete);
+            Response{status:403,text:"{}".into(),headers:vec![]}
+        });
+        let info=testutil::package("example.apk","org.example.demo",42);
+        let (step,e)=adapter.release(&t,&info,&testutil::input("google_play",""),&mut vec![]).unwrap_err();
+        assert_eq!(step,"upload");
+        assert_eq!(e.code.as_deref(),Some("edit_cleanup"));
+        assert_eq!(t.requests.lock().unwrap().len(),3);
+    }
+
 }

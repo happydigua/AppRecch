@@ -174,7 +174,7 @@ impl Adapter for RuStore {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(at("auth"))?;
         let mut body = serde_json::Map::new();
@@ -188,10 +188,12 @@ impl Adapter for RuStore {
             .header("Public-Token", &tok)
             .json(Value::Object(body));
         let d = ok(&send(t, &draft_req).map_err(at("draft"))?, "create version").map_err(at("draft"))?;
-        let version_id = str_of(&d["body"])
-            .or_else(|| int_of(&d["body"]).map(|n| n.to_string()))
+        // ok() already extracted the response body. Only accept a positive numeric id.
+        let version_id = int_of(&d)
+            .or_else(|| int_of(&d["versionId"]))
+            .filter(|id| *id > 0)
             .ok_or_else(|| ("draft".into(), StoreError::api("no_version_id", "create version: no versionId")))?;
-        done.push("draft".into());
+        done.complete("draft")?;
 
         let up_req = Request::post(format!(
             "{API}/public/v1/application/{}/version/{version_id}/apk",
@@ -206,7 +208,7 @@ impl Adapter for RuStore {
             "application/vnd.android.package-archive",
         )]);
         ok(&send(t, &up_req).map_err(at("upload"))?, "upload apk").map_err(at("upload"))?;
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let commit_req = Request::post(format!(
             "{API}/public/v1/application/{}/version/{version_id}/commit",
@@ -215,8 +217,8 @@ impl Adapter for RuStore {
         .header("Public-Token", &tok)
         .query("priorityUpdate", "0");
         ok(&send(t, &commit_req).map_err(at("submit"))?, "commit version").map_err(at("submit"))?;
-        done.push("submit".into());
-        Ok(Some(version_id))
+        done.complete("submit")?;
+        Ok(Some(version_id.to_string()))
     }
 }
 
@@ -277,4 +279,19 @@ mod tests {
         assert_eq!(iso_utc(1_718_700_548_290), "2024-06-18T08:49:08.290+00:00");
         assert_eq!(iso_utc(951_782_400_000), "2000-02-29T00:00:00.000+00:00");
     }
+
+    #[test]
+    fn lost_commit_reply_does_not_retry() {
+        let t=MockTransport::new(|req|{
+            if req.url.ends_with("/public/auth/"){return MockTransport::ok(r#"{"code":"OK","body":{"jwe":"demo","ttl":900}}"#)}
+            if req.url.ends_with("/version"){return MockTransport::ok(r#"{"code":"OK","body":30}"#)}
+            MockTransport::ok(r#"{"code":"OK"}"#)
+        });
+        let v=creds();
+        let info=testutil::package("example.apk","org.example.app",22);
+        let input=testutil::input("rustore","test");
+        super::super::release(&v,&t,"rustore",&info,&input,&mut vec![]).unwrap();
+        t.lose_final_reply(|wire,progress|super::super::release(&v,wire,"rustore",&info,&input,progress));
+    }
+
 }

@@ -250,6 +250,8 @@ pub struct UreqTransport {
 impl Default for UreqTransport {
     fn default() -> Self {
         let agent = ureq::AgentBuilder::new()
+            .https_only(true)
+            .redirects(0)
             .timeout_connect(Duration::from_secs(15))
             .timeout(Duration::from_secs(60))
             .user_agent(concat!("AppRecch/", env!("CARGO_PKG_VERSION")))
@@ -263,6 +265,8 @@ impl UreqTransport {
     /// Short timeouts, for checks a person is waiting on.
     pub fn quick() -> Self {
         let agent = ureq::AgentBuilder::new()
+            .https_only(true)
+            .redirects(0)
             .timeout_connect(Duration::from_secs(8))
             .timeout(Duration::from_secs(12))
             .user_agent(concat!("AppRecch/", env!("CARGO_PKG_VERSION")))
@@ -282,6 +286,10 @@ impl UreqTransport {
 
 impl Transport for UreqTransport {
     fn send(&self, req: &Request) -> Result<Response, String> {
+        crate::network::current().allow(true)?;
+        if !req.url.starts_with("https://") {
+            return Err("HTTPS required".into());
+        }
         let method = match req.method {
             Method::Get => "GET",
             Method::Post => "POST",
@@ -290,6 +298,16 @@ impl Transport for UreqTransport {
             Method::Head => "HEAD",
             Method::Delete => "DELETE",
         };
+        let epoch = crate::protection::epoch()?;
+        let client = crate::clients::active();
+        let response = self.send_once(method, req);
+        crate::network::record(client, epoch, &req.url, method, response.as_ref().ok().map(|r| r.status));
+        response
+    }
+}
+
+impl UreqTransport {
+    fn send_once(&self, method: &'static str, req: &Request) -> Result<Response, String> {
         let mut r = self.agent.request(method, &req.url);
         for (k, v) in &req.query {
             r = r.query(k, v);
@@ -345,17 +363,15 @@ impl Transport for UreqTransport {
         let resp = match result {
             Ok(resp) => resp,
             Err(ureq::Error::Status(_, resp)) => resp,
-            // Only the error kind and host: never the full URL, which can
-            // carry signed query parameters.
-            Err(ureq::Error::Transport(t)) => {
-                let host = t.url().and_then(|u| u.host_str().map(str::to_string));
-                return Err(match host {
-                    Some(h) => format!("{} ({h})", t.kind()),
-                    None => t.kind().to_string(),
-                });
-            }
+            // Signed URLs and private bucket hostnames stay out of diagnostics.
+            Err(ureq::Error::Transport(t)) => return Err(t.kind().to_string()),
         };
         let status = resp.status();
+        // An API redirect cannot authorize forwarding a custom header, a
+        // package or a signed request to a second endpoint.
+        if (300..400).contains(&status) {
+            return Err(format!("Unexpected HTTP redirect ({status})"));
+        }
         let headers: Vec<(String, String)> = resp
             .headers_names()
             .into_iter()
@@ -372,6 +388,8 @@ type Handler = Box<dyn Fn(&Request) -> Response + Send + Sync>;
 pub struct MockTransport {
     handler: Handler,
     pub requests: Mutex<Vec<Request>>,
+    #[cfg(test)]
+    replies: Mutex<Vec<Response>>,
 }
 
 impl MockTransport {
@@ -379,7 +397,50 @@ impl MockTransport {
         MockTransport {
             handler: Box::new(handler),
             requests: Mutex::new(vec![]),
+            #[cfg(test)]
+            replies: Mutex::new(vec![]),
         }
+    }
+
+    /// Replay only hand-written mock replies. Drop the final response after
+    /// the write and reject any extra call, including a silent retry.
+    #[cfg(test)]
+    pub(crate) fn lose_final_reply(&self, submit:impl FnOnce(&dyn Transport, &mut Vec<String>)->std::result::Result<Option<String>,(String,crate::adapters::StoreError)>) {
+        self.lose_reply_at(None, "submit", submit)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lose_reply_at(
+        &self,
+        suffix: Option<&str>,
+        expected_step: &str,
+        submit: impl FnOnce(&dyn Transport, &mut Vec<String>) -> std::result::Result<Option<String>, (String, crate::adapters::StoreError)>,
+    ) {
+        let mut replay:std::collections::VecDeque<_>=self.requests.lock().unwrap().iter()
+            .map(|r|(r.method,r.url.clone())).zip(self.replies.lock().unwrap().clone()).collect();
+        if let Some(suffix) = suffix {
+            let index = replay.iter().rposition(|((_, url), _)| url.ends_with(suffix))
+                .expect("expected write missing from successful mock");
+            replay.truncate(index + 1);
+        }
+        let (_,last)=replay.back_mut().expect("successful mock submission");
+        last.status=0;
+        last.text="connection closed after write".into();
+        let pending=std::sync::Arc::new(Mutex::new(replay));
+        let queue=pending.clone();
+        let t=MockTransport::new(move |r|{
+            let mut rem=queue.lock().unwrap();
+            // Already-authenticated adapters can skip an earlier token request.
+            while let Some(((method,url),answer))=rem.pop_front(){
+                if r.method==method && r.url==url {return answer}
+            }
+            panic!("unexpected request after simulated response loss");
+        });
+        let mut done=vec![];
+        let (step,_)=submit(&t,&mut done).expect_err("lost reply must not report success");
+        assert_eq!(step, expected_step);
+        assert_eq!(done.iter().any(|s| s == "submit"), expected_step == "wait");
+        assert!(pending.lock().unwrap().is_empty());
     }
 
     pub fn ok(text: &str) -> Response {
@@ -406,6 +467,8 @@ impl Transport for MockTransport {
     fn send(&self, req: &Request) -> Result<Response, String> {
         self.requests.lock().unwrap().push(req.clone());
         let r = (self.handler)(req);
+        #[cfg(test)]
+        self.replies.lock().unwrap().push(r.clone());
         // Status 0 stands for a store that can't be reached.
         if r.status == 0 {
             return Err(r.text);

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::adapters::QueryRow;
+use crate::adapters::{ErrorKind, QueryRow};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Cached {
@@ -17,6 +17,18 @@ pub struct Cached {
     #[serde(default)]
     pub checked_by_store: BTreeMap<String, u64>,
     pub rows: Vec<QueryRow>,
+    /// Historical display and recovery only. Never supply outdated state to a release.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub previous_success: BTreeMap<String, PreviousSuccess>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviousSuccess {
+    pub at: u64,
+    pub status: Option<crate::Status>,
+    pub version_name: Option<String>,
+    pub version_code: Option<i64>,
+    pub package: String,
 }
 
 /// The active client's status cache.
@@ -51,6 +63,7 @@ impl Cached {
     pub fn select(mut self, stores: &[String]) -> Option<Self> {
         let fallback = self.checked_at;
         self.rows.retain(|r| stores.contains(&r.store));
+        self.previous_success.retain(|store, _| stores.contains(store));
         self.checked_by_store = self
             .rows
             .iter()
@@ -72,7 +85,29 @@ pub fn update(path: &Path, app_id: &str, mut rows: Vec<QueryRow>, all_stores: Op
     let mut all = load(path);
     let now = now();
     let mut times: BTreeMap<_, _> = rows.iter().map(|r| (r.store.clone(), now)).collect();
-    if let (Some(stores), Some(previous)) = (all_stores, all.remove(app_id)) {
+    let previous = all.remove(app_id);
+    let mut previous_success = BTreeMap::new();
+    if let Some(ref prior) = previous {
+        for row in &rows {
+            if !matches!(row.error.as_ref().map(|e| e.kind), Some(ErrorKind::Network | ErrorKind::Api)) {
+                continue;
+            }
+            let last = prior.rows.iter().find(|r| r.store == row.store)
+                .and_then(|r| r.state.as_ref())
+                .map(|s| PreviousSuccess {
+                    at: prior.checked_by_store.get(&row.store).copied().unwrap_or(prior.checked_at),
+                    status: s.status,
+                    version_name: s.version_name.clone(),
+                    version_code: s.version_code,
+                    package: s.package.clone(),
+                })
+                .or_else(|| prior.previous_success.get(&row.store).cloned());
+            if let Some(last) = last {
+                previous_success.insert(row.store.clone(), last);
+            }
+        }
+    }
+    if let (Some(stores), Some(mut previous)) = (all_stores, previous) {
         for r in previous.rows {
             if stores.contains(&r.store) && !times.contains_key(&r.store) {
                 times.insert(
@@ -83,6 +118,9 @@ pub fn update(path: &Path, app_id: &str, mut rows: Vec<QueryRow>, all_stores: Op
                         .copied()
                         .unwrap_or(previous.checked_at),
                 );
+                if let Some(last) = previous.previous_success.remove(&r.store) {
+                    previous_success.insert(r.store.clone(), last);
+                }
                 rows.push(r);
             }
         }
@@ -91,6 +129,7 @@ pub fn update(path: &Path, app_id: &str, mut rows: Vec<QueryRow>, all_stores: Op
     let c = Cached {
         checked_at: times.values().copied().min().unwrap_or(now),
         checked_by_store: times,
+        previous_success,
         rows,
     };
     all.insert(app_id.to_owned(), c.clone());
@@ -169,6 +208,26 @@ pub struct Changed {
     pub reason: Option<String>,
 }
 
+impl Cached {
+    /// Compare a recovered query against the last known state, even after
+    /// repeated transient failures. Never carry metadata or review text forward.
+    pub fn changes_since(&self, new: &[QueryRow]) -> Vec<Changed> {
+        let mut old = self.rows.clone();
+        for row in &mut old {
+            if let (None, Some(last)) = (&row.state, self.previous_success.get(&row.store)) {
+                row.state = Some(crate::adapters::RemoteState {
+                    package: last.package.clone(),
+                    status: last.status,
+                    version_name: last.version_name.clone(),
+                    version_code: last.version_code,
+                    ..Default::default()
+                });
+            }
+        }
+        changes(&old, new)
+    }
+}
+
 /// What changed from `old` to `new`. Stores that failed to answer this
 /// time, or weren't checked before, are not changes.
 pub fn changes(old: &[QueryRow], new: &[QueryRow]) -> Vec<Changed> {
@@ -176,7 +235,12 @@ pub fn changes(old: &[QueryRow], new: &[QueryRow]) -> Vec<Changed> {
     for n in new {
         let Some(ns) = &n.state else { continue };
         let Some(os) = old.iter().find(|o| o.store == n.store).and_then(|o| o.state.as_ref()) else { continue };
-        if ns.status != os.status || (ns.status == Some(crate::Status::Live) && ns.version_name != os.version_name) {
+        if ns.package != os.package || matches!(ns.status, None | Some(crate::Status::Unknown)) {
+            continue;
+        }
+        if ns.status != os.status || (ns.status == Some(crate::Status::Live)
+            && (ns.version_name != os.version_name || ns.version_code.zip(os.version_code).is_some_and(|(n, o)| n != o)))
+        {
             out.push(Changed {
                 store: n.store.clone(),
                 store_zh: n.store_zh.clone(),
@@ -204,6 +268,34 @@ mod change_tests {
             state: Some(RemoteState { status, version_name: Some(ver.into()), ..Default::default() }),
             error: None,
         }
+    }
+
+    #[test]
+    fn transient_failures_keep_history_separate_and_recovery_notifies_once() {
+        use crate::adapters::StoreError;
+        use crate::Status::*;
+        let path = std::env::temp_dir().join(format!("apprecch-cache-recovery-{}", std::process::id())).join("cache.json");
+        let original = put(&path, "a", vec![row("honor", Some(InReview), "2")]).unwrap();
+        let mut failure = row("honor", None, "");
+        failure.state = None;
+        failure.error = Some(StoreError::new(ErrorKind::Network, "offline"));
+        for _ in 0..2 {
+            let c = put(&path, "a", vec![failure.clone()]).unwrap();
+            assert!(c.rows[0].state.is_none() && c.rows[0].error.is_some());
+            assert_eq!(c.previous_success["honor"].at, original.checked_at);
+            assert_eq!(c.previous_success["honor"].status, Some(InReview));
+        }
+        let stores = ["honor".to_owned(), "oppo".to_owned()];
+        let c = update(&path, "a", vec![row("oppo", Some(Live), "1")], Some(&stores)).unwrap();
+        assert!(c.clone().select(&stores[1..]).unwrap().previous_success.is_empty());
+        let fresh = vec![row("honor", Some(Live), "2")];
+        assert_eq!(c.changes_since(&fresh).len(), 1);
+        assert!(c.changes_since(&[row("honor", Some(Unknown), "2")]).is_empty());
+        let ok = put(&path, "a", fresh.clone()).unwrap();
+        assert!(ok.previous_success.is_empty());
+        assert!(ok.changes_since(&fresh).is_empty());
+        failure.error = Some(StoreError::new(ErrorKind::AuthFailed, "denied"));
+        assert!(put(&path, "a", vec![failure]).unwrap().previous_success.is_empty());
     }
 
     #[test]

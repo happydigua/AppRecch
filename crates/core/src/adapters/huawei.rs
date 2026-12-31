@@ -177,7 +177,7 @@ impl Huawei {
             },
         ];
         if !input.notes.is_empty() {
-            c.push(PlannedCall::new("notes", "PUT", format!("{api}/publish/{v}/app-language-info")).param("lang", "zh-CN").param("newFeatures", &input.notes));
+            c.push(PlannedCall::new("notes", "PUT", format!("{api}/publish/{v}/app-language-info")).param("lang", input.language()).param("newFeatures", &input.notes));
         }
         c.push(PlannedCall::new("wait", "GET", format!("{api}/publish/{v}/package/compile/status")).param("until", "the package is processed (about 2 minutes)"));
         let mut submit = PlannedCall::new("submit", "POST", format!("{api}/publish/{v}/app-submit")).param("releaseType", "1");
@@ -378,7 +378,7 @@ impl Adapter for Huawei {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let api = self.api.clone();
         let hm = harmony(info);
@@ -398,7 +398,7 @@ impl Adapter for Huawei {
         let (Some(url), Some(object_id)) = (u["url"].as_str(), str_of(&u["objectId"])) else {
             return Err(("upload_url".into(), StoreError::api("no_url", "upload-url: no urlInfo")));
         };
-        done.push("upload_url".into());
+        done.complete("upload_url")?;
 
         let mut put = Request::with_method(crate::http::Method::Put, url);
         if let Some(hs) = u["headers"].as_object() {
@@ -411,7 +411,7 @@ impl Adapter for Huawei {
         if r.status != 200 {
             return Err(("upload".into(), StoreError::api(r.status, "upload to OBS failed")));
         }
-        done.push("upload".into());
+        done.complete("upload")?;
 
         let pkg_id = if hm {
             let req = Request::with_method(crate::http::Method::Put, format!("{api}/publish/v3/app-package-info"))
@@ -431,19 +431,19 @@ impl Adapter for Huawei {
             let j = ok(&send(t, &req).map_err(at("bind"))?, "app-file-info").map_err(at("bind"))?;
             str_of(&j["pkgVersion"][0])
         };
-        done.push("bind".into());
+        done.complete("bind")?;
 
         if !input.notes.is_empty() {
             let mut req = Request::with_method(crate::http::Method::Put, format!("{api}/publish/{v}/app-language-info"))
                 .headers(&h)
                 .query("appId", &app_id)
                 .query("releaseType", "1")
-                .json(json!({"lang": "zh-CN", "newFeatures": input.notes}));
+                .json(json!({"lang": input.language(), "newFeatures": input.notes}));
             if hm {
                 req = req.query("releasePhase", "0");
             }
             ok(&send(t, &req).map_err(at("notes"))?, "app-language-info").map_err(at("notes"))?;
-            done.push("notes".into());
+            done.complete("notes")?;
         }
 
         // Wait for Huawei to finish processing the package (read-only).
@@ -471,7 +471,7 @@ impl Adapter for Huawei {
             if !ready {
                 return Err(("wait".into(), StoreError::api("still_processing", "Huawei is still processing the package; submit it from AppGallery Connect, or preview and submit again later")));
             }
-            done.push("wait".into());
+            done.complete("wait")?;
         }
 
         let remark = input.review_info.combined_text_bounded(10, 300);
@@ -495,7 +495,7 @@ impl Adapter for Huawei {
             r
         };
         ok(&send(t, &req).map_err(at("submit"))?, "app-submit").map_err(at("submit"))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(pkg_id)
     }
 
@@ -747,4 +747,30 @@ mod tests {
         let e = query(&creds(), &t, "huawei_android", "com.nope").unwrap_err();
         assert_eq!(e.kind, ErrorKind::AppNotFound);
     }
+
+    #[test]
+    fn each_region_and_platform_stops_after_lost_submit_reply() {
+        for id in ["huawei_android","appgallery_global","huawei_harmony"] {
+            let t=MockTransport::new(|r|{
+                if r.url.ends_with("/token"){return MockTransport::ok(r#"{"access_token":"demo","expires_in":7200}"#)}
+                if r.url.ends_with("/appid-list"){return MockTransport::ok(r#"{"ret":{"code":0},"appids":[{"key":"org.example.app","value":"100"}]}"#)}
+                if r.url.ends_with("/for-obs"){return MockTransport::ok(r#"{"ret":{"code":0},"urlInfo":{"url":"https://upload.example.invalid/file","objectId":"obj"}}"#)}
+                if r.url.ends_with("/app-language-info"){
+                    let crate::http::Body::Json(body)=&r.body else{panic!("expected listing data")};
+                    assert_eq!(body["lang"],"fr-FR");
+                }
+                MockTransport::ok(r#"{"ret":{"code":0},"pkgStateList":[{"successStatus":0}]}"#)
+            });
+            let v=testutil::vault("huawei",&[("client_id","demo"),("client_secret","test"),("site","dre")]);
+            let mut info=testutil::package("example.apk","org.example.app",22);
+            if id=="huawei_harmony" {info.kind=crate::package::Kind::App;}
+            let input=ReleaseInput{notes_locale:"fr-FR".into(),..testutil::input(id,"Bonjour")};
+            let adapter=if id=="appgallery_global" { Huawei::global(v.load("huawei").unwrap().unwrap()).unwrap() }
+                else {Huawei::new(v.load("huawei").unwrap().unwrap())};
+            adapter.release(&t,&info,&input,&mut vec![]).unwrap();
+            assert!(t.requests.lock().unwrap().last().unwrap().url.ends_with("/app-submit"));
+            t.lose_final_reply(|wire,progress|adapter.release(wire,&info,&input,progress));
+        }
+    }
+
 }

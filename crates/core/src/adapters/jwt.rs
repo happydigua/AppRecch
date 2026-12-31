@@ -26,7 +26,9 @@ pub fn read_key_file(path: &str, what: &str) -> super::Result<String> {
     if crate::creds::is_inline_file_content(path) {
         return Ok(path.trim().to_string());
     }
-    std::fs::read_to_string(path).map_err(|e| local(format!("{what} {path}: {e}")))
+    crate::protection::read(std::path::Path::new(path))
+        .and_then(|bytes|String::from_utf8(bytes).map_err(|_|"invalid key file".into()))
+        .map_err(|_|local(format!("Cannot read {what}")))
 }
 
 fn signing_input(header: &Value, claims: &Value) -> String {

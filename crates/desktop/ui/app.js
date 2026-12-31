@@ -35,8 +35,9 @@ const state = {
   accounts: [], // the current client's extra store accounts
   sigTab: "android", // "android" | "harmony" | "apple"
   sigs: [], // signing vault rows
+  inspection: [],
   sigPending: null, // a signing file being added
-  sigPw: {}, // revealed keystore passwords by id (session-only)
+  privacy: { network: {}, temporary: [] },
   sigPwEdit: null, // signing id currently editing password inline
   mediaDiffs: null, // { app, map: { [store]: MediaDiff } }
   clientEdit: null, // client being added/renamed on the Clients page
@@ -44,7 +45,6 @@ const state = {
   storeFilter: "all",
   listingsTab: "media",
   editPublic: {},
-  xiaomiLastOkAt: 0,
   mp: { loaded: false, items: [], env: null, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} },
   push: { app: null, channels: [], statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null },
 };
@@ -196,6 +196,9 @@ function localizeApiError(msg) {
 }
 
 function errText(e) {
+  const why = typeof e === "string" ? e : e?.message || e?.detail;
+  if (["network_offline", "network_disabled", "vault_locked", "vault_changed", "unlock_failed", "vault_damaged", "passphrase_short", "session_changed"].includes(why))
+    return t("priv." + ({ network_offline: "offline", network_disabled: "disabled", vault_locked: "locked", passphrase_short: "notice" }[why] || "failed"));
   if (!e) return "";
   if (typeof e === "string") return localizeApiError(e);
   const kind = t("err." + e.kind);
@@ -231,7 +234,7 @@ const isSetConfigured = (setId) =>
 function storeMatchesApp(storeId, app) {
   if (!app) return false;
   if (storeId === "app_store") return !!(app.ios_bundle_id || "").trim();
-  if (storeId === "mac_app_store") return !!(app.ios_bundle_id || "").trim() && !app.stores.includes("app_store");
+  if (storeId === "mac_app_store") return !!app.macos_bundle_id?.trim() || (!!app.ios_bundle_id?.trim() && !app.stores.includes("app_store"));
   if (storeId === "huawei_harmony") return !!(app.harmony_bundle || "").trim();
   if (storeId === "microsoft") return !!((app.store_ids || {}).microsoft || "").trim();
   return !!(app.android_package || "").trim();
@@ -326,7 +329,7 @@ async function openCred(store, appId) {
       ${credLinksHtml(set)}
       ${Object.keys(draft).length ? `<div class="notice small">${esc(t("cr.draftNote"))}</div>` : ""}
       ${inputs}
-      <div class="muted small">${esc(t("cr.secretHint"))}</div>
+      <div class="muted small">${esc(t("cr.secretHint"))}</div>${sessionChoice()}
       <div class="bad small" id="credm-err" hidden></div>
       <div class="row"><button class="btn primary" id="credm-save">${esc(t("cr.save"))}</button><button type="button" class="btn" id="credm-cancel">${esc(t("cr.cancel"))}</button></div>
     </form>`;
@@ -344,7 +347,8 @@ async function openCred(store, appId) {
     err.hidden = true;
     btn.disabled = true;
     btn.textContent = t("cfg.verifying");
-    const save = (force) => invoke("save_credentials", { set: setId, values, account, force });
+    const session = dlg.querySelector("[data-session]").checked;
+    const save = (force) => invoke("save_credentials", { set: setId, values, account, force, session });
     let how;
     try {
       try {
@@ -362,7 +366,7 @@ async function openCred(store, appId) {
       return;
     }
     close();
-    toast(t(how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
+    toast(t(session ? "priv.session" : how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
     await loadCreds();
     state.credCheck[account ? setId + "|" + account : setId] = how === "verified" ? "online" : state.credCheck[setId];
     // Refresh just the rows of the apps that use this account.
@@ -421,13 +425,75 @@ const STORE_ID_FIELDS = ["tencent", "amazon", "microsoft"];
 const PLATFORM = { huawei_harmony: "HarmonyOS", app_store: "iOS", mac_app_store: "macOS", microsoft: "Windows" };
 const platformOf = (id) => PLATFORM[id] || "Android";
 
+function sessionChoice() {
+  const p = state.privacy;
+  return `<label class="row"><input type="checkbox" data-session ${p.locked || !p.encrypted ? "checked" : ""} ${p.locked ? "disabled" : ""}>${esc(t("priv.session"))}</label>
+    ${!p.encrypted || p.locked ? `<a href="#settings" class="small">${esc(t(p.locked ? "priv.locked" : "priv.plain"))}</a>` : ""}`;
+}
+
+function privacyCard() {
+  const p = state.privacy;
+  const mode = !p.encrypted ? "plain" : p.locked ? "locked" : "unlocked";
+  const fields = ["offline","updates","refresh","links","cloud"];
+  return `<section class="card stack">
+    <h2>${esc(t("priv.title"))}</h2>
+    <form id="net-settings" class="stack">
+      <div class="row" style="flex-wrap:wrap">${fields.map(k => `<label class="row"><input type="checkbox" name="${k}" ${p.network[k] ? "checked" : ""}>${esc(t("priv."+k))}</label>`).join("")}</div>
+      <div><button class="btn">${esc(t("apps.save"))}</button></div>
+    </form>
+    <strong>${esc(t("priv."+mode))}</strong>
+    ${p.temporary.length ? `<div>${esc(t("priv.session"))} · ${p.temporary.length}</div>` : ""}
+    ${!p.encrypted || p.locked ? `<form id="vault-form" class="stack">
+      ${!p.encrypted ? `<div class="notice small">${esc(t("priv.notice"))}</div>` : ""}
+      <div class="row" style="flex-wrap:wrap"><label>${esc(t("cr.passOne"))} <input type="password" name="pass" autocomplete="off" minlength="${p.encrypted ? 1 : 12}" required></label>
+      ${p.encrypted ? "" : `<label>${esc(t("cr.pass2"))} <input type="password" name="again" autocomplete="off" minlength="12" required></label>`}
+      <button class="btn primary">${esc(t(p.encrypted ? "priv.unlock" : "priv.encrypt"))}</button></div>
+    </form>` : ""}
+    ${(p.encrypted && !p.locked) || p.temporary.length ? `<div><button class="btn" id="vault-lock">${esc(t(p.encrypted && !p.locked ? "priv.lock" : "priv.clear"))}</button></div>` : ""}
+    <div class="muted small">${esc(t("privacy.archive"))}</div>
+    <details><summary>${esc(t("priv.activity"))} · ${p.recent?.length || 0}</summary>
+      <ul class="small">${(p.recent || []).map(x => `<li><bdi>${esc(new Date(x.at*1000).toLocaleString(state.lang))} · ${esc(x.service)} · ${esc(x.method)} · ${x.status == null ? esc(t("status.unknown")) : "HTTP "+esc(String(x.status))}</bdi></li>`).join("")}</ul>
+    </details>
+  </section>`;
+}
+function wirePrivacy() {
+  $("#net-settings")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const policy = Object.fromEntries([...e.target.querySelectorAll("input")].map(i => [i.name, i.checked]));
+    try {
+      state.privacy = await invoke("save_network", {policy});
+      render();
+    } catch (err) { toast(errText(err)); }
+  });
+  $("#vault-form")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const form=e.target, passphrase=form.elements.pass.value, enable=!state.privacy.encrypted;
+    if (enable && passphrase !== form.elements.again.value) return toast(t("cr.passMismatch"));
+    if (enable && !(await askYes(t("priv.notice")))) return;
+    form.reset();
+    form.querySelector("button").disabled = true;
+    try {
+      await invoke("unlock_vault",{passphrase, enable});
+      location.reload();
+    } catch (err) { toast(errText(err)); form.querySelector("button").disabled = false; }
+  });
+  $("#vault-lock")?.addEventListener("click", async () => {
+    try { await invoke("lock_vault"); location.reload(); }
+    catch (err) { toast(errText(err)); }
+  });
+}
+
 async function loadCreds() {
-  [state.credSets, state.credStatus, state.accounts, state.drafts] = await Promise.all([
+  const epoch = clientEpoch;
+  const [privacy, sets, statuses, accounts, drafts] = await Promise.all([
+    invoke("privacy_state"),
     invoke("credential_sets"),
     invoke("credential_statuses"),
     invoke("list_accounts"),
     invoke("credential_drafts").catch(() => ({})),
   ]);
+  if (epoch !== clientEpoch) return;
+  Object.assign(state, {privacy, credSets: sets, credStatus: statuses, accounts, drafts});
 }
 
 const clientName = (c) => (c?.name ? c.name : t("client.default"));
@@ -439,10 +505,12 @@ async function switchClient(id) {
   state.clients = await invoke("set_current_client", { id });
   clientEpoch++;
   state.querying = false;
+  state.inspection = [];
   state.sigPending = null;
   state.sigs = [];
   state.mediaDiffs = null;
-  state.sigPw = {};
+  state.meta = null;
+  state.media = null;
   state.sigPwEdit = null;
   state.appleSign = { loaded:false,busy:false,error:null,tab:"certs",data:null };
   state.rel = null;
@@ -474,7 +542,7 @@ function capSummary(store) {
   else if (c.withdraw === "no") parts.push(t("cap.withdraw.no"));
   else if (c.withdraw === "unverified") parts.push(t("cap.withdraw.unverified"));
   if (c.exact_status === "no") parts.push(t("cap.noStatus"));
-  if (c.scheduled_release === "yes") parts.push(t("cap.scheduled"));
+  if (store.publishing?.scheduled) parts.push(t("cap.scheduled"));
   if (c.staged_rollout === "yes") parts.push(t("cap.staged"));
   return parts.join(" · ");
 }
@@ -683,7 +751,7 @@ function appIcon(app, size = 32) {
 }
 
 const currentApp = () => state.lib.apps.find((a) => a.id === state.lib.current) || null;
-const primaryPkg = (a) => a.android_package || a.harmony_bundle || a.ios_bundle_id || "";
+const primaryPkg = (a) => a.android_package || a.harmony_bundle || a.ios_bundle_id || a.macos_bundle_id || "";
 
 /// A trigger button plus a menu of buttons. items: {value, html, checked} or "sep".
 function dropdown(id, triggerHtml, label, items) {
@@ -818,11 +886,33 @@ function renderSidebar() {
   updateNavBadges();
 }
 
+const OPTIONAL_SECTIONS = ["listings", "miniprogram", "signing", "push"];
+
+function wireMarketGroups(form) {
+  if (!form) return;
+  for (const group of form.querySelectorAll("[data-market]")) {
+    const rows = [...form.querySelectorAll("input[name=stores]:enabled")].filter(
+      el => findStore(el.value)?.region === group.dataset.market);
+    const update = () => {
+      const count = rows.filter(el => el.checked).length;
+      group.disabled = !rows.length;
+      group.checked = rows.length > 0 && count === rows.length;
+      group.indeterminate = count > 0 && count < rows.length;
+    };
+    group.addEventListener("change", () => {
+      for (const el of rows) el.checked = group.checked;
+      update();
+    });
+    for (const el of rows) el.addEventListener("change", update);
+    update();
+  }
+}
+
 function blankApp() {
   const stores = state.stores
-    .filter((s) => s.available && (s.region === "mainland" || (s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))))
+    .filter((s) => s.available && s.id !== "mac_app_store" && isSetConfigured(setForStore(s.id)))
     .map((s) => s.id);
-  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", review_info: { login_type: "password", account: "", password: "", access_code: "", notes: "" }, last_release_notes: "", store_ids: {}, stores };
+  return { id: "", name: "", icon: null, android_package: "", harmony_bundle: "", ios_bundle_id: "", macos_bundle_id: "", privacy_url: "", icp_number: "", icp_entity: "", copyright_number: "", review_info: { login_type: "password", account: "", password: "", access_code: "", notes: "" }, last_release_notes: "", store_ids: {}, stores };
 }
 
 // Resize a picked image to a 128px PNG data URL so apps.json stays small.
@@ -844,33 +934,46 @@ function iconFromFile(file) {
 }
 
 const fromCache = (c) => ({
-  rows: c.rows.map(row => ({...row, checkedAt: new Date((c.checked_by_store?.[row.store] ?? c.checked_at) * 1000)})),
+  rows: c.rows.map(row => ({
+    ...row,
+    checkedAt: new Date((c.checked_by_store?.[row.store] ?? c.checked_at) * 1000),
+    previousSuccess: row.error ? c.previous_success?.[row.store] : undefined,
+  })),
   at: new Date(c.checked_at * 1000)
 });
 
-async function refreshStatus(app, stores) {
+function lastSuccessfulStatus(row) {
+  const last = row.previousSuccess;
+  if (!last) return "";
+  const status = [t("status." + (last.status || "unknown")), last.version_name,
+    last.version_code != null ? "(" + last.version_code + ")" : ""].filter(Boolean).join(" · ");
+  const time = new Date(last.at * 1000).toLocaleString(state.lang);
+  return `<div class="muted small">${esc(t("live.previous", { time, status }))}</div>`;
+}
+
+async function refreshStatus(app, stores, manual = false) {
+  if (state.privacy.network.offline || state.privacy.locked || (!manual && state.privacy.network.refresh === false)) return;
   if (!app || !app.stores.length || state.querying) return;
   let targetStores = stores || null;
   // Avoid triggering Xiaomi's strict rate limit (-20035) on back-to-back full refreshes
   // when Xiaomi already succeeded within the last 15 seconds.
   if (!targetStores && app.stores.includes("xiaomi") && app.stores.length > 1) {
     const prevMi = state.statusByApp[app.id]?.rows?.find((r) => r.store === "xiaomi");
-    if (prevMi && !prevMi.error && Date.now() - state.xiaomiLastOkAt < 15000) {
+    const age = Date.now() - prevMi?.checkedAt?.getTime();
+    if (prevMi?.state && !prevMi.error && age >= 0 && age < 15000) {
       targetStores = app.stores.filter((s) => s !== "xiaomi");
     }
   }
+  const epoch = clientEpoch;
   state.querying = app.id;
   render();
   try {
     const res = fromCache(await invoke("query_app_status", { id: app.id, stores: targetStores }));
     state.statusByApp[app.id] = res;
-    const mi = res.rows?.find((r) => r.store === "xiaomi");
-    if (mi && !mi.error && (!targetStores || targetStores.includes("xiaomi"))) {
-      state.xiaomiLastOkAt = Date.now();
-    }
   } catch (err) {
-    toast(errText(err));
+    if (epoch === clientEpoch) toast(errText(err));
   }
+  if (epoch !== clientEpoch) return;
   state.querying = false;
   renderSidebar();
   render();
@@ -1105,24 +1208,24 @@ function cfgOutcome(c) {
 }
 
 // ---------- listing folder & media sync ----------
-const META_READABLE = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "oppo", "vivo", "meizu", "app_store", "mac_app_store", "google_play", "samsung", "amazon", "microsoft"];
-const META_WRITABLE = ["huawei_harmony", "huawei_android", "honor"];
 const META_FIELDS = ["name", "short_description", "description", "release_notes"];
-const MEDIA_SYNC_STORES = ["huawei_harmony", "huawei_android", "appgallery_global", "honor", "xiaomi", "app_store", "mac_app_store", "google_play", "samsung"];
+const mediaWritable = s => !!findStore(s)?.publishing?.media_write;
 
-// Listing text kept as files; pull and compare are read-only, pushing
-// previews the API call and asks for a one-click confirmation.
+// Listing text is local. Google Play requires a temporary edit to read it.
 function metaCard(app) {
-  const stores = app.stores.filter((s) => META_READABLE.includes(s));
+  const stores = app.stores.filter((s) => findStore(s)?.publishing?.listing_read);
   if (!state.meta || state.meta.app !== app.id) state.meta = { app: app.id, store: stores[0] || null, view: null, plan: null, busy: false };
   const m = state.meta;
-  if (!stores.includes(m.store)) m.store = stores[0] || null;
+  if (!stores.includes(m.store)) {
+    m.store = stores[0] || null;
+    m.view = m.plan = null;
+  }
   if (!stores.length)
     return `<section class="card stack"><h2 style="margin:0">${esc(t("meta.title"))}</h2><div class="muted">${esc(t("meta.none"))}</div></section>`;
   const sname = (id) => storeName(findStore(id)) || id;
-  const writable = META_WRITABLE.includes(m.store);
+  const writable = findStore(m.store)?.publishing?.listing_write;
   const tabs = stores
-    .map((s) => `<button type="button" class="${s === m.store ? "on" : ""}" data-meta-store="${esc(s)}">${storeBadge(s, "sm")}<span>${esc(sname(s))}</span></button>`)
+    .map((s) => `<button type="button" class="${s === m.store ? "on" : ""}" data-meta-store="${esc(s)}" ${m.busy ? "disabled" : ""}>${storeBadge(s, "sm")}<span>${esc(sname(s))}</span></button>`)
     .join("");
   let body = "";
   if (m.busy) body = `<div class="row small"><span class="spin"></span>${esc(t("meta.reading"))}</div>`;
@@ -1130,7 +1233,10 @@ function metaCard(app) {
     const v = m.view;
     const langs = [...new Set([...Object.keys(v.remote), ...Object.keys(v.local)])];
     const cell = (x) => (x == null ? `<span class="muted">—</span>` : `<div class="meta-text">${esc(x)}</div>`);
-    const rows = langs
+    const scope = langs.includes(m.lang) ? m.lang : "";
+    m.lang = scope;
+    const changes = v.changes.filter(c=> !scope || c.lang===scope);
+    const rows = langs.filter(lang => !scope || lang===scope)
       .flatMap((lang) =>
         META_FIELDS.map((f) => {
           const l = v.local[lang]?.[f];
@@ -1147,15 +1253,16 @@ function metaCard(app) {
       .join("");
     const hasLocal = Object.keys(v.local).length > 0;
     body = `
+      <label class="field"><span>${esc(t("media.lang"))}</span><select id="meta-lang"><option value="">${esc(t("st.filter.all"))}</option>${langs.map(l=>`<option value="${esc(l)}" ${scope===l?"selected":""}>${esc(l)}</option>`).join("")}</select></label>
       ${!writable ? `<div class="notice small">${esc(t("meta.readOnlyStore"))}</div>` : ""}
-      <div class="alert ${v.changes.length ? "warn" : "ok"} small"><div class="t1">${esc(
-        !hasLocal ? t("meta.noLocal") : v.changes.length ? t("meta.changes", { n: v.changes.length }) : t("meta.same"),
+      <div class="alert ${changes.length ? "warn" : "ok"} small"><div class="t1">${esc(
+        !hasLocal ? t("meta.noLocal") : changes.length ? t("meta.changes", { n: changes.length }) : t("meta.same"),
       )}</div></div>
       <div class="tablewrap"><table class="t meta-table"><thead><tr><th style="width:130px">${esc(t("meta.field"))}</th>
         <th>${esc(t("meta.store"))}</th><th>${esc(t("meta.local"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="muted">${esc(t("meta.empty"))}</td></tr>`}</tbody></table></div>
       <div class="row" style="flex-wrap:wrap">
         <button class="btn" id="meta-save">${esc(hasLocal ? t("meta.overwrite") : t("meta.saveLocal"))}</button>
-        ${writable && v.changes.length ? `<button class="btn primary" id="meta-plan">${esc(t("meta.preview"))}</button>` : ""}
+        ${writable && changes.length ? `<button class="btn primary" id="meta-plan">${esc(t("meta.preview"))}</button>` : ""}
       </div>
       ${m.plan ? metaPlan(m.plan) : ""}`;
   } else body = `<div class="muted small">${esc(t("meta.hint"))}</div>`;
@@ -1163,7 +1270,7 @@ function metaCard(app) {
     <div class="row" style="justify-content:space-between;align-items:center">
       <div><h2 style="margin:0">${esc(t("meta.title"))}</h2><div class="muted small">${esc(t("meta.sub"))}</div></div>
       <div class="row" style="gap:6px">
-        <button type="button" class="btn sm" id="meta-pull">${esc(t("meta.pull"))}</button>
+        <button type="button" class="btn sm" id="meta-pull" ${m.busy ? "disabled" : ""}>${esc(t("meta.pull"))}</button>
         <button type="button" class="btn sm" id="meta-open">${esc(t("meta.open"))}</button>
       </div>
     </div>
@@ -1186,72 +1293,98 @@ function wireMeta() {
   const app = currentApp();
   const m = state.meta;
   if (!app || !m) return;
-  const pull = async () => {
+  // Capture the exact app, client and store before asking or waiting. Do not
+  // reuse another tab's view, preview code, or confirmation after a switch.
+  const store = m.store;
+  const epoch = clientEpoch;
+  const active = () => epoch === clientEpoch && currentApp()?.id === app.id && state.meta === m && m.store === store;
+  const run = async (operation, readsListing = true) => {
+    if (m.busy || !store || !active()) return;
     m.busy = true;
-    m.plan = null;
-    await render();
     try {
-      m.view = await invoke("metadata_pull", { app: app.id, store: m.store });
+      const allowGoogleEdit = readsListing && store === "google_play";
+      if (allowGoogleEdit && !(await askYes(t("meta.googleEdit")))) return;
+      if (!active()) return;
+      await render();
+      if (active()) await operation({ app: app.id, store, allowGoogleEdit });
     } catch (err) {
-      m.view = null;
-      toast(errText(err));
+      if (active()) toast(errText(err));
+    } finally {
+      m.busy = false;
+      if (active()) render();
     }
-    m.busy = false;
-    render();
   };
+  const pull = () => run(async args => {
+    m.view = m.plan = null;
+    const view = await invoke("metadata_pull", args);
+    if (active()) m.view = view;
+  });
   $$("[data-meta-store]").forEach((b) =>
     b.addEventListener("click", () => {
+      if (!active() || m.busy || store === b.dataset.metaStore) return;
       m.store = b.dataset.metaStore;
-      m.view = null;
-      m.plan = null;
-      pull();
+      m.lang = "";
+      m.view = m.plan = null;
+      // Selecting a tab never opens a remote edit or starts a network call.
+      render();
     }),
   );
   $("#meta-pull")?.addEventListener("click", pull);
+  $("#meta-lang")?.addEventListener("change", e=>{
+    m.lang = e.target.value;
+    m.plan = null;
+    render();
+  });
   $("#meta-open")?.addEventListener("click", () => invoke("metadata_open", { app: app.id }).catch((e) => toast(errText(e))));
   $("#meta-save")?.addEventListener("click", async () => {
-    const hasLocal = Object.keys(m.view.local).length > 0;
-    if (hasLocal && !(await askYes(t("meta.overwriteAsk")))) return;
-    try {
-      const n = await invoke("metadata_save", { app: app.id, store: m.store, listing: m.view.remote });
-      toast(t("meta.saved", { n }));
-      pull();
-    } catch (err) {
-      toast(errText(err));
-    }
+    const view = m.view;
+    if (!view || (Object.keys(view.local).length && !(await askYes(t("meta.overwriteAsk"))))) return;
+    if (m.view !== view) return;
+    await run(async args => {
+      const n = await invoke("metadata_save", { app: args.app, store, listing: m.lang ? (view.remote[m.lang] ? {[m.lang]:view.remote[m.lang]} : {}) : view.remote });
+      // Saving files does not authorize another remote edit.
+      if (active()) {
+        m.view = m.plan = null;
+        toast(t("meta.saved", { n }));
+      }
+    }, false);
   });
-  $("#meta-plan")?.addEventListener("click", async () => {
-    try {
-      m.plan = await invoke("metadata_plan", { app: app.id, store: m.store });
-    } catch (err) {
-      toast(errText(err));
-    }
-    render();
-  });
+  $("#meta-plan")?.addEventListener("click", () => run(async args => {
+    m.plan = null;
+    const plan = await invoke("metadata_plan", { ...args, lang:m.lang || null });
+    if (active()) m.plan = plan;
+  }));
   $("#meta-go-btn")?.addEventListener("click", async () => {
-    if (!m.plan?.confirm) return;
-    const sname = storeName(findStore(m.store)) || m.store;
-    if (!(await askYes(t("meta.confirmPush", { store: sname })))) return;
-    try {
-      const n = await invoke("metadata_push", { app: app.id, store: m.store, confirm: m.plan.confirm });
+    const confirm = m.plan?.confirm;
+    if (!confirm || m.busy || !active()) return;
+    const sname = storeName(findStore(store)) || store;
+    if (!(await askYes(t("meta.confirmPush", { store: sname }))) || m.plan?.confirm !== confirm) return;
+    await run(async args => {
+      m.plan = null;
+      const n = await invoke("metadata_push", { ...args, confirm, lang:m.lang || null });
+      if (!active()) return;
       m.plan = { done: n };
-      m.view = await invoke("metadata_pull", { app: app.id, store: m.store });
-      refreshStatus(app, [m.store]);
-    } catch (err) {
-      toast(errText(err));
-    }
-    render();
+      // Fetching again on Google Play would create another edit.
+      if (store === "google_play") {
+        m.view = null;
+        toast(t("meta.sent", { n }));
+      } else {
+        const view = await invoke("metadata_pull", args);
+        if (active()) m.view = view;
+      }
+      if (active()) refreshStatus(app, [store]);
+    });
   });
 }
 
 function ensureMediaState(app) {
-  const syncStores = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s));
+  const syncStores = app.stores.filter((s) => mediaWritable(s));
   if (!state.media || state.media.app !== app.id) {
     state.media = {
       app: app.id,
       view: null,
       selected: new Set(syncStores),
-      lang: "zh-CN",
+      lang: state.lang,
       includeIcon: true,
       includeScreenshots: true,
       pasteTarget: "shots",
@@ -1321,8 +1454,8 @@ function mediaCard(app) {
   const assets = v?.assets || { dir: "", icon: null, screenshots: [] };
   const checks = v?.checks || [];
   const checkByStore = Object.fromEntries(checks.map((c) => [c.store, c]));
-  const syncStores = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s));
-  const otherStores = app.stores.filter((s) => !MEDIA_SYNC_STORES.includes(s));
+  const syncStores = app.stores.filter((s) => mediaWritable(s));
+  const otherStores = app.stores.filter((s) => !mediaWritable(s));
   const sname = (id) => storeName(findStore(id)) || id;
   const hasAnyMedia = !!(assets.icon || assets.screenshots.length);
 
@@ -1473,9 +1606,7 @@ function mediaCard(app) {
     <div class="row" style="justify-content:space-between;align-items:center">
       <h2 style="margin:0">${esc(t("media.syncTitle"))}</h2>
       ${syncStores.length ? `<label class="row small" style="gap:6px"><span class="muted">${esc(t("media.lang"))}</span>
-        <select id="media-lang" style="height:30px;font-size:12.5px">
-          <option value="zh-CN" ${mm.lang === "zh-CN" ? "selected" : ""}>${esc(t("media.lang.zhCN"))}</option>
-          <option value="en-US" ${mm.lang === "en-US" ? "selected" : ""}>${esc(t("media.lang.enUS"))}</option>
+        <select id="media-lang" style="height:30px;font-size:12.5px">${languageOptions(mm.lang)}
         </select>
       </label>` : ""}
     </div>
@@ -1506,6 +1637,8 @@ function wireMedia() {
   const app = currentApp();
   if (!app) return;
   const mm = ensureMediaState(app);
+  const epoch = clientEpoch;
+  const active = () => epoch === clientEpoch && state.media === mm && currentApp()?.id === app.id;
   const clearPlans = () => { mm.plans = {}; mm.out = {}; };
   const setTarget = (target) => {
     if (mm.pasteTarget === target) return;
@@ -1531,7 +1664,7 @@ function wireMedia() {
     });
   });
   $("#media-open-dir")?.addEventListener("click", () => invoke("metadata_open", { app: app.id }).catch((e) => toast(errText(e))));
-  $("#media-refresh-live")?.addEventListener("click", () => refreshStatus(app));
+  $("#media-refresh-live")?.addEventListener("click", () => refreshStatus(app, null, true));
   $("#media-pick-icon")?.addEventListener("click", async () => {
     const dlg = window.__TAURI__?.dialog;
     if (!dlg) return toast(t("need.tauri"));
@@ -1586,7 +1719,7 @@ function wireMedia() {
   $("#media-inc-shots")?.addEventListener("change", (e) => { mm.includeScreenshots = e.target.checked; clearPlans(); render(); });
   $("#media-lang")?.addEventListener("change", (e) => { mm.lang = e.target.value; clearPlans(); render(); });
   $("#media-preview")?.addEventListener("click", async () => {
-    const targets = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s) && mm.selected.has(s));
+    const targets = app.stores.filter((s) => mediaWritable(s) && mm.selected.has(s));
     if (!targets.length || (!mm.includeIcon && !mm.includeScreenshots)) return toast(t("media.selectSomething"));
     mm.plans = {};
     mm.out = {};
@@ -1595,6 +1728,7 @@ function wireMedia() {
     await Promise.all(
       targets.map(async (s) => {
         try {
+          if (!active()) return;
           mm.plans[s] = await invoke("media_plan", {
             app: app.id,
             store: s,
@@ -1611,7 +1745,7 @@ function wireMedia() {
     render();
   });
   $("#media-push-all")?.addEventListener("click", async () => {
-    const targets = app.stores.filter((s) => MEDIA_SYNC_STORES.includes(s) && mm.selected.has(s) && mm.plans[s]?.confirm && !mm.out[s]);
+    const targets = app.stores.filter((s) => mediaWritable(s) && mm.selected.has(s) && mm.plans[s]?.confirm && !mm.out[s]);
     if (!targets.length) return;
     const names = targets.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
     if (!(await askYes(t("media.confirmPush", { stores: names })))) return;
@@ -1619,6 +1753,7 @@ function wireMedia() {
       mm.busy[s] = true;
       await render();
       try {
+        if (!active() || !mm.plans[s]?.confirm || mm.out[s]) return;
         const n = await invoke("media_push", {
           app: app.id,
           store: s,
@@ -1634,23 +1769,32 @@ function wireMedia() {
       mm.busy[s] = false;
       await render();
     }
-    refreshStatus(app, targets);
+    if (active()) refreshStatus(app, targets);
   });
 }
 
 // ---------- submit to stores ----------
-// Stores whose API takes a new version here. Mirrors core's RELEASABLE.
-const SCHEDULED = new Set(["huawei_android","huawei_harmony","appgallery_global","honor","xiaomi","oppo","vivo"]);
-const RELEASABLE = ["huawei_android", "huawei_harmony", "appgallery_global", "honor", "xiaomi", "oppo", "vivo", "meizu", "google_play", "rustore", "app_store", "mac_app_store", "samsung", "amazon", "microsoft"];
+// The release engine supplies supported formats in priority order. Store API
+// capabilities can include features AppRecch does not implement yet.
+function canRelease(store) {
+  return !!findStore(store)?.publishing?.package_kinds?.length;
+}
 
-// The package a store takes, among those added.
-function pkgFor(store, pkgs) {
-  const kinds = ({
-    huawei_harmony:["app"], app_store:["ipa"], mac_app_store:["pkg"],
-    microsoft:["msixbundle","msix","appx"], google_play:["aab","apk"],
-    huawei_android:["apk","aab"], appgallery_global:["apk","aab"],
-  })[store] || ["apk"];
-  return kinds.map(kind => pkgs.find(p=>p.kind===kind)).find(Boolean);
+function pkgFor(store, pkgs, app = currentApp()) {
+  const kinds = findStore(store)?.publishing?.package_kinds || [];
+  if (!app || !kinds.length) return undefined;
+  const expected = (store === "huawei_harmony" ? app.harmony_bundle
+    : store === "mac_app_store" ? (app.macos_bundle_id || app.ios_bundle_id)
+    : store === "app_store" ? app.ios_bundle_id
+    : store === "microsoft" ? app.store_ids?.microsoft : app.android_package)?.trim();
+  if (!expected) return undefined;
+  if (store === "microsoft" && new Set(pkgs.filter(p=>kinds.includes(p.kind)).map(p=>p.package)).size>1) return undefined;
+  // A Microsoft Store ID is not a Windows package identity. The release plan
+  // compares that identity with the Store response before allowing submission.
+  for (const kind of kinds) {
+    const pick = pkgs.find(p => p.kind === kind && (store === "microsoft" || p.package === expected));
+    if (pick) return pick;
+  }
 }
 
 function ensureRelState(app) {
@@ -1660,7 +1804,9 @@ function ensureRelState(app) {
       app: app.id,
       step: 1,
       notes: (app.last_release_notes || "").trim() || t("rel.defaultNotes"),
-      at: "",
+      at: "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", fold: "",
+      notesLocale: state.lang, mediaLocale: state.media?.app === app.id ? state.media.lang : state.lang,
+      googleTrack: "production",
       privacyUrl: "",
       stale: false,
       syncMedia: true,
@@ -1718,6 +1864,8 @@ function localizeCheck(c, store) {
   const sname = storeName(findStore(store)) || store;
   const msg = c.message || "";
   switch (c.code) {
+    case "update_blocked":
+      return t("raw.UPDATE_BLOCKED");
     case "unsupported":
       return t("chk.unsupported", { store: sname });
     case "wrong_kind": {
@@ -1760,6 +1908,57 @@ function localizeCheck(c, store) {
   }
 }
 
+// Convert a wall-clock minute to all real instants in an IANA zone.
+// Probe on both sides of a transition and require an exact round trip.
+function wallInstants(value, zone) {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) || !zone) return [];
+  const wall = Date.parse(value + ":00Z");
+  if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0,16) !== value) return [];
+  try {
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone, calendar: "gregory", numberingSystem:"latn", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    });
+    const civil = ms => {
+      const f = Object.fromEntries(fmt.formatToParts(ms).map(v => [v.type,v.value]));
+      return Date.UTC(+f.year, +f.month - 1, +f.day, +f.hour, +f.minute);
+    };
+    const times = new Set();
+    for (const hour of [-36,0,36]) {
+      const probe = wall + hour * 3600000;
+      const candidate = wall - (civil(probe) - probe);
+      if (civil(candidate) === wall) times.add(candidate / 1000);
+    }
+    return [...times].sort((a,b) => a-b);
+  } catch { return []; }
+}
+function scheduleInstant(r) {
+  if (!r.at) return null;
+  const times = wallInstants(r.at,r.zone);
+  if (times.length === 1) return times[0];
+  if (r.fold && times.includes(Number(r.fold))) return Number(r.fold);
+  throw new Error(t(times.length ? "rel.fold" : "rel.invalidTime"));
+}
+function scheduleSummary(r) {
+  if (!r.at) return t("pub.now");
+  try {
+    const date = new Date(scheduleInstant(r)*1000);
+    const display = timeZone => date.toLocaleString(state.lang, {timeZone, dateStyle:"medium", timeStyle:"short"});
+    return `${display(r.zone)} (${r.zone}) · ${display("Asia/Shanghai")} (UTC+8) · ${date.toISOString()}`;
+  } catch (e) { return e.message; }
+}
+function zoneOptions(zone) {
+  const zones = new Set([zone,"UTC","Asia/Shanghai","Asia/Tokyo","Asia/Kolkata","Europe/London","America/New_York",
+    ...(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [])]);
+  return [...zones].map(z=>`<option value="${esc(z)}" ${z===zone?"selected":""}>${esc(z)}</option>`).join("");
+}
+function languageOptions(lang) {
+  return [...new Set([lang, ...state.languages.map(l=>l.code), "en-US","zh-CN","zh-TW","en-GB","fr-CA","es-MX","hi-IN","nl-NL","th-TH","he-IL","pt-PT"])].map(code =>
+    `<option value="${esc(code)}" ${code===lang?"selected":""}>${esc(code)} ${esc(state.languages.find(l=>l.code===code)?.name || "")}</option>`).join("");
+}
+function releaseHasLanguage(store) {
+  return ["app_store","mac_app_store","google_play","amazon","honor","appgallery_global","huawei_android","huawei_harmony"].includes(store);
+}
 function relArgs(app, store, pkg) {
   const r = ensureRelState(app);
   return {
@@ -1767,8 +1966,11 @@ function relArgs(app, store, pkg) {
     store,
     path: pkg.path,
     notes: r.notes || "",
-    release_at: r.at ? Math.floor(new Date(r.at + "+08:00").getTime() / 1000) : null,
-    privacy_url: effectivePrivacyUrl(app).url || null,
+    release_at: scheduleInstant(r),
+    notes_locale: releaseHasLanguage(store) ? r.notesLocale : "",
+    media_locale: r.mediaLocale,
+    google_track: store === "google_play" ? r.googleTrack : "",
+    privacy_url: store === "xiaomi" ? effectivePrivacyUrl(app).url || null : null,
     sync_media: !!r.syncMedia,
     review_info: r.reviewEdited ? r.reviewInfo : null,
   };
@@ -1782,16 +1984,17 @@ const stepName = (s) => {
 
 function renderPublishConfig(app, pkgs, sel) {
   const r = ensureRelState(app);
-  const can = sel.filter((s) => RELEASABLE.includes(s));
-  const cannot = sel.filter((s) => !RELEASABLE.includes(s));
+  const can = sel.filter((s) => canRelease(s));
+  const cannot = sel.filter((s) => !canRelease(s));
   const sname = (id) => storeName(findStore(id)) || id;
-  const unscheduled = can.filter(id=>!SCHEDULED.has(id)).map(sname);
+  const unscheduled = can.filter(id=>!findStore(id)?.publishing?.scheduled).map(sname);
   const diffMap = state.mediaDiffs?.app === app.id ? state.mediaDiffs.map : {};
   const autoChanged = can.filter((s) => diffMap[s]?.changed && (diffMap[s].sync_mode === "auto" || diffMap[s].sync_mode === "icon_only"));
   const consoleChanged = can.filter((s) => diffMap[s]?.changed && diffMap[s].sync_mode === "console_only");
   const anyLocalMedia = can.some((s) => diffMap[s]?.has_local);
   const effPriv = effectivePrivacyUrl(app);
   const needXiaomiPrivacy = can.includes("xiaomi");
+  const times = wallInstants(r.at, r.zone);
 
   if (!can.length) {
     return `<section class="card stack"><div class="muted">${esc(t("rel.none"))}</div>
@@ -1808,7 +2011,13 @@ function renderPublishConfig(app, pkgs, sel) {
     <div class="grid2">
       <label class="field"><span>${esc(t("rel.notes"))}</span><textarea id="rel-notes" rows="3" maxlength="1000">${esc(r.notes)}</textarea></label>
       <div class="stack" style="gap:10px">
-        <label class="field"><span>${esc(t("rel.at"))}</span><input type="datetime-local" id="rel-at" value="${esc(r.at)}" ${unscheduled.length && !r.at ? "disabled" : ""}></label>
+        ${can.includes("google_play") ? `<label class="field"><span>Google Play · ${esc(t("rel.track"))}</span><select id="rel-track">${["production","qa","alpha","beta"].map(track=>`<option value="${track}" ${track===r.googleTrack?"selected":""}>${track==="qa" ? t("rel.internal")+" (qa)" : track}</option>`).join("")}</select></label>` : ""}
+        ${can.some(releaseHasLanguage) ? `<label class="field"><span>${esc(t("rel.notes"))} · ${esc(t("media.lang"))}</span><select id="rel-language">${languageOptions(r.notesLocale)}</select></label>` : ""}
+        ${anyLocalMedia ? `<label class="field"><span>${esc(t("media.lang"))} · ${esc(t("media.title"))}</span><select id="rel-media-language">${languageOptions(r.mediaLocale)}</select></label>` : ""}
+        <label class="field"><span>${esc(t("capname.scheduled_release"))} · ${esc(t("rel.zone"))}</span><select id="rel-zone">${zoneOptions(r.zone)}</select></label>
+        <label class="field"><span>${esc(t("capname.scheduled_release"))}</span><input type="datetime-local" id="rel-at" value="${esc(r.at)}" ${unscheduled.length && !r.at ? "disabled" : ""}></label>
+        ${times.length > 1 ? `<label class="field"><span>${esc(t("rel.fold"))}</span><select id="rel-fold"><option value="">—</option>${times.map(at=>`<option value="${at}" ${String(at)===r.fold?"selected":""}>${new Date(at*1000).toISOString()}</option>`).join("")}</select></label>` : ""}
+        ${r.at ? `<div class="small wrap" role="status">${esc(scheduleSummary(r))}</div>` : ""}
         ${unscheduled.length ? `<div class="small muted">${esc(t("privacy.schedule"))} · ${esc(unscheduled.join(", "))}</div>` : ""}
         ${privacyBlock}
       </div>
@@ -1889,7 +2098,8 @@ function updateUploadDom(store, pr) {
 
 window.__TAURI__?.event?.listen("release-progress", (e) => {
   const pr = e?.payload;
-  if (!pr?.store || !state.rel) return;
+  if (!pr?.store || !state.rel || pr.client_id !== state.clients.current ||
+      pr.app_id !== state.rel.app || !state.rel.busy[pr.store]) return;
   state.rel.prog ||= {};
   state.rel.prog[pr.store] = pr;
   updateUploadDom(pr.store, pr);
@@ -1901,11 +2111,28 @@ function releaseCredGroup(store) {
   return store;
 }
 
+function previousReceipt(entries, app, store, pkg, r) {
+  if (!pkg?.sha256) return;
+  const account = accountFor(app, setForStore(store)) || "default";
+  const track = store === "google_play" ? r.googleTrack : "";
+  return entries.find(e => e.store === store && e.file_sha256 === pkg.sha256 &&
+    (e.app_id ? e.app_id === app.id : e.package === pkg.package && e.app === app.name) &&
+    (e.account_id || "default") === account && (e.track || (store === "google_play" ? "production" : "")) === track &&
+    (e.ok || e.needs_check || e.failed_step === "in_progress"));
+}
+function releaseSummary(app, store, pkg, p) {
+  const id = p?.account_id || accountFor(app,setForStore(store)) || "default";
+  const label = state.accounts.find(a=>a.id===id && a.set===setForStore(store))?.label;
+  const target = [clientName(currentClient()),app.name, label ? `${label} (${id})` : id, app.store_ids?.[store],pkg?.package,p?.track].filter(Boolean);
+  if (p?.notes_locale && releaseHasLanguage(store)) target.push(t("rel.notes")+" "+p.notes_locale);
+  if (p?.media_locale && p.media_diff?.has_local && state.rel.syncMedia) target.push(t("media.lang")+" "+p.media_locale);
+  return target.join(" · ");
+}
 function renderPublishPlans(app, pkgs, sel) {
   const r = ensureRelState(app);
   r.openMap ||= {};
-  const can = sel.filter((s) => RELEASABLE.includes(s));
-  const cannot = sel.filter((s) => !RELEASABLE.includes(s));
+  const can = sel.filter((s) => canRelease(s));
+  const cannot = sel.filter((s) => !canRelease(s));
   const sname = (id) => storeName(findStore(id)) || id;
   const isInReview = (s) => !!(r.plans[s]?.checks || []).some((c) => c.code === "in_review");
   const isAlreadyHandledStore = (s) => {
@@ -1916,7 +2143,7 @@ function renderPublishPlans(app, pkgs, sel) {
       p.live_version_code != null &&
       p.package?.version_code != null &&
       Number(p.live_version_code) === Number(p.package.version_code);
-    if (!sameVer) return false;
+    if (!sameVer || !["live", "in_review"].includes(p.remote_status)) return false;
     const errs = (p.checks || []).filter((c) => c.severity === "error");
     return errs.length > 0 && errs.every((c) => c.code === "version_not_higher" || c.code === "samsung_in_review_locked");
   };
@@ -1948,8 +2175,8 @@ function renderPublishPlans(app, pkgs, sel) {
       const warns = p ? p.checks.filter((c) => c.severity === "warning") : [];
       const errs = p ? p.checks.filter((c) => c.severity === "error") : [];
       const hasInReview = warns.some((c) => c.code === "in_review") || errs.some((c) => c.code === "samsung_in_review_locked");
-      const isAlreadyInReview = isAlreadyHandled && hasInReview;
-      const isAlreadyLive = isAlreadyHandled && !hasInReview;
+      const isAlreadyInReview = isAlreadyHandled && p.remote_status === "in_review";
+      const isAlreadyLive = isAlreadyHandled && p.remote_status === "live";
       const isBlocked = !isAlreadyHandled && (!pkg || (p && !p.confirm));
       const isReady = !!(p?.confirm && !r.stale && !o && !isUploading);
 
@@ -1992,6 +2219,7 @@ function renderPublishPlans(app, pkgs, sel) {
       else if (isDone) statusTag = `<span class="tag s-live">✓ ${esc(t("pub.statusSent"))}</span>`;
       else if (isAlreadyInReview) statusTag = `<span class="tag s-review">✓ ${esc(t("pub.statusAlreadyInReview"))}</span>`;
       else if (isAlreadyLive) statusTag = `<span class="tag s-live">✓ ${esc(t("pub.statusAlreadyLive"))}</span>`;
+      else if (o?.needs_check || o?.failed_step === "in_progress") statusTag = `<span class="tag s-pending">${esc(t("rel.verify"))}</span>`;
       else if (isFailed) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusFailed"))}</span>`;
       else if (!pkg) statusTag = `<span class="tag s-rejected">${esc(t("pub.unmatched"))}</span>`;
       else if (isBlocked) statusTag = `<span class="tag s-rejected">${esc(t("pub.statusBlocked"))}</span>`;
@@ -2021,7 +2249,10 @@ function renderPublishPlans(app, pkgs, sel) {
           const receiptBox = o.ok
             ? `<div class="pub-receipt"><div style="min-width:0;display:flex;align-items:center;gap:6px;flex:1"><span style="flex:none">${esc(t("pub.receiptLabel"))}</span><span class="pub-receipt-id" title="${esc(o.reference || "—")}">${esc(o.reference || "—")}</span></div>${o.reference ? `<button type="button" class="btn sm" data-copy-ref="${esc(o.reference)}">${esc(t("pub.copyRef"))}</button>` : ""}</div>`
             : `<div class="alert warn small">${esc(t("rel.failed"))}</div>`;
-          bodyHtml = `${stepPills}${failDetail}${receiptBox}`;
+          const consoleUrl = state.credSets.find(c=>c.id===setForStore(store))?.console_url;
+          const verify = !o.ok && consoleUrl ? `<button class="btn sm" data-open-url="${esc(consoleUrl)}">${esc(t("cr.openConsole"))} ↗</button>` : "";
+          const repeat = o.fromHistory && p?.confirm && !r.stale ? `<button type="button" class="btn sm" data-go-store="${esc(store)}">${esc(t("pub.forceSend"))}</button>` : "";
+          bodyHtml = `${stepPills}${failDetail}${receiptBox}${verify} ${repeat}`;
         } else if (!pkg) {
           bodyHtml = `<div class="muted small">${esc(t("rel.noPkg"))}</div>`;
         } else if (p && isAlreadyHandled) {
@@ -2059,12 +2290,15 @@ function renderPublishPlans(app, pkgs, sel) {
             ${isUploading ? "" : `<span class="pub-pipe-chev">▾</span>`}
           </div>
         </div>
+        ${pkg && p ? `<div class="small wrap muted" style="padding:0 14px 8px">${esc(releaseSummary(app,store,pkg,p))}
+          <div class="mono wrap">${esc(pkg.file_name)} · SHA-256 ${esc(p.package?.sha256 || pkg.sha256 || "—")}</div></div>` : ""}
         ${bodyHtml ? `<div class="pub-pipe-body">${bodyHtml}</div>` : ""}
       </article>`;
     })
     .join("");
 
   return `<div class="stack" id="rel-card">
+    <div class="notice small wrap">${esc(scheduleSummary(r))} · ${esc(t("rel.notes"))} · ${esc(r.notes || "—")}</div>
     <div class="pub-plan-toolbar">
       <div style="flex:1;min-width:200px">
         <div class="row" style="gap:10px;flex-wrap:wrap">
@@ -2092,17 +2326,24 @@ function wireSubmit() {
     try {
       const entries=await invoke("release_history");
       body.innerHTML=entries.map(x=>`<div class="row small"><time>${esc(new Date(x.at*1000).toLocaleString(state.lang))}</time>
-        <b>${esc(x.app)}</b> ${esc(x.store)} · ${esc(x.version_name || x.version_code || "-")}
-        <span class="${x.ok?"":"bad"}">${x.ok?"✓":x.failed_step==="in_progress"?esc(t("privacy.unfinished")):"✗ "+esc(x.failed_step || "-")}</span>
-        <code>${esc(x.file_sha256.slice(0,12))}</code></div>`).join("") || "—";
+        <b>${esc(x.app)}</b> ${esc(x.store)} · ${esc(x.account_id || "—")} ${esc(x.track)} · ${esc(x.version_name || "—")} (${esc(x.build_version || x.version_code || "-")})
+        <span class="${x.ok?"":"bad"}">${x.ok?"✓":x.needs_check || x.failed_step==="in_progress"?esc(t("privacy.unfinished")):"✗ "+esc(x.failed_step || "-")}</span>
+        <code>${esc(x.file_sha256.slice(0,12))}</code> ${esc((x.done || []).map(stepName).join(" → "))} ${esc(x.reference || "")}</div>`).join("") || "—";
     } catch(err) { body.textContent=errText(err); }
   });
   const app = currentApp();
   const r = app ? ensureRelState(app) : null;
   if (!app || !r) return;
+  const epoch = clientEpoch;
+  const active = () => epoch === clientEpoch && state.rel === r && currentApp()?.id === app.id;
   const keep = () => {
     if ($("#rel-notes")) r.notes = $("#rel-notes").value;
-    if ($("#rel-at")) r.at = $("#rel-at").value;
+    const previous = [r.at,r.zone].join("/");
+    for (const [id,key] of Object.entries({"rel-at":"at","rel-zone":"zone","rel-fold":"fold","rel-track":"googleTrack","rel-language":"notesLocale","rel-media-language":"mediaLocale"})) {
+      const el = $("#"+id);
+      if (el) r[key]=el.value;
+    }
+    if ([r.at,r.zone].join("/") !== previous) r.fold="";
     if ($("#rel-privacy-url")) r.privacyUrl = $("#rel-privacy-url").value;
     if ($("#rel-sync-media")) r.syncMedia = $("#rel-sync-media").checked;
     if (!r.reviewInfo) r.reviewInfo = { login_type: "password", account: "", password: "", access_code: "", notes: "" };
@@ -2126,11 +2367,15 @@ function wireSubmit() {
     if (Object.keys(r.plans).length) r.stale = true;
     render();
   });
-  ["#rel-notes", "#rel-at", "#rel-privacy-url", "#rel-sync-media", "#rel-rev-account", "#rel-rev-password", "#rel-rev-code", "#rel-rev-notes"].forEach((id) =>
+  ["#rel-notes", "#rel-at", "#rel-zone", "#rel-fold", "#rel-track", "#rel-language", "#rel-media-language", "#rel-privacy-url", "#rel-sync-media", "#rel-rev-account", "#rel-rev-password", "#rel-rev-code", "#rel-rev-notes"].forEach((id) =>
     $(id)?.addEventListener("change", () => {
       keep();
       if (id.startsWith("#rel-rev-")) r.reviewEdited = true;
       if (id === "#rel-notes" || id === "#rel-privacy-url") persistDefaults();
+      if (["#rel-at","#rel-zone","#rel-fold","#rel-track","#rel-language","#rel-media-language"].includes(id)) {
+        r.stale = true;
+        return render();
+      }
       if (Object.keys(r.plans).length && !r.stale) {
         r.stale = true;
         render();
@@ -2139,17 +2384,32 @@ function wireSubmit() {
   );
   const pkgs = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
   const runPreview = async () => {
+    if (!active() || Object.values(r.busy).some(Boolean)) return;
     keep();
+    try { scheduleInstant(r); } catch (e) { toast(e.message); return; }
+    if (r.at && [...state.selected.set].some(id=>!findStore(id)?.publishing?.scheduled)) {
+      return toast(t("privacy.schedule"));
+    }
     r.step = 3;
     r.stale = false;
     r.plans = {};
-    r.out = {};
-    const stores = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs));
+    const stores = [...state.selected.set].filter((s) => canRelease(s) && pkgFor(s, pkgs));
     stores.forEach((s) => (r.busy[s] = true));
+    let history;
+    try { history = await invoke("release_history"); }
+    catch (err) { r.busy = {}; r.stale = true; toast(errText(err)); return render(); }
+    if (!active()) return;
+    const prior = {};
+    for (const store of stores) {
+      const receipt = previousReceipt(history,app,store,pkgFor(store,pkgs),r);
+      if (receipt) prior[store] = {...receipt, fromHistory:true};
+    }
+    r.out = prior;
     await render();
     await Promise.all(
       stores.map(async (s) => {
         try {
+          if (!active()) return;
           r.plans[s] = await invoke("release_plan", { args: relArgs(app, s, pkgFor(s, pkgs)) });
         } catch (err) {
           toast(errText(err));
@@ -2184,23 +2444,31 @@ function wireSubmit() {
     }),
   );
 
-  const sendOne = async (store) => {
+  const sendOne = async (store, single = false) => {
+    if (!active()) return;
     const p = r.plans[store];
     const pkg = pkgFor(store, pkgs);
-    if (!p?.confirm || !pkg || r.stale || r.busy[store]) return;
+    if (!p?.confirm || !pkg || r.stale || r.busy[store] || (r.out[store] && !(single && r.out[store].fromHistory)) ||
+        !state.selected?.set.has(store)) return;
     keep();
     r.prog ||= {};
     r.prog[store] = { store, phase: "starting", sent: 0, total: pkg.size || 0, pct: 0, bps: 0 };
     r.busy[store] = true;
     await render();
     try {
+      if (!active() || r.stale || r.plans[store] !== p || !state.selected?.set.has(store) || (!single && r.out[store])) {
+        r.busy[store] = false;
+        delete r.prog[store];
+        return;
+      }
       r.out[store] = await invoke("release_execute", { args: relArgs(app, store, pkg), confirm: p.confirm, allowRepeat: false });
     } catch (err) {
       const msg = errText(err);
       const m = /was already sent to [^\s]+ (\d+) minutes ago/i.exec(msg);
-      if (m) {
+      if (m && active() && single) {
         const sname = storeName(findStore(store)) || store;
-        if (await askYes(t("rel.confirmRepeat", { store: sname, min: m[1] }))) {
+        if (await askYes(t("rel.confirmRepeat", { store: sname, min: m[1] })) &&
+            active() && !r.stale && r.plans[store] === p && state.selected?.set.has(store)) {
           try {
             r.out[store] = await invoke("release_execute", { args: relArgs(app, store, pkg), confirm: p.confirm, allowRepeat: true });
           } catch (err2) {
@@ -2211,6 +2479,9 @@ function wireSubmit() {
         toast(msg);
       }
     }
+    const out = r.out[store];
+    if (out && !out.ok) out.needs_check = out.needs_check || out.done?.some(k=>["edit","upload","bind","draft","submit","sync_media"].includes(k)) ||
+        ["upload","submit","bind","wait","journal","sync_media","notes","track","draft","review_info","compliance"].includes(out.failed_step);
     r.busy[store] = false;
     delete r.prog[store];
     r.openMap ||= {};
@@ -2222,8 +2493,8 @@ function wireSubmit() {
       const store = b.dataset.goStore;
       const name = storeName(findStore(store)) || store;
       if (!(await askYes(t("rel.confirmOne", { store: name })))) return;
-      await sendOne(store);
-      refreshStatus(app, [store]);
+      await sendOne(store,true);
+      if (active()) refreshStatus(app, [store]);
     }),
   );
   document.querySelectorAll("[data-pipe-toggle]").forEach((row) =>
@@ -2246,10 +2517,13 @@ function wireSubmit() {
     }),
   );
   $("#rel-send-all")?.addEventListener("click", async () => {
-    const targets = [...state.selected.set].filter((s) => RELEASABLE.includes(s) && pkgFor(s, pkgs) && r.plans[s]?.confirm && !(r.plans[s]?.checks || []).some((c) => c.code === "in_review") && !r.out[s] && !r.stale && !r.busy[s]);
-    if (!targets.length) return;
+    const targets = [...state.selected.set].filter((s) => canRelease(s) && pkgFor(s, pkgs) && r.plans[s]?.confirm && !(r.plans[s]?.checks || []).some((c) => c.code === "in_review") && !r.out[s] && !r.stale && !r.busy[s]);
+    if (!targets.length || r.sendingBatch) return;
+    const planned = r.plans;
     const names = targets.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
     if (!(await askYes(t("rel.confirmAll", { n: targets.length, stores: names })))) return;
+    if (r.sendingBatch || !active() || r.stale || planned !== r.plans) return;
+    r.sendingBatch=true;
     const grouped = new Map();
     for (const store of targets) {
       const g = releaseCredGroup(store);
@@ -2263,12 +2537,14 @@ function wireSubmit() {
       while (nextLane < lanes.length) {
         const lane = lanes[nextLane++];
         for (const store of lane) {
+          if (!active() || r.stale || planned !== r.plans || r.out[store]) continue;
           await sendOne(store);
         }
       }
     };
-    await Promise.all(Array.from({ length: concurrency }, worker));
-    refreshStatus(app, targets);
+    try { await Promise.all(Array.from({ length: concurrency }, worker)); }
+    finally { r.sendingBatch = false; }
+    if (active()) refreshStatus(app, targets);
   });
 }
 
@@ -2315,6 +2591,85 @@ function goAccounts(panel) {
 }
 
 // The three steps of setting up a client: client, store accounts, apps.
+function inspectionResult(row) {
+  const i = row.info;
+  if (!i) return "blocked";
+  if (!i.package || i.kind === "hap" || i.warnings.some(w=>/^(unsigned:|not code-signed|provisioning profile expired)/i.test(w))) return "blocked";
+  if (i.warnings.length) return "warning";
+  if (!i.cert_sha256) return "unknown";
+  return "parsed";
+}
+// Explicit allowlist for the copyable diagnostic report. Never include the raw error,
+// file name, path, app or client identifiers, profile, fingerprint or package hash.
+function inspectionReport(rows) {
+  return JSON.stringify(rows.map(row => ({
+    result: inspectionResult(row),
+    format: row.info?.kind || null,
+    bytes: row.info?.size || 0,
+    version_present: !!row.info?.version_name,
+    build_present: !!(row.info?.build_version || row.info?.version_code),
+    certificate_found: !!row.info?.cert_sha256,
+    warnings: row.info?.warnings?.length || 0,
+  })), null, 2);
+}
+function inspectionCard() {
+  const rows=state.inspection;
+  return `<section id="local-check" class="card stack">
+    <h2>${esc(t("inspect.title"))}</h2>
+    <div class="muted small">${esc(t("pkg.local"))} ${esc(t("inspect.note"))}</div>
+    <div class="row" style="flex-wrap:wrap">
+      <button type="button" class="btn primary" id="inspect-pick">${esc(t("pkg.choose"))}</button>
+      <button type="button" class="btn" id="inspect-sample">${esc(t("inspect.sample"))}</button>
+      ${rows.length ? `<button type="button" class="btn" id="inspect-clear">${esc(t("pkg.dirClear"))}</button>` : ""}
+    </div>
+    <div class="small muted">APK · AAB · APP · HAP · IPA · PKG · MSIX · MSIXBundle · AppX</div>
+    <div role="status" class="stack">${rows.map(row=>{
+      const i=row.info;
+      const result=inspectionResult(row);
+      const msg = {blocked:"pub.statusBlocked",warning:"inspect.warning",unknown:"status.unknown",parsed:"inspect.parsed"}[result];
+      const title = i?.file_name || row.path?.split(/[\\/]/).pop() || "—";
+      return `<article class="notice wrap"><strong>${esc(title)}</strong> · ${esc(t(msg))}
+        ${i ? `<div class="mono wrap">${esc(i.package || "—")} · ${esc(i.version_name || "—")} (${esc(i.build_version || i.version_code || "—")}) · ${esc(fmtSize(i.size))}</div>
+        <div class="small mono wrap">SHA-256 · ${esc(i.sha256 || "—")}</div>
+        <div class="small wrap">${esc(t("pkg.cert"))} · ${esc(i.cert_sha256 || t("status.unknown"))} ${esc((i.signing || []).join(", "))}</div>
+        ${i.warnings.map(w=>`<div class="warnc small">${esc(localizePkgWarn(w))}</div>`).join("")}` :
+        `<div class="bad small">${esc(t(row.error==="too_large" ? "inspect.large":"inspect.bad"))}</div>`}</article>`;
+    }).join("")}</div>
+    ${rows.length ? `<details><summary>${esc(t("inspect.report"))}</summary><pre class="code">${esc(inspectionReport(rows))}</pre>
+      <button class="btn sm" id="inspect-copy">${esc(t("set.copy"))}</button></details>` : ""}
+  </section>`;
+}
+async function inspectOnly(paths) {
+  const epoch=clientEpoch;
+  const owner=state.inspection=[];
+  toast(t("pkg.reading"));
+  try {
+    const result=await invoke("inspect_packages",{paths});
+    if (epoch === clientEpoch && state.inspection===owner) {
+      state.inspection=result;
+      if (location.hash!=="#inspect") location.hash="#inspect";
+      else render();
+    }
+  } catch (e) { if(epoch===clientEpoch) toast(errText(e)); }
+}
+function wireInspection() {
+  $("#inspect-pick")?.addEventListener("click", async ()=>{
+    const dlg=window.__TAURI__?.dialog;
+    if (!dlg) return toast(t("need.tauri"));
+    const epoch=clientEpoch;
+    const selected=await dlg.open({multiple:true,filters:[{name:t("pkg.title"),extensions:["apk","aab","app","hap","ipa","pkg","msix","msixbundle","appx"]}]});
+    if (selected && epoch===clientEpoch) await inspectOnly([].concat(selected));
+  });
+  $("#inspect-sample")?.addEventListener("click", ()=>{
+    state.inspection=[{info:{kind:"apk", file_name:t("inspect.sample")+" · Example.apk", package:"org.example.demo",version_name:"1.0",version_code:1,size:2048,warnings:["unsigned: no v1, v2 or v3 signature found"]}}];
+    render();
+  });
+  $("#inspect-clear")?.addEventListener("click",()=>{state.inspection=[]; render();});
+  $("#inspect-copy")?.addEventListener("click",async ()=>{
+    await navigator.clipboard.writeText(inspectionReport(state.inspection)); toast(t("sg.copiedText"));
+  });
+}
+
 function setupCard() {
   const saved = state.credStatus.filter((c) => c.configured).length + state.accounts.filter((a) => a.configured).length;
   const checks = Object.values(state.credCheck);
@@ -2324,7 +2679,11 @@ function setupCard() {
   const li = (n, title, sub, body) =>
     `<li class="${n < step ? "done" : n === step ? "now" : ""}"><span class="n">${n < step ? "✓" : n}</span>
       <div class="stack" style="gap:6px;min-width:0"><b>${esc(title)}</b><span class="muted small">${sub}</span>${n === step ? body : ""}</div></li>`;
-  return `<section class="card stack" id="setup"><h2 style="margin:0">${esc(t("setup.title", { client: clientName(currentClient()) }))}</h2>
+  return `${inspectionCard()}<div class="row" style="flex-wrap:wrap;margin:12px 0">
+    <button class="btn" id="start-local">${esc(t("setup.manual"))}</button>
+    <a class="btn" href="#stores">${esc(t("nav.stores"))}</a>
+    <a class="btn" href="#backup">${esc(t("nav.backup"))}</a>
+    </div><section class="card stack" id="setup"><h2 style="margin:0">${esc(t("setup.title", { client: clientName(currentClient()) }))}</h2>
     <ol class="setup">
       ${li(1, t("setup.s1"), esc(clientName(currentClient())), "")}
       ${li(2, t("setup.s2"), esc(saved ? t("setup.s2done", { n: saved, ok }) : t("setup.s2sub")),
@@ -2354,7 +2713,7 @@ const connectedStores = () =>
 const foundKey = (f) => `${f.store}|${f.package}|${f.app_id || ""}`;
 const inLibrary = (f) =>
   state.lib.apps.some((a) =>
-    f.store === "microsoft" ? f.app_id && (a.store_ids || {}).microsoft === f.app_id : f.package && [a.android_package, a.harmony_bundle, a.ios_bundle_id].includes(f.package)
+    f.store === "microsoft" ? f.app_id && (a.store_ids || {}).microsoft === f.app_id : f.package && [a.android_package, a.harmony_bundle, a.ios_bundle_id, a.macos_bundle_id].includes(f.package)
   );
 
 function addFlowCard() {
@@ -2430,7 +2789,8 @@ function prefillFrom(found) {
   e.stores = [];
   for (const x of found) {
     if (!e.name && x.name) e.name = x.name;
-    if (x.store === "app_store" || x.store === "mac_app_store") e.ios_bundle_id = x.package;
+    if (x.store === "app_store") e.ios_bundle_id = x.package;
+    else if (x.store === "mac_app_store") e.macos_bundle_id = x.package;
     else if (x.store === "huawei_harmony") e.harmony_bundle = x.package;
     else if (x.store !== "microsoft" && x.package) e.android_package = x.package;
     if (STORE_ID_FIELDS.includes(x.store) && x.app_id) e.store_ids[x.store] = x.app_id;
@@ -2546,7 +2906,7 @@ function wireAddFlow() {
 }
 
 // The app's short description, kept on this computer per app.
-const descKey = () => "shortDesc:" + (state.lib.current || "");
+const descKey = () => "shortDesc:" + state.clients.current + ":" + (state.lib.current || "");
 const getDesc = () => localStorage.getItem(descKey()) || "";
 const setDesc = (v) => localStorage.setItem(descKey(), v);
 
@@ -2589,12 +2949,16 @@ function autoSkipStoresByPkg(app, candidatePkgs) {
   if (!app || !candidatePkgs?.length) return;
   const statusMap = Object.fromEntries((state.statusByApp[app.id]?.rows || []).map((row) => [row.store, row.state]));
   if (!state.selected || state.selected.app !== app.id) {
-    const initStores = app.stores.filter((id) => statusMap[id]?.status !== "in_review");
+    const initStores = app.stores.filter((id) => canRelease(id) && statusMap[id]?.status !== "in_review");
     state.selected = { app: app.id, set: new Set(initStores), manual: new Set() };
   }
   if (!state.selected.manual) state.selected.manual = new Set();
   const r = state.rel?.app === app.id ? state.rel : null;
   for (const id of app.stores) {
+    if (!canRelease(id)) {
+      state.selected.set.delete(id);
+      continue;
+    }
     if (state.selected.manual.has(id)) continue;
     const st = statusMap[id];
     const inReview = st?.status === "in_review" || !!r?.out?.[id]?.ok;
@@ -2602,11 +2966,11 @@ function autoSkipStoresByPkg(app, candidatePkgs) {
       state.selected.set.delete(id);
       continue;
     }
-    const pkg = pkgFor(id, candidatePkgs);
+    const pkg = pkgFor(id, candidatePkgs, app);
     const rel = storeVersionRelation(st, pkg);
     if (rel === "same" || rel === "older") {
       state.selected.set.delete(id);
-    } else if (rel === "newer") {
+    } else if (pkg) {
       state.selected.set.add(id);
     }
   }
@@ -2618,8 +2982,12 @@ async function addPackages(paths) {
   if (!fresh.length) return;
   toast(t("pkg.reading"));
   try {
-    state.pkgs.list.push(...(await invoke("inspect_packages", { paths: fresh })));
     const app = currentApp();
+    const owner = state.pkgs;
+    const inspected = await invoke("inspect_packages", { paths: fresh });
+    if (state.pkgs !== owner || currentApp()?.id !== app?.id) return;
+    state.pkgs.list.push(...inspected);
+    if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
     if (app) autoSkipStoresByPkg(app, state.pkgs.list.filter((p) => p.info).map((p) => p.info));
   } catch (err) {
     toast(errText(err));
@@ -2627,67 +2995,68 @@ async function addPackages(paths) {
   if ((location.hash || "").startsWith("#publish")) render();
 }
 function syncScannedPkgsToStores(app, { autoSkip = false } = {}) {
-  if (!app) return;
-  const items = state.pkgDirScan?.app === app.id ? state.pkgDirScan.items || [] : [];
-  if (!items.length) return;
-  const valid = items.filter((x) => x.info && !x.error);
-  if (autoSkip) {
-    const candidateInfos = [
-      ...state.pkgs.list.filter((p) => p.info).map((p) => p.info),
-      ...valid.map((x) => x.info),
-    ];
-    autoSkipStoresByPkg(app, candidateInfos);
-  }
-  const selStores = state.selected?.app === app.id
-    ? [...state.selected.set]
-    : app.stores.filter((id) => {
-        const row = (state.statusByApp[app.id]?.rows || []).find((x) => x.store === id);
-        return row?.state?.status !== "in_review";
-      });
-  const scanPaths = new Set(items.map((x) => x.path));
-  // 1. Drop scanned packages that no selected store needs anymore
-  state.pkgs.list = state.pkgs.list.filter((p) => {
-    if (!scanPaths.has(p.path) || !p.info) return true;
-    return selStores.some((s) => !!pkgFor(s, [p.info]));
-  });
-  // 2. For each selected store that still has no matching package, pick the best scanned match
-  const expectedByPlat = {
-    android: (app.android_package || "").trim(),
-    harmony: (app.harmony_bundle || "").trim(),
-    ios: (app.ios_bundle_id || "").trim(),
-    macos: (app.ios_bundle_id || "").trim(),
-  };
-  for (const store of selStores) {
-    const currentGood = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
-    if (pkgFor(store, currentGood)) continue;
-    const candidates = valid.filter((item) => !!pkgFor(store, [item.info]));
-    if (!candidates.length) continue;
-    const plat = candidates[0].info.platform || candidates[0].info.kind;
-    const exp = expectedByPlat[plat];
-    const pick = (exp && candidates.find((x) => x.info.package === exp || x.info.package_name === exp)) || candidates[0];
-    if (pick && !state.pkgs.list.some((x) => x.path === pick.path)) {
-      state.pkgs.list.push({ path: pick.path, info: pick.info, error: pick.error || null });
+  if (!app || state.pkgs.app !== app.id || state.pkgDirScan?.app !== app.id) return;
+  const scan = state.pkgDirScan;
+  if (scan.busy || scan.error) return;
+  const byPath = new Map(scan.items.map(item => [item.path, item]));
+  const previous = state.pkgs.list;
+  // A re-scan may replace an existing file without renaming it. Refresh even
+  // manually chosen files from this directory, but keep unrelated manual picks.
+  const manual = previous.filter(p => !p.autoPicked && (!p.fromScan || byPath.has(p.path)))
+    .map(p => byPath.has(p.path) ? { ...p, ...byPath.get(p.path) } : p);
+  const valid = scan.items.filter(p => p.info && !p.error && !scan.excluded?.has(p.path));
+  const manualInfos = manual.filter(p => p.info && !p.error).map(p => p.info);
+  const candidates = [...manualInfos, ...valid.map(p => p.info)];
+  const windowsIds = new Set(candidates.filter(p => p.platform === "windows").map(p => p.package));
+  // Do not silently bind another Windows identity when multiple apps share a directory.
+  const choices = store => store === "microsoft" && windowsIds.size > 1 ? manualInfos : candidates;
+  if (autoSkip) autoSkipStoresByPkg(app, windowsIds.size > 1
+    ? candidates.filter(p => p.platform !== "windows" || manualInfos.includes(p)) : candidates);
+  const selected = state.selected?.app === app.id ? state.selected.set : app.stores;
+  const next = [...manual];
+  const seen = new Set(next.map(p => p.path));
+  for (const id of selected) {
+    const best = pkgFor(id, choices(id), app);
+    if (!best) continue;
+    const item = valid.find(p => p.info === best);
+    if (item && !seen.has(item.path)) {
+      next.push({ ...item, autoPicked: true });
+      seen.add(item.path);
     }
+  }
+  state.pkgs.list = next;
+  if (state.rel?.app === app.id && Object.keys(state.rel.plans || {}).length &&
+      (previous.length !== next.length || next.some((p, i) =>
+        p.path !== previous[i].path || p.info?.sha256 !== previous[i].info?.sha256))) {
+    state.rel.stale = true;
   }
 }
 
 async function scanAppPackageDir(app, autoPick = false) {
-  if (!app?.package_dir) {
-    state.pkgDirScan = { app: app?.id || null, dir: "", items: [], busy: false, error: null };
-    if ((location.hash || "").startsWith("#publish")) render();
-    return;
-  }
-  state.pkgDirScan = { app: app.id, dir: app.package_dir, items: [], busy: true, error: null };
+  const dir = app?.package_dir || "";
+  const prior = state.pkgDirScan;
+  const excluded = prior?.app === app?.id && prior.dir === dir ? prior.excluded : null;
+  const scan = { app: app?.id || null, dir, items: [], busy: !!dir, error: null, excluded: excluded || new Set() };
+  state.pkgDirScan = scan;
   if ((location.hash || "").startsWith("#publish")) render();
+  if (!dir) return;
+  const active = () => state.pkgDirScan === scan && currentApp()?.id === scan.app && currentApp()?.package_dir === dir;
   try {
-    const items = (await invoke("scan_package_dir", { dir: app.package_dir })) || [];
-    state.pkgDirScan = { app: app.id, dir: app.package_dir, items, busy: false, error: null };
-    if (autoPick && items.length) {
-      if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
-      syncScannedPkgsToStores(app, { autoSkip: true });
-    }
+    const items = (await invoke("scan_package_dir", { dir })) || [];
+    if (!active()) return;
+    scan.items = items;
+    scan.busy = false;
+    if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
+    syncScannedPkgsToStores(app, { autoSkip: autoPick });
   } catch (err) {
-    state.pkgDirScan = { app: app.id, dir: app.package_dir, items: [], busy: false, error: errText(err) };
+    if (!active()) return;
+    scan.busy = false;
+    scan.error = errText(err);
+    if (state.rel?.app === app.id) state.rel.stale = true;
+  } finally {
+    if (state.pkgDirScan === scan && !active()) {
+      state.pkgDirScan = { app: null, dir: "", items: [], busy: false, error: null };
+    }
   }
   if ((location.hash || "").startsWith("#publish")) render();
 }
@@ -2699,12 +3068,12 @@ window.__TAURI__?.event?.listen("tauri://drag-drop", async (e) => {
   const sig = paths.find((p) => /\.(jks|keystore|p12|pfx|mobileprovision|provisionprofile|p7b|p8|cer|crt|der)$/i.test(p) || (onSigning && /\.(json|pem)$/i.test(p)));
   if (sig) {
     try {
-      const [name, bytes] = await invoke("signing_read_path", { path: sig });
+      const name = sig.split(/[\\/]/).pop();
       if (!onSigning) {
         location.hash = "#signing";
         await new Promise((r) => setTimeout(r, 150));
       }
-      await state.sigTake?.(name, bytes);
+      await state.sigTake?.(name, null, sig);
     } catch (err) {
       toast(errText(err));
     }
@@ -2742,6 +3111,7 @@ window.__TAURI__?.event?.listen("tauri://drag-drop", async (e) => {
     }
     return;
   }
+  if (!currentApp() || location.hash === "#inspect") return inspectOnly(paths);
   if (!(location.hash || "").startsWith("#publish")) location.hash = "#publish";
   addPackages(paths);
 });
@@ -2940,6 +3310,7 @@ function wireLicense(text) {
 
 // ---------- pages ----------
 const pages = {
+  async inspect() { return inspectionCard(); },
   async dashboard() {
     await loadCreds();
     const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
@@ -3007,7 +3378,7 @@ const pages = {
         if (!s) {
           const soft = ["not_configured", "no_package", "unsupported"].includes(r.error.kind);
           return `<tr><th scope="row">${link}</th><td><span class="pill ${soft ? "s-unknown" : "s-rejected"}">${esc(t(soft ? "dash.notReady" : "dash.error"))}</span></td>
-            <td colspan="2" class="${soft ? "muted" : "bad"}">${esc(errText(r.error))}</td><td>${action(r)}</td></tr>`;
+            <td colspan="2" class="${soft ? "muted" : "bad"}">${esc(errText(r.error))}${lastSuccessfulStatus(r)}</td><td>${action(r)}</td></tr>`;
         }
         const ver = [s.version_name, s.version_code != null ? `(${s.version_code})` : ""].filter(Boolean).join(" ");
         return `<tr><th scope="row">${link}</th><td>${pill(s.status || "no_api")}</td><td class="muted" title="${esc(s.raw_status || "")}">${esc(formatRawStatus(s.raw_status) || "-")}</td>
@@ -3017,7 +3388,7 @@ const pages = {
     const pkgs = [
       ["Android", app.android_package],
       ["HarmonyOS", app.harmony_bundle],
-      ["iOS", app.ios_bundle_id],
+      ["iOS", app.ios_bundle_id], ["macOS", app.macos_bundle_id],
     ]
       .filter(([, p]) => p)
       .map(([k, p]) => `<span class="kvp"><span class="muted">${k}</span> <span class="mono">${esc(p)}</span></span>`)
@@ -3059,7 +3430,7 @@ const pages = {
         const pk = [
           ["Android", a.android_package],
           ["HarmonyOS", a.harmony_bundle],
-          ["iOS", a.ios_bundle_id],
+          ["iOS", a.ios_bundle_id], ["macOS", a.macos_bundle_id],
         ]
           .map(([k, p]) => `<span class="muted">${k}</span><span class="mono">${esc(p || "—")}</span>`)
           .join("");
@@ -3098,6 +3469,7 @@ const pages = {
           <div class="grid3">
             <label class="field"><span>${esc(t("apps.android"))}</span><input type="text" name="android_package" value="${esc(e.android_package)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
             <label class="field"><span>${esc(t("apps.harmony"))}</span><input type="text" name="harmony_bundle" value="${esc(e.harmony_bundle)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
+            <label class="field"><span>macOS · Bundle ID</span><input type="text" name="macos_bundle_id" value="${esc(e.macos_bundle_id || "")}" placeholder="${esc(e.ios_bundle_id || "com.example.mac")}" spellcheck="false" autocomplete="off"></label>
             <label class="field"><span>${esc(t("apps.ios"))}</span><input type="text" name="ios_bundle_id" value="${esc(e.ios_bundle_id)}" placeholder="com.example.app" spellcheck="false" autocomplete="off"></label>
           </div>
           <div class="muted small">${esc(t("apps.pkgHint"))}</div>
@@ -3129,8 +3501,12 @@ const pages = {
           <div class="muted small">${esc(t("apps.storeIdHint"))}</div>
           ${accountPickers(e)}
           <fieldset class="stack" style="border:0;padding:0;margin:0"><legend class="field-legend">${esc(t("apps.stores"))}</legend>
-            <div class="muted small">${esc(t("pub.mainland"))}</div><div class="checks">${group("mainland")}</div>
-            <div class="muted small">${esc(t("pub.global"))}</div><div class="checks">${group("global")}</div>
+            <label class="row"><input type="checkbox" data-market="mainland">${esc(t("pub.mainland"))}</label><div class="checks">${group("mainland")}</div>
+            <label class="row"><input type="checkbox" data-market="global">${esc(t("pub.global"))}</label><div class="checks">${group("global")}</div>
+          </fieldset>
+          <fieldset class="stack" style="border:0;padding:0;margin:0">
+            <legend class="field-legend">${esc(t("apps.sections"))}</legend>
+            <div class="checks">${OPTIONAL_SECTIONS.map(key => `<label class="check"><input type="checkbox" name="section" value="${key}" ${e.hidden_sections?.includes(key) ? "" : "checked"}>${esc(t("nav."+key))}</label>`).join("")}</div>
           </fieldset>
           <div class="row"><button class="btn primary">${esc(t("apps.save"))}</button><button type="button" class="btn" id="app-cancel">${esc(t("cr.cancel"))}</button></div>
         </form></section>`;
@@ -3157,20 +3533,21 @@ const pages = {
     const statusMap = Object.fromEntries((state.statusByApp[app.id]?.rows || []).map((row) => [row.store, row.state]));
     if (state.pkgs.app !== app.id) state.pkgs = { app: app.id, list: [] };
     if (!state.selected || state.selected.app !== app.id) {
-      const initStores = app.stores.filter((id) => statusMap[id]?.status !== "in_review");
+      const initStores = app.stores.filter((id) => canRelease(id) && statusMap[id]?.status !== "in_review");
       state.selected = { app: app.id, set: new Set(initStores), manual: new Set() };
       const initGood = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
       if (initGood.length) autoSkipStoresByPkg(app, initGood);
     }
     if (!state.selected.manual) state.selected.manual = new Set();
     const sel = state.selected.set;
+    for (const id of sel) if (!app.stores.includes(id) || !canRelease(id)) sel.delete(id);
     if (!state.sigs.length) state.sigs = await invoke("signing_list").catch(() => []);
-    const diffs = await invoke("media_diffs", { app: app.id }).catch(() => []);
+    const diffs = await invoke("media_diffs", { app: app.id, lang:r.mediaLocale }).catch(() => []);
     state.mediaDiffs = { app: app.id, map: Object.fromEntries(diffs.map((d) => [d.store, d])) };
     const vaultMatch = (fp) => fp && state.sigs.find((s) => s.certs?.some((c) => c.sha256?.toUpperCase() === fp.toUpperCase()));
     const good = state.pkgs.list.filter((p) => p.info).map((p) => p.info);
 
-    const canStep2 = good.length > 0 && sel.size > 0;
+    const canStep2 = [...sel].some(id => pkgFor(id, good, app));
     const hasPlans = Object.keys(r.plans).length > 0 || Object.values(r.busy).some(Boolean);
     if (r.step > 1 && !canStep2) r.step = 1;
     if (r.step === 3 && !hasPlans) r.step = 2;
@@ -3187,7 +3564,7 @@ const pages = {
     let summaryBar = "";
     if (step > 1) {
       const sum1 = `<div class="pub-sum-chip"><span class="pub-sum-dot"></span><span>${esc(t("pub.sum1", { pkgs: good.length, stores: sel.size }))}</span><button type="button" class="pub-sum-edit" data-pub-step="1">${esc(t("pub.edit"))}</button></div>`;
-      const schedText = r.at ? t("pub.scheduledAt", { time: r.at.replace("T", " ") }) : t("pub.now");
+      const schedText = r.at ? t("pub.scheduledAt", { time: scheduleSummary(r) }) : t("pub.now");
       const mediaText = r.syncMedia ? t("pub.mediaOn") : t("pub.mediaOff");
       const sum2 = step > 2
         ? `<span class="pub-sum-div"></span><div class="pub-sum-chip"><span class="pub-sum-dot"></span><span>${esc(t("pub.sum2", { schedule: schedText, media: mediaText }))}</span><button type="button" class="pub-sum-edit" data-pub-step="2">${esc(t("pub.edit"))}</button></div>`
@@ -3329,6 +3706,8 @@ const pages = {
         </div>`;
       }
 
+      if (app.stores.includes("microsoft") && new Set(good.filter(p=>["msix","msixbundle","appx"].includes(p.kind)).map(p=>p.package)).size>1)
+        pkgListHtml += `<div class="alert warn">${esc(t("rel.windowsChoice"))}</div>`;
       const scannedGood = scan.items.filter((x) => x.info && !x.error).map((x) => x.info);
       const storeTiles = app.stores
         .map((id) => findStore(id))
@@ -3336,7 +3715,7 @@ const pages = {
         .map((s) => {
           const checked = sel.has(s.id);
           const st = statusMap[s.id];
-          const inReview = st?.status === "in_review" || !!r.out?.[s.id]?.ok;
+          const inReview = st?.status === "in_review" || (!r.stale && !!r.out?.[s.id]?.ok);
           const liveVer = st?.version_name ? `v${st.version_name}` : "";
           const matchedPkg = good.length ? pkgFor(s.id, good) : null;
           const matched = good.length ? !!matchedPkg : null;
@@ -3344,7 +3723,7 @@ const pages = {
           const verRel = !inReview ? storeVersionRelation(st, refPkg) : null;
           const isSameOrOlder = verRel === "same" || verRel === "older";
           const reviewBadge = inReview
-            ? `<span class="pub-match-tag review">${esc(t("pub.statusInReview"))}</span>`
+            ? `<span class="pub-match-tag review">${esc(t(st?.status === "in_review" ? "pub.statusInReview" : "pub.statusSent"))}</span>`
             : "";
           const verBadge = !inReview && isSameOrOlder && (!checked || matched)
             ? `<span class="pub-match-tag same">${esc(verRel === "older" ? t("pub.olderVersion") : t("pub.sameVersion"))}</span>`
@@ -3352,10 +3731,12 @@ const pages = {
           const matchBadge = !inReview && !verBadge && checked && matched !== null
             ? `<span class="pub-match-tag ${matched ? "ok" : "miss"}">${esc(matched ? t("pub.matched") : t("pub.unmatched"))}</span>`
             : "";
-          const subLine = [platformOf(s.id), liveVer].filter(Boolean).join(" · ");
+          const supported = canRelease(s.id);
+          const subLine = supported ? [platformOf(s.id), liveVer].filter(Boolean).join(" · ")
+            : t("chk.unsupported", { store: storeName(s) });
           const optCls = inReview ? "is-in-review" : isSameOrOlder && !checked ? "is-same-ver" : "";
           return `<label class="pub-store-opt ${optCls}">
-            <input type="checkbox" data-store="${esc(s.id)}" ${checked ? "checked" : ""}>
+            <input type="checkbox" data-store="${esc(s.id)}" ${checked ? "checked" : ""} ${supported ? "" : "disabled"}>
             ${storeBadge(s.id, "sm")}
             <span class="pub-store-meta">
               <span class="pub-store-name">${esc(storeName(s))}</span>
@@ -3426,7 +3807,7 @@ const pages = {
         ? `<span class="tag s-rejected">${esc(t("pub.precheckIssues", { fail: failedGroups.length, ok: okGroups.length }))}</span>`
         : `<span class="tag s-live">${esc(t("pub.precheckOk", { n: okGroups.length }))}</span>`;
 
-      const canReleaseAny = [...sel].some((s) => RELEASABLE.includes(s) && pkgFor(s, good));
+      const canReleaseAny = [...sel].some((s) => canRelease(s) && pkgFor(s, good));
 
       stageHtml = `<section class="card stack">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -3500,7 +3881,7 @@ const pages = {
       const k = row.error.kind;
       const fix =
         k === "not_configured" || k === "auth_failed" ? credLink(id, app, t("dash.setupCreds")) : k === "no_package" ? `<a href="#apps" data-edit-app="${esc(app.id)}">${esc(t("dash.fillPkg"))}</a>` : "";
-      status = `<div class="${["not_configured", "no_package", "unsupported"].includes(k) ? "muted" : "bad"}">${esc(errText(row.error))}</div>${fix}`;
+      status = `<div class="${["not_configured", "no_package", "unsupported"].includes(k) ? "muted" : "bad"}">${esc(errText(row.error))}</div>${lastSuccessfulStatus(row)}${fix}`;
     } else {
       const r = row.state;
       const ver = [r.version_name, r.version_code != null ? `(${r.version_code})` : ""].filter(Boolean).join(" ");
@@ -3512,7 +3893,11 @@ const pages = {
         <span class="muted">${esc(t("det.reason"))}</span><span class="${r.reason && r.status === "rejected" ? "bad" : "muted"}">${esc(formatReason(r.reason) || (r.status ? t("det.noReason") : t("dash.noStatusApi")))}</span>
       </div>`;
     }
-    const caps = Object.entries(s.capabilities)
+    const caps = Object.entries({
+      ...s.capabilities,
+      upload_submit: canRelease(s.id) ? "yes" : "no",
+      scheduled_release: s.publishing?.scheduled ? "yes" : "no",
+    })
       .map(([k, v]) => {
         const cls = v === "yes" ? "s-live" : v === "no" ? "s-rejected" : "s-pending";
         return `<tr><th scope="row">${esc(t("capname." + k))}</th><td><span class="pill ${cls}">${esc(t("sup." + v))}</span></td></tr>`;
@@ -3608,7 +3993,7 @@ const pages = {
         <section class="card stack">
           <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("det.status"))}</h2>${row?.state ? pill(row.state.status || "no_api") : ""}</div>
           ${status}
-          ${cached ? `<div class="muted small">${esc(t("dash.updated", { time: cached.at.toLocaleTimeString(state.lang) }))}</div>` : ""}
+          ${row?.checkedAt ? `<div class="muted small">${esc(t("dash.updated", { time: row.checkedAt.toLocaleString(state.lang) }))}</div>` : ""}
           <div class="muted small">${esc(zh() ? s.note_zh : s.note_en)}</div>
         </section>
         <section class="card stack"><h2 style="margin:0">${esc(t("det.caps", { store: storeName(s) }))}</h2><div class="tablewrap"><table class="t"><tbody>${caps}</tbody></table></div></section>
@@ -3700,7 +4085,7 @@ const pages = {
         ${Object.keys(draft).length ? `<div class="notice small">${esc(t("cr.draftNote"))}</div>` : ""}
         <form id="cred-form" class="stack" data-set="${esc(set.id)}" data-account="${esc(editAcc || "")}">
           ${acc ? `<label class="field"><span>${esc(t("acc.label"))}</span><input type="text" name="__label" value="${esc(acc.label)}" maxlength="40" autocomplete="off" placeholder="${esc(t("acc.labelPh"))}" required></label>` : ""}${inputs}
-          <div class="muted small">${esc(t("cr.secretHint"))}</div>
+          <div class="muted small">${esc(t("cr.secretHint"))}</div>${sessionChoice()}
           <div class="row"><button class="btn primary">${esc(t("cr.save"))}</button><button type="button" class="btn" id="cred-cancel">${esc(t("cr.cancel"))}</button></div>
         </form></section>`;
     }
@@ -3859,21 +4244,18 @@ const pages = {
           const fp = r.certs?.[0]?.sha256;
           const alias = r.certs?.[0]?.alias || "";
           const isKs = r.kind === "keystore" || r.kind === "pkcs12";
-          const shownPw = state.sigPw[r.id];
           let pwBlock = "";
           if (isKs) {
             if (state.sigPwEdit === r.id) {
               pwBlock = `<form class="sig-pw-row" id="sig-pw-form" data-sig-pw-save="${esc(r.id)}">
-                <input type="text" name="password" value="${esc(shownPw || "")}" placeholder="${esc(t("sg.password"))}" autocomplete="off" required style="min-width:110px;padding:3px 7px;font-size:12px">
+                <input type="password" name="password" placeholder="${esc(t("sg.password"))}" autocomplete="off" required style="min-width:110px;padding:3px 7px;font-size:12px">
                 <button class="btn sm primary">${esc(t("apps.save"))}</button>
                 <button type="button" class="btn sm" id="sig-pw-cancel">${esc(t("cr.cancel"))}</button>
               </form>`;
             } else if (r.has_password) {
               pwBlock = `<div class="sig-pw-row">
                 <span class="muted">${esc(t("sg.pw"))}:</span>
-                <span class="mono sig-pw-val">${shownPw != null ? esc(shownPw) : "••••••••"}</span>
-                <button type="button" class="icon-btn" data-sig-eye="${esc(r.id)}" title="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}" aria-label="${esc(shownPw != null ? t("sg.pwHide") : t("sg.pwShow"))}">${shownPw != null ? ICON.eyeOff : ICON.eye}</button>
-                <button type="button" class="icon-btn" data-sig-copy-pw="${esc(r.id)}" title="${esc(t("sg.pwCopy"))}" aria-label="${esc(t("sg.pwCopy"))}">${ICON.copy}</button>
+                <span class="mono sig-pw-val">••••••••</span>
                 <button type="button" class="btn sm" data-sig-edit-pw="${esc(r.id)}">${esc(t("sg.pwEdit"))}</button>
               </div>`;
             } else {
@@ -4360,6 +4742,7 @@ const pages = {
   },
 
   async settings() {
+    state.privacy = await invoke("privacy_state");
     const i = state.info;
     const pref = localStorage.getItem("langPref") || "system";
     const themePref = localStorage.getItem("themePref") || "system";
@@ -4382,6 +4765,7 @@ const pages = {
       .join("");
     return `
       <div class="head"><div><h1>${esc(t("set.title"))}</h1><div class="muted">${esc(t("set.sub"))}</div></div></div>
+      ${privacyCard()}
       <div class="grid2">
         <div class="stack">
           ${watch ? `<section class="card stack"><h2 style="margin:0">${esc(t("watch.title"))}</h2>
@@ -4576,10 +4960,13 @@ const pages = {
 // ---------- wiring after each render ----------
 let listingsTimer;
 function wire(page) {
+  if (page === "settings") wirePrivacy();
+  wireInspection();
+  $("#start-local")?.addEventListener("click", () => startManual());
   wireSetup();
-  $("#refresh")?.addEventListener("click", () => refreshStatus(currentApp()));
+  $("#refresh")?.addEventListener("click", () => refreshStatus(currentApp(), null, true));
   document.querySelectorAll("[data-refresh-store]").forEach((b) =>
-    b.addEventListener("click", () => refreshStatus(currentApp(), [b.dataset.refreshStore]))
+    b.addEventListener("click", () => refreshStatus(currentApp(), [b.dataset.refreshStore], true))
   );
   $("#add-first")?.addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -4637,18 +5024,19 @@ function wire(page) {
     $("#app-add")?.addEventListener("click", () => startAdd());
     wireAddFlow();
     document.querySelectorAll("[data-refresh-app]").forEach((b) =>
-      b.addEventListener("click", () => refreshStatus(state.lib.apps.find((a) => a.id === b.dataset.refreshApp)))
+      b.addEventListener("click", () => refreshStatus(state.lib.apps.find((a) => a.id === b.dataset.refreshApp), null, true))
     );
     $("#app-cancel")?.addEventListener("click", () => {
       state.appEdit = null;
       render();
     });
+    wireMarketGroups($("#app-form"));
     // Keep typed values when the editor re-renders (icon change).
     const syncForm = () => {
       const f = $("#app-form");
       if (!f || !state.appEdit) return;
       const d = new FormData(f);
-      for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "privacy_url", "icp_number", "icp_entity", "copyright_number"]) state.appEdit[k] = d.get(k) || "";
+      for (const k of ["name", "android_package", "harmony_bundle", "ios_bundle_id", "macos_bundle_id", "privacy_url", "icp_number", "icp_entity", "copyright_number"]) state.appEdit[k] = d.get(k) || "";
       state.appEdit.clear_review = d.has("clear_review");
       state.appEdit.review_info = {
         login_type: d.get("rev_login_type") || "password",
@@ -4663,6 +5051,7 @@ function wire(page) {
         if (v) state.appEdit.store_ids[id] = v;
       }
       state.appEdit.stores = d.getAll("stores");
+      state.appEdit.hidden_sections = OPTIONAL_SECTIONS.filter(k => !d.getAll("section").includes(k));
       state.appEdit.accounts = {};
       for (const [k, v] of d.entries()) if (k.startsWith("acc_") && v && v !== "default") state.appEdit.accounts[k.slice(4)] = v;
     };
@@ -4814,7 +5203,8 @@ function wire(page) {
         if (form.dataset.account && label !== undefined) await invoke("rename_account", { set: form.dataset.set, id: form.dataset.account, label });
         const btn = form.querySelector("button[type=submit], button:not([type])");
         if (btn) (btn.disabled = true), (btn.dataset.text = btn.textContent), (btn.textContent = t("cfg.verifying"));
-        const save = (force) => invoke("save_credentials", { set: form.dataset.set, values, account: form.dataset.account || null, force });
+        const session = form.querySelector("[data-session]").checked;
+        const save = (force) => invoke("save_credentials", { set: form.dataset.set, values, account: form.dataset.account || null, force, session });
         let how;
         try {
           how = await save(false);
@@ -4830,7 +5220,7 @@ function wire(page) {
         const account = form.dataset.account || null;
         const id = account ? setId + "|" + account : setId;
         state.editing = null;
-        toast(t(how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
+        toast(t(session ? "priv.session" : how === "verified" ? "cr.savedVerified" : how === "forced" ? "cr.savedForced" : "cr.saved"));
         await loadCreds();
         await verify(id);
         const cur = currentApp();
@@ -5016,7 +5406,7 @@ function wire(page) {
   if (page === "publish") {
     wireSubmit();
     const pubApp = currentApp();
-    if (pubApp?.package_dir && (state.pkgDirScan.app !== pubApp.id || state.pkgDirScan.dir !== pubApp.package_dir) && !state.pkgDirScan.busy) {
+    if (pubApp?.package_dir && (state.pkgDirScan.app !== pubApp.id || state.pkgDirScan.dir !== pubApp.package_dir)) {
       scanAppPackageDir(pubApp, state.pkgs.list.length === 0);
     }
     $("#pkg-dir-pick")?.addEventListener("click", async () => {
@@ -5034,13 +5424,14 @@ function wire(page) {
       }
     });
     $("#pkg-dir-scan")?.addEventListener("click", () => {
-      if (pubApp) scanAppPackageDir(pubApp, false);
+      if (pubApp) scanAppPackageDir(pubApp, true);
     });
     $("#pkg-dir-clear")?.addEventListener("click", async () => {
       if (!pubApp) return;
       try {
         state.lib = await invoke("save_app", { app: { ...pubApp, package_dir: "" } });
         state.pkgDirScan = { app: pubApp.id, dir: "", items: [], busy: false, error: null };
+        syncScannedPkgsToStores(pubApp);
         renderSidebar();
         render();
       } catch (err) {
@@ -5052,10 +5443,12 @@ function wire(page) {
         const item = state.pkgDirScan.items[Number(cb.dataset.scanToggle)];
         if (!item) return;
         if (cb.checked) {
+          state.pkgDirScan.excluded?.delete(item.path);
           if (!state.pkgs.list.some((x) => x.path === item.path)) {
-            state.pkgs.list.push({ path: item.path, info: item.info, error: item.error || null });
+            state.pkgs.list.push({ ...item, fromScan: true });
           }
         } else {
+          state.pkgDirScan.excluded?.add(item.path);
           const idx = state.pkgs.list.findIndex((x) => x.path === item.path);
           if (idx >= 0) state.pkgs.list.splice(idx, 1);
         }
@@ -5072,7 +5465,8 @@ function wire(page) {
     });
     document.querySelectorAll("[data-pkg-del]").forEach((b) =>
       b.addEventListener("click", () => {
-        state.pkgs.list.splice(Number(b.dataset.pkgDel), 1);
+        const [removed] = state.pkgs.list.splice(Number(b.dataset.pkgDel), 1);
+        if (removed) state.pkgDirScan.excluded?.add(removed.path);
         if (state.rel && Object.keys(state.rel.plans || {}).length) state.rel.stale = true;
         render();
       })
@@ -5154,18 +5548,22 @@ function wire(page) {
       })
     );
     const loadAppleSign = async () => {
+      const epoch = clientEpoch;
       state.appleSign = { ...state.appleSign, busy: true, error: null };
       render();
       try {
         const data = await invoke("apple_signing_overview");
+        if (epoch !== clientEpoch) return;
         state.appleSign = { ...state.appleSign, loaded: true, busy: false, error: null, data };
       } catch (err) {
+        if (epoch !== clientEpoch) return;
         state.appleSign = { ...state.appleSign, busy: false, error: errText(err) };
       }
       render();
     };
     $("#apple-sign-load")?.addEventListener("click", loadAppleSign);
-    if (state.sigTab === "apple" && isSetConfigured("apple") && !state.appleSign.loaded && !state.appleSign.busy && !state.appleSign.error) {
+    if (state.privacy.network.refresh !== false && !state.privacy.network.offline && !state.privacy.locked &&
+        state.sigTab === "apple" && isSetConfigured("apple") && !state.appleSign.loaded && !state.appleSign.busy && !state.appleSign.error) {
       loadAppleSign();
     }
     document.querySelectorAll("[data-apple-tab]").forEach((b) =>
@@ -5343,12 +5741,14 @@ function wire(page) {
         toast(errText(err));
       }
     });
-    const take = async (name, bytes) => {
-      state.sigPending = { name, bytes };
+    const take = async (name, bytes, path = null) => {
+      const pending = state.sigPending = { name, bytes, path };
       try {
-        state.sigPending.item = await invoke("signing_inspect", { name, bytes, password: null });
+        pending.item = await invoke("signing_inspect", { name, bytes, path, password: null });
+        if (state.sigPending !== pending) return;
         state.sigPending.askPassword = ["keystore", "pkcs12"].includes(state.sigPending.item.kind);
       } catch (err) {
+        if (state.sigPending !== pending) return;
         if (String(err?.message || err).includes("needs_password")) state.sigPending.needsPassword = true;
         else {
           state.sigPending = null;
@@ -5376,7 +5776,7 @@ function wire(page) {
       const d = new FormData(e.target);
       const p = state.sigPending;
       try {
-        state.sigs = await invoke("signing_add", { name: p.name, bytes: p.bytes, password: d.get("password") || null, label: d.get("label") || null });
+        state.sigs = await invoke("signing_add", { name: p.name, bytes: p.bytes, path: p.path, password: d.get("password") || null, label: d.get("label") || null });
         state.sigPending = null;
         toast(t("sg.added"));
         render();
@@ -5404,43 +5804,9 @@ function wire(page) {
         }
       })
     );
-    document.querySelectorAll("[data-sig-eye]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const id = b.dataset.sigEye;
-        if (state.sigPw[id] != null) {
-          delete state.sigPw[id];
-          return render();
-        }
-        try {
-          const pw = await invoke("signing_password", { id });
-          if (pw == null) return toast(t("sg.pwMissing"));
-          state.sigPw[id] = pw;
-          render();
-        } catch (err) {
-          toast(errText(err));
-        }
-      })
-    );
-    document.querySelectorAll("[data-sig-copy-pw]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const id = b.dataset.sigCopyPw;
-        try {
-          const pw = state.sigPw[id] != null ? state.sigPw[id] : await invoke("signing_password", { id });
-          if (pw == null) return toast(t("sg.pwMissing"));
-          await navigator.clipboard.writeText(pw);
-          toast(t("sg.pwCopied"));
-        } catch (err) {
-          toast(errText(err));
-        }
-      })
-    );
     document.querySelectorAll("[data-sig-edit-pw]").forEach((b) =>
       b.addEventListener("click", async () => {
         const id = b.dataset.sigEditPw;
-        if (state.sigPw[id] == null) {
-          const pw = await invoke("signing_password", { id }).catch(() => null);
-          if (pw != null) state.sigPw[id] = pw;
-        }
         state.sigPwEdit = id;
         render().then(() => $("#sig-pw-form input")?.focus());
       })
@@ -5452,7 +5818,6 @@ function wire(page) {
       const password = new FormData(e.target).get("password") || "";
       try {
         state.sigs = await invoke("signing_set_password", { id, password });
-        state.sigPw[id] = password;
         state.sigPwEdit = null;
         toast(t("sg.pwSaved"));
         render();
@@ -5985,6 +6350,7 @@ function wireUpdateBanner() {
 }
 
 async function checkForUpdate(silent = false) {
+  if (silent && (state.privacy.network.offline || state.privacy.network.updates === false)) return;
   if (state.upd.busy || state.upd.installing) return;
   const prevDismissedVer = state.upd.dismissed ? state.upd.dismissedVersion : null;
   if (!silent) {
@@ -5994,7 +6360,7 @@ async function checkForUpdate(silent = false) {
     state.upd.busy = true;
   }
   try {
-    const info = await invoke("check_update");
+    const info = await invoke("check_update", { automatic: silent });
     if (info?.available) {
       const keepDismissed = silent && !info.mandatory && prevDismissedVer && prevDismissedVer === info.version;
       state.upd = {
@@ -6062,18 +6428,32 @@ async function installAvailableUpdate() {
 }
 
 // ---------- router ----------
+let renderSequence = 0;
 async function render() {
+  const sequence = ++renderSequence;
+  const epoch = clientEpoch;
   const [page, param] = (location.hash || "#dashboard").slice(1).split("/");
   const fn = pages[page] || pages.dashboard;
   const navPage = page === "publish" || page === "detail" ? "dashboard" : page;
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === navPage));
+  const hidden = currentApp()?.hidden_sections || [];
+  document.querySelectorAll("#nav a").forEach(a => {
+    const key = a.dataset.page;
+    a.classList.toggle("active", key === navPage);
+    a.style.display = key !== navPage && OPTIONAL_SECTIONS.includes(key) && hidden.includes(key) ? "none" : "";
+  });
   const main = $("#main");
   try {
-    main.innerHTML = updateBannerHtml() + (await fn(param));
+    const body = await fn(param);
+    if (sequence !== renderSequence || epoch !== clientEpoch) return;
+    const badges = [state.privacy.locked && "locked",state.privacy.network.offline && "offline",state.privacy.temporary.length && "session"].filter(Boolean);
+    const status = badges.length && page !== "settings" ? `<div class="notice small"><a href="#settings">${badges.map(k=>esc(t("priv."+k))).join(" · ")}</a></div>` : "";
+    const inspect = currentApp() && page === "dashboard" ? `<div class="row" style="justify-content:flex-end"><a href="#inspect">${esc(t("inspect.title"))} →</a></div>` : "";
+    main.innerHTML = status + updateBannerHtml() + inspect + body;
     wireUpdateBanner();
     wire(page);
     updateNavBadges();
   } catch (e) {
+    if (sequence !== renderSequence || epoch !== clientEpoch) return;
     main.innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;
   }
 }

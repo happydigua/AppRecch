@@ -21,7 +21,8 @@ In the desktop app: **Stores & credentials → Import config file**.
       "android_package": "com.example.penny",
       "harmony_bundle": "com.example.penny",
       "ios_bundle_id": "com.example.penny",
-      "stores": ["huawei_harmony", "huawei_android", "oppo", "vivo", "tencent", "app_store", "google_play"],
+      "macos_bundle_id": "com.example.penny.mac",
+      "stores": ["huawei_harmony", "huawei_android", "oppo", "vivo", "tencent", "app_store", "mac_app_store", "google_play"],
       "store_ids": { "tencent": "1101234567" }
     }
   ],
@@ -88,11 +89,23 @@ Store accounts page with ＋); each app picks which account it uses.
 
 ### What importing does
 
-- Accounts are saved to AppRecch's local secrets file (`secrets.json` in the data folder, stored locally without file-level encryption), one entry per account. Existing accounts with the same name are replaced.
+- Accounts are saved to AppRecch's local secrets file (`secrets.json` in the data folder, unencrypted until local vault encryption is enabled), one entry per account. Existing accounts with the same name are replaced.
+- Use `macos_bundle_id` for a separate macOS app. Leaving it out falls back to `ios_bundle_id`. A Mac App Store upload uses a signed `.pkg`.
 - Apps are added to the local app list. An app with the same name or Android package is updated instead of duplicated.
 - `store_ids` holds the app's own id at stores that can't find it by package name alone: `tencent` (应用宝 app ID), `amazon` (Amazon App ID) and `microsoft` (Store ID). Ids already saved in the app are kept when the file leaves them out.
 - If anything has an error, nothing is saved.
-- Nothing is uploaded anywhere, and AppRecch does not keep the file.
+- Import resolves references locally and saves the selected entries. Online verification contacts the relevant provider. Keep the source file outside version control. See [privacy and recovery](privacy.md).
+
+### Preview a release
+
+The following flags apply to v0.1.18. Run `apprecch --json stores` and inspect `publishing` for accepted package kinds, submission, scheduling and listing capabilities. To read the encrypted local vault, start the command with `apprecch --unlock` in an interactive terminal. Never put a passphrase on the command line.
+
+- `--google-track production` is the default for Google Play. The other supported values are `qa` (internal), `alpha` and `beta`. Preview and execution use the same track. See [Google Play tracks](https://developers.google.com/android-publisher/tracks).
+- `--notes-locale ja-JP` selects the release notes locale where supported. On the desktop, the listing and media target can be chosen independently. Apple language codes follow the [App metadata specification](https://help.apple.com/asc/appsspec/en.lproj/static.html). Create a missing localization in the store before editing it.
+- `--at 2028-11-05T01:30-04:00` and `--at 2028-11-05T05:30Z` identify the same instant. Use minute precision. A time without a zone uses UTC+08:00 for compatibility. The desktop requires an explicit choice when a local time occurs twice. Schedule only supported stores.
+- An ordinary status lookup does not open a Play edit. A listing read can create a temporary edit, which can conflict with other work on that account. The desktop requests consent. If cleanup cannot be confirmed, check Play Console before proceeding. See [editing workflow](https://developers.google.com/android-publisher/edits) and [deleting an edit](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/delete).
+
+Omit `--confirm` to preview. If the store, package, account, release content or schedule changes, preview again. After an interrupted write, check the provider console and the local release receipt before deciding whether to send another request.
 
 ## For AI coding tools
 

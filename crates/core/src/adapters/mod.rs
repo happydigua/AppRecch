@@ -216,7 +216,7 @@ pub(crate) trait Adapter {
         _t: &dyn Transport,
         _info: &PackageInfo,
         _input: &ReleaseInput,
-        _done: &mut Vec<String>,
+        _done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         Err(("start".into(), StoreError::new(ErrorKind::Unsupported, "not supported")))
     }
@@ -374,7 +374,7 @@ pub(crate) fn release(
     store_id: &str,
     info: &PackageInfo,
     input: &ReleaseInput,
-    done: &mut Vec<String>,
+    done: &mut dyn crate::release::Progress,
 ) -> std::result::Result<Option<String>, (String, StoreError)> {
     let set_id = creds::set_for_store(store_id).ok_or_else(|| ("start".to_string(), StoreError::new(ErrorKind::Unsupported, store_id.to_string())))?;
     let v = load(vault, set_id).map_err(|e| ("start".to_string(), e))?;
@@ -441,6 +441,7 @@ fn load(vault: &dyn Vault, set_id: &str) -> Result<Values> {
 
 fn scrub(mut e: StoreError, v: &Values) -> StoreError {
     e.detail = creds::redact(&e.detail, v);
+    e.code=e.code.map(|c|creds::redact(&c,v));
     e
 }
 
@@ -507,6 +508,9 @@ pub fn query_with(
     package: &str,
     store_app_id: Option<&str>,
 ) -> Result<RemoteState> {
+    query_target(vault,t,store_id,package,store_app_id,"")
+}
+pub(crate) fn query_target(vault:&dyn Vault,t:&dyn Transport,store_id:&str,package:&str,store_app_id:Option<&str>,track:&str)->Result<RemoteState>{
     let set_id = creds::set_for_store(store_id).ok_or_else(|| {
         StoreError::new(
             ErrorKind::Unsupported,
@@ -514,7 +518,9 @@ pub fn query_with(
         )
     })?;
     let v = load(vault, set_id)?;
-    let a = build(store_id, v.clone()).map_err(|e| scrub(e, &v))?;
+    let a: Box<dyn Adapter> = if store_id=="google_play" && !track.is_empty() {
+        Box::new(google::Google::for_track(v.clone(),track)?)
+    } else {build(store_id, v.clone()).map_err(|e| scrub(e, &v))?};
     let mut s = a
         .query(
             t,
@@ -528,6 +534,13 @@ pub fn query_with(
     }
     s.raw_status = creds::redact(&s.raw_status, &v);
     s.reason = s.reason.map(|r| creds::redact(&r, &v));
+    if let Some(details)=&mut s.detail{
+        // Signed download links are ephemeral and must not end up in caches or diagnostics.
+        for url in [&mut details.icon_url,&mut details.privacy_url,&mut details.website] {
+            if url.as_deref().is_some_and(|u|u.contains('?') || u.contains('@') || u.contains('#')){*url=None;}
+        }
+        details.screenshots.retain(|u|!u.contains('?') && !u.contains('@') && !u.contains('#'));
+    }
     Ok(s)
 }
 
@@ -676,17 +689,16 @@ pub(crate) fn send(t: &dyn Transport, req: &crate::http::Request) -> Result<Resp
         .map_err(|e| StoreError::new(ErrorKind::Network, e))
 }
 
-/// Parse JSON or fail with the start of the body.
+/// A non-JSON response can echo authorization data or a signed URL.
 pub(crate) fn json_of(r: &Response, what: &str) -> Result<serde_json::Value> {
     r.json().ok_or_else(|| {
-        let snippet: String = r.text.chars().take(200).collect();
         StoreError::new(
             if r.status == 401 || r.status == 403 {
                 ErrorKind::AuthFailed
             } else {
                 ErrorKind::Api
             },
-            format!("{what}: HTTP {} {snippet}", r.status),
+            format!("{what}: HTTP {} (invalid JSON)", r.status),
         )
     })
 }
@@ -768,6 +780,15 @@ mod tests {
         let t = MockTransport::new(|_| MockTransport::ok("{}"));
         let e = query(&MemoryVault::default(), &t, "onestore", "com.example").unwrap_err();
         assert_eq!(e.kind, ErrorKind::Unsupported);
+    }
+
+    #[test]
+    fn malformed_response_does_not_echo_unstructured_content() {
+        let mut response = MockTransport::ok("private-fixture-body");
+        response.status = 401;
+        let e = json_of(&response, "auth").unwrap_err();
+        assert_eq!(e.kind, ErrorKind::AuthFailed);
+        assert!(!e.detail.contains("fixture"));
     }
 
     #[test]

@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · **🇰🇷 한국어** · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -43,22 +44,33 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 
 | 스토어 | 플랫폼 | 상태 / 반려 사유 | 업로드 및 제출 | 문구 / 미디어 동기화 | 비고 |
 | --- | --- | :---: | :---: | :---: | --- |
-| **App Store** | iOS | 지원 | 지원 (`.ipa`) | 지원 | Build Uploads API 직전송; 인증서/프로파일 관리 지원 |
-| **Mac App Store** | macOS | 지원 | 지원 (`.pkg`) | 지원 | App Store Connect API 키 공유 |
-| **Google Play** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Service Account JSON |
+| **App Store** | iOS | 상태만 제공 | 지원 (`.ipa`) | 지원 | Build Uploads API 직전송; 인증서/프로파일 관리 지원 |
+| **Mac App Store** | macOS | 상태만 제공 | 지원 (`.pkg`) | 지원 | App Store Connect API 키 공유 |
+| **Google Play** | Android | 상태만 제공 | 지원 (`.apk` / `.aab`) | 지원 | Service Account JSON |
 | **Huawei AppGallery (CN)** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | 지원 | 지원 (`.app`) | 지원 | AGC 자격 증명 공유 |
 | **Huawei AppGallery (Global)** | Android | 지원 | 지원 (`.apk` / `.aab`) | 지원 | AGC 자격 증명 공유 |
 | **Honor** | Android | 지원 | 지원 (`.apk`) | 지원 | Honor Publishing API |
-| **Xiaomi** | Android | 추론* | 지원 (`.apk`) | 아이콘 + 개인정보 URL 자동 재사용 | *Xiaomi `/dev/query`는 심사 상태를 반환하지 않아 로컬 기록으로 추론 |
+| **Xiaomi** | Android | 출시 버전 및 업데이트 가능 여부 | 지원 (`.apk`) | 아이콘 및 스크린샷 | 심사 결과는 콘솔에서 확인하세요. 버전 차이만으로 거절 여부를 알 수 없습니다. |
 | **OPPO** | Android | 지원 | 지원 (`.apk`) | 아이콘 및 스크린샷 | OPPO Publishing API |
-| **vivo** | Android | 지원 | 지원 (`.apk`) | 콘솔에서 수동 관리 | vivo Publishing API |
-| **Samsung Galaxy Store** | Android | 지원 | 지원 (`.apk`) | — | Seller Portal API |
-| **Amazon Appstore** | Android | 지원 | 지원 (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | 지원 | 지원 (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
-| **RuStore** | Android | 지원 | 지원 (`.apk`) | — | RuStore Public API |
-| **Tencent MyApp** | Android | 읽기 전용 | — | — | 어댑터 구현 완료, 실계정 검증 대기 |
+| **vivo** | Android | 상태 제공, 사유 미확인 | 지원 (`.apk`) | 콘솔에서 수동 관리 | vivo Publishing API |
+| **Meizu App Store** | Android | 상태만 제공 | 64비트 `.apk` 업데이트 | 출시와 함께 미디어 전송 | 콘솔에서 먼저 앱 생성 |
+| **Samsung Galaxy Store** | Android | 상태 제공, 사유 미확인 | 지원 (`.apk`) | 문구 및 미디어 | Seller Portal API |
+| **Amazon Appstore** | Android | 스토어 원문 | 지원 (`.apk`) | 문구 | App Submission API |
+| **Microsoft Store** | Windows | 지원 | 지원 (`.msix` / `.msixbundle` / `.appx`) | 문구 | Store Submission API |
+| **RuStore** | Android | 상태만 제공 | 지원 (`.apk`) | — | RuStore Public API |
+| **Tencent MyApp** | Android | 조회 전용, 미확인 | — | — | 어댑터 구현 완료, 실계정 검증 대기 |
 | **ONE store / GetApps Global** | Android | — | — | — | 공개 배포 API 없음 |
+
+---
+
+## 개인정보 및 네트워크
+
+온라인 작업은 선택한 서비스에 직접 연결됩니다. AppRecch 팀은 인증 정보를 보관하지 않습니다.
+
+**v0.1.18** · [개인정보 및 네트워크](../privacy.md) · [오프라인 패키지 검사](../store-release-audit.md)
+
+스토어 인증 정보를 이번 세션에서만 사용하거나 이 컴퓨터에 저장할 수 있습니다. 먼저 백업하세요. 12자 이상의 암호로 모든 고객의 저장된 자격 증명, 심사 자료 및 관리되는 서명 파일을 암호화합니다. 외부 원본과 기존 백업은 그대로 유지됩니다. 분실한 암호는 복구할 수 없습니다.
 
 ---
 

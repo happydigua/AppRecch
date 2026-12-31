@@ -2,8 +2,8 @@
 //! Docs: https://developer.amazon.com/docs/app-submission-api/overview.html
 //!
 //! Auth: a security profile's client ID and secret (scope
-//! `appstore::apps:readwrite`; Amazon offers no read-only scope, but this
-//! adapter only reads). There is no call to list apps; the API takes the
+//! `appstore::apps:readwrite`). Only an explicitly confirmed release may
+//! create an edit. There is no call to list apps. The API takes the
 //! App ID from the developer console, and per Amazon's spec may also accept
 //! the package name. Amazon does not document the values of an edit's
 //! `status`, so it is shown as-is and not mapped.
@@ -85,6 +85,50 @@ impl Amazon {
         Ok((j, etag))
     }
 
+    fn write_listing(
+        &self, t: &dyn Transport, package: &str, edit_id: &str, listing: &crate::metadata::Listing,
+    ) -> Result<()> {
+        let tok = self.auth(t)?;
+        for (lang, txt) in listing {
+            let url = format!("{API}/applications/{package}/edits/{edit_id}/listings/{lang}");
+            let (mut body, etag) = match self.get_with_etag(t, url.clone(), "get listing") {
+                Ok((current, tag)) if current.is_object() => (current, tag),
+                Ok(_) => return Err(StoreError::api("invalid_listing", "Cannot verify current Amazon listing")),
+                Err(e) if e.kind == ErrorKind::AppNotFound => (json!({}), None),
+                Err(e) => return Err(e),
+            };
+            body["language"] = json!(lang);
+            if let Some(v) = &txt.name {
+                body["title"] = json!(v);
+            }
+            if let Some(v) = &txt.short_description {
+                body["shortDescription"] = json!(v);
+            }
+            if let Some(v) = &txt.description {
+                body["fullDescription"] = json!(v);
+            }
+            if let Some(v) = &txt.release_notes {
+                body["recentChanges"] = json!(v);
+            }
+            let mut req = Request::with_method(crate::http::Method::Put, url)
+                .header("Authorization", &format!("Bearer {tok}"))
+                .header("Content-Type", "application/json")
+                .json(body);
+            if let Some(e) = etag {
+                req = req.header("If-Match", &e);
+            }
+            ok(&send(t, &req)?, "put listing")?;
+        }
+        Ok(())
+    }
+
+    fn existing_edit(&self, t: &dyn Transport, app_id: &str) -> Result<String> {
+        let edit = self.get(t, format!("{API}/applications/{app_id}/edits"), "edits")?;
+        str_of(&edit["id"]).filter(|id| !id.trim().is_empty()).ok_or_else(|| {
+            StoreError::api("no_open_edit", "Open an Amazon edit in the console before comparing listing text")
+        })
+    }
+
     fn ensure_edit(&self, t: &dyn Transport, app_id: &str) -> Result<(String, Option<String>)> {
         let (edit, etag) = self.get_with_etag(t, format!("{API}/applications/{app_id}/edits"), "edits")?;
         if let Some(id) = str_of(&edit["id"]) {
@@ -146,7 +190,7 @@ impl Adapter for Amazon {
     }
 
     fn get_listing(&self, t: &dyn Transport, package: &str) -> Result<crate::metadata::Listing> {
-        let (edit_id, _) = self.ensure_edit(t, package)?;
+        let edit_id = self.existing_edit(t, package)?;
         let j = self.get(
             t,
             format!("{API}/applications/{package}/edits/{edit_id}/listings"),
@@ -188,35 +232,8 @@ impl Adapter for Amazon {
     }
 
     fn put_listing(&self, t: &dyn Transport, package: &str, listing: &crate::metadata::Listing) -> Result<()> {
-        let (edit_id, _) = self.ensure_edit(t, package)?;
-        let tok = self.auth(t)?;
-        for (lang, txt) in listing {
-            let url = format!("{API}/applications/{package}/edits/{edit_id}/listings/{lang}");
-            let (cur, etag) = self.get_with_etag(t, url.clone(), "get listing").unwrap_or((json!({}), None));
-            let mut body = if cur.is_object() { cur } else { json!({}) };
-            body["language"] = json!(lang);
-            if let Some(v) = &txt.name {
-                body["title"] = json!(v);
-            }
-            if let Some(v) = &txt.short_description {
-                body["shortDescription"] = json!(v);
-            }
-            if let Some(v) = &txt.description {
-                body["fullDescription"] = json!(v);
-            }
-            if let Some(v) = &txt.release_notes {
-                body["recentChanges"] = json!(v);
-            }
-            let mut req = Request::with_method(crate::http::Method::Put, url)
-                .header("Authorization", &format!("Bearer {tok}"))
-                .header("Content-Type", "application/json")
-                .json(body);
-            if let Some(e) = etag {
-                req = req.header("If-Match", &e);
-            }
-            ok(&send(t, &req)?, "put listing")?;
-        }
-        Ok(())
+        let edit_id = self.existing_edit(t, package)?;
+        self.write_listing(t, package, &edit_id, listing)
     }
 
     fn release_calls(&self, info: &PackageInfo, input: &ReleaseInput) -> Result<Vec<PlannedCall>> {
@@ -235,7 +252,7 @@ impl Adapter for Amazon {
                 PlannedCall::new(
                     "notes",
                     "PUT",
-                    format!("{API}/applications/{}/edits/{{editId}}/listings/en-US", target),
+                    format!("{API}/applications/{}/edits/{{editId}}/listings/{}", target,input.language()),
                 )
                 .param("recentChanges", &input.notes),
             );
@@ -253,21 +270,26 @@ impl Adapter for Amazon {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let tok = self.auth(t).map_err(|e| ("auth".into(), e))?;
-        done.push("auth".into());
+        done.complete("auth")?;
         let app_id = input.store_app_id.as_deref().unwrap_or(&info.package);
         let (edit_id, edit_etag) = self.ensure_edit(t, app_id).map_err(|e| ("edit".into(), e))?;
-        done.push("edit".into());
+        done.complete("edit")?;
 
         let apks = self
             .get(t, format!("{API}/applications/{app_id}/edits/{edit_id}/apks"), "apks")
-            .unwrap_or_else(|_| json!([]));
-        let existing_apk_id = apks.as_array().and_then(|a| a.first()).and_then(|x| str_of(&x["id"]));
+            .map_err(at("check"))?;
+        let existing_apk_id = match apks.as_array().map(Vec::as_slice) {
+            Some([]) => None,
+            Some([apk]) => Some(str_of(&apk["id"]).filter(|id| !id.trim().is_empty())
+                .ok_or_else(|| ("check".into(), StoreError::api("no_apk_id", "Amazon APK identifier missing")))?),
+            _ => return Err(("check".into(), StoreError::api("ambiguous_apks", "Check Amazon APK selection in the console"))),
+        };
         if let Some(apk_id) = existing_apk_id {
             let apk_url = format!("{API}/applications/{app_id}/edits/{edit_id}/apks/{apk_id}");
-            let (_, apk_etag) = self.get_with_etag(t, apk_url.clone(), "get apk").unwrap_or((json!({}), None));
+            let (_, apk_etag) = self.get_with_etag(t, apk_url.clone(), "get apk").map_err(at("check"))?;
             let mut ureq = Request::with_method(crate::http::Method::Put, format!("{apk_url}/replace"))
                 .header("Authorization", &format!("Bearer {tok}"))
                 .header("Content-Type", "application/vnd.android.package-archive")
@@ -287,19 +309,19 @@ impl Adapter for Amazon {
             ok(&send(t, &ureq).map_err(|e| ("upload".into(), e))?, "upload apk")
                 .map_err(|e| ("upload".into(), e))?;
         }
-        done.push("upload".into());
+        done.complete("upload")?;
 
         if !input.notes.is_empty() {
             let mut m = crate::metadata::Listing::new();
             m.insert(
-                "en-US".into(),
+                input.language().into(),
                 crate::metadata::Text {
                     release_notes: Some(input.notes.clone()),
                     ..Default::default()
                 },
             );
-            let _ = self.put_listing(t, app_id, &m);
-            done.push("notes".into());
+            self.write_listing(t, app_id, &edit_id, &m).map_err(at("notes"))?;
+            done.complete("notes")?;
         }
 
         let mut creq = Request::post(format!("{API}/applications/{app_id}/edits/{edit_id}/commit"))
@@ -309,7 +331,7 @@ impl Adapter for Amazon {
         }
         ok(&send(t, &creq).map_err(|e| ("submit".into(), e))?, "commit edit")
             .map_err(|e| ("submit".into(), e))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(edit_id))
     }
 }
@@ -371,6 +393,78 @@ mod tests {
     }
 
     #[test]
+    fn listing_reads_use_the_amazon_id_and_never_create_an_edit() {
+        let app = crate::apps::App {
+            android_package: "org.example.app".into(),
+            store_ids: [("amazon".into(), "store-id".into())].into(),
+            ..Default::default()
+        };
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/token") {
+                return MockTransport::ok(r#"{"access_token":"mock"}"#);
+            }
+            assert!(req.url.ends_with("/applications/store-id/edits"));
+            assert_eq!(req.method, crate::http::Method::Get);
+            MockTransport::ok("")
+        });
+        let err = crate::metadata::pull(&creds(), &t, &app, "amazon", false).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("no_open_edit"));
+        assert_eq!(t.requests.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn failed_listing_read_never_writes_an_empty_replacement() {
+        let adapter = Amazon::new(creds().load("amazon").unwrap().unwrap());
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/token") {
+                return MockTransport::ok(r#"{"access_token":"mock"}"#);
+            }
+            assert_eq!(req.method, crate::http::Method::Get);
+            if req.url.ends_with("/edits") {
+                return MockTransport::ok(r#"{"id":"edit-id"}"#);
+            }
+            crate::http::Response { status: 503, text: "{}".into(), headers: vec![] }
+        });
+        let listing = [("en-US".into(), crate::metadata::Text::default())].into();
+        assert!(adapter.put_listing(&t, "store-id", &listing).is_err());
+    }
+
+    #[test]
+    fn ambiguous_apk_or_failed_notes_stop_before_commit() {
+        for (apks, stop_at) in [
+            (r#"[{"id":"one"},{"id":"two"}]"#, "check"), ("[{}]", "check"), ("[]", "notes"),
+        ] {
+            let t = MockTransport::new(move |req| {
+                if req.url.ends_with("/token") {
+                    return MockTransport::ok(r#"{"access_token":"mock"}"#);
+                }
+                if req.url.ends_with("/edits") {
+                    return MockTransport::ok(r#"{"id":"edit"}"#);
+                }
+                if req.url.ends_with("/apks") {
+                    return MockTransport::ok(apks);
+                }
+                assert_eq!(stop_at, "notes", "must not upload an ambiguous package");
+                if req.url.ends_with("/apks/upload") {
+                    return MockTransport::ok("{}");
+                }
+                assert!(req.url.ends_with("/edits/edit/listings/en-US"), "must not commit after a failure");
+                if req.method == crate::http::Method::Get {
+                    return MockTransport::ok("{}");
+                }
+                crate::http::Response { status: 503, text: "{}".into(), headers: vec![] }
+            });
+            let adapter = Amazon::new(creds().load("amazon").unwrap().unwrap());
+            let input = ReleaseInput { store:"amazon".into(), store_app_id: Some("store-id".into()), notes: "Update".into(), ..Default::default() };
+            let mut done = vec![];
+            let err = adapter.release(&t, &PackageInfo::default(), &input, &mut done).unwrap_err();
+            assert_eq!(err.0, stop_at);
+            assert!(!done.iter().any(|step| step == "notes" || step == "submit"));
+            assert_eq!(t.requests.lock().unwrap().iter().filter(|r| r.url.ends_with("/edits")).count(), 1);
+        }
+    }
+
+    #[test]
     fn preview_and_execute_use_store_id() {
         let adapter = Amazon::new(creds().load("amazon").unwrap().unwrap());
         let info = PackageInfo {
@@ -397,4 +491,21 @@ mod tests {
         assert!(adapter.release(&t, &info, &input, &mut vec![]).is_err());
         assert!(t.requests.lock().unwrap().len() > 1);
     }
+
+    #[test]
+    fn lost_commit_reply_never_repeats_the_edit() {
+        let t=MockTransport::new(|req|{
+            if req.url.ends_with("/token"){ return MockTransport::ok(r#"{"access_token":"mock"}"#) }
+            if req.url.ends_with("/edits"){ return MockTransport::ok(r#"{"id":"edit"}"#) }
+            if req.url.ends_with("/apks"){ return MockTransport::ok("[]") }
+            assert!(req.url.ends_with("/apks/upload") || req.url.ends_with("/commit") || req.url.ends_with("/listings/fr-FR"));
+            MockTransport::ok("{}")
+        });
+        let adapter=Amazon::new(creds().load("amazon").unwrap().unwrap());
+        let info=testutil::package("example.apk","org.example.app",42);
+        let input=ReleaseInput{store_app_id:Some("demo".into()),notes_locale:"fr-FR".into(),..testutil::input("amazon","Bonjour")};
+        adapter.release(&t,&info,&input,&mut vec![]).unwrap();
+        t.lose_final_reply(|wire,progress|adapter.release(wire,&info,&input,progress));
+    }
+
 }

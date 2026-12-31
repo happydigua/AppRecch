@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](docs/downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](LICENSE)
 
 [🇨🇳 简体中文](README.md) · **🇺🇸 English** · [繁體中文](docs/i18n/README.zh-TW.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇮🇹 Italiano](docs/i18n/README.it.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇧🇷 Português](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇹🇷 Türkçe](docs/i18n/README.tr.md) · [🇵🇱 Polski](docs/i18n/README.pl.md) · [🇨🇿 Čeština](docs/i18n/README.cs.md) · [🇸🇦 العربية](docs/i18n/README.ar.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
@@ -20,7 +21,7 @@
 
 <br />
 
-AppRecch is a **local-first, zero-server** release manager. Point it at your build folder once, and ship `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, and `.msix` packages to **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, and RuStore** — all from one streamlined pipeline.
+AppRecch is a **local-first, zero-server** release manager. Point it at your build folder once, and ship `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, and `.msix` packages to **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Meizu, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, and RuStore** — all from one streamlined pipeline.
 
 ---
 
@@ -55,39 +56,44 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
 
 ## Supported Stores
 
-AppRecch is honest about what each store's official API actually supports. Where an API cannot report review status or withdraw a submission, AppRecch states it clearly and links straight to the store console.
+The table describes the 15 publishing channels implemented in AppRecch. Some support updates to existing apps only. Review status, rejection details and media support vary independently. See the [channel audit](docs/store-release-audit.md) (Chinese).
 
 | Store | Platform | Status & Reason | Upload & Submit | Listings / Media Sync | Notes |
 | --- | --- | :---: | :---: | :---: | --- |
-| **App Store** | iOS | Yes | Yes (`.ipa`) | Yes | Direct Build Uploads API (no Transporter); also manages certs & profiles |
-| **Mac App Store** | macOS | Yes | Yes (`.pkg`) | Yes | Shares App Store Connect API key |
-| **Google Play** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Service account JSON |
+| **App Store** | iOS | Status only | Yes (`.ipa`) | Yes | Direct Build Uploads API (no Transporter); also manages certs & profiles |
+| **Mac App Store** | macOS | Status only | Yes (`.pkg`) | Yes | Shares App Store Connect API key |
+| **Google Play** | Android | Status only | Yes (`.apk` / `.aab`) | Yes | Service account JSON |
 | **Huawei AppGallery (CN)** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Publishing API v2 |
 | **Huawei HarmonyOS** | HarmonyOS | Yes | Yes (`.app`) | Yes | Same AGC credentials |
 | **Huawei AppGallery (Global)** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Same AGC credentials |
 | **Honor** | Android | Yes | Yes (`.apk`) | Yes | Honor Developer Publishing API |
-| **Xiaomi** | Android | Partial* | Yes (`.apk`) | Icon + auto privacy URL | *Xiaomi's `/dev/query` returns only update eligibility; AppRecch infers outcomes from local release history |
+| **Xiaomi** | Android | Live version and update eligibility | Yes (`.apk`) | Icon and screenshots | Check the review result in the console. A version gap alone cannot establish rejection. |
 | **OPPO** | Android | Yes | Yes (`.apk`) | Icon & screenshots | OPPO Open Platform Publishing API |
-| **vivo** | Android | Yes | Yes (`.apk`) | Console-only media | vivo Open Platform Publishing API |
-| **Samsung Galaxy Store** | Android | Yes | Yes (`.apk`) | — | Seller Portal API |
-| **Amazon Appstore** | Android | Yes | Yes (`.apk`) | — | App Submission API |
-| **Microsoft Store** | Windows | Yes | Yes (`.msix` / `.msixbundle` / `.appx`) | — | Store Submission API |
-| **RuStore** | Android | Yes | Yes (`.apk`) | — | RuStore Public API |
-| **Tencent MyApp** | Android | Read-only | — | — | Adapter ready; pending real-account verification |
+| **vivo** | Android | Status, reason unverified | Yes (`.apk`) | Console-only media | vivo Open Platform Publishing API |
+| **Meizu App Store** | Android | Status only | Update a 64-bit `.apk` | Media with release | Create the app in the console first |
+| **Samsung Galaxy Store** | Android | Status, reason unverified | Yes (`.apk`) | Text and media | Seller Portal API |
+| **Amazon Appstore** | Android | Raw store response | Yes (`.apk`) | Text | App Submission API |
+| **Microsoft Store** | Windows | Yes | Yes (`.msix` / `.msixbundle` / `.appx`) | Text | Store Submission API |
+| **RuStore** | Android | Status only | Yes (`.apk`) | — | RuStore Public API |
+| **Tencent MyApp** | Android | Query only, unverified | — | — | Adapter ready; pending real-account verification |
 | **ONE store / GetApps Global** | Android | — | — | — | Listed in capability matrix; no public publishing API |
 
 ---
 
 ## Security & Privacy Model
 
+**v0.1.18** includes offline package checks without an account, session-only store access, optional local vault encryption and network controls. See [privacy and recovery](docs/privacy.md) and the [store-by-store audit](docs/store-release-audit.md).
+
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
-- **Private files**. Store credentials and saved reviewer details live in a local, unencrypted `secrets.json` file. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
+- **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
 - **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
 - **MCP** exposes nine read-only tools. Clients can see business data including names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
 
 ---
 
 ## Quick Start
+
+[Choose an installer and verify its source](docs/downloads.md#installers)
 
 > Use an [official installer](https://github.com/happydigua/AppRecch/releases/latest) and the bundled CLI available in desktop settings. The source build instructions below are for verification only.
 
@@ -171,6 +177,8 @@ For **Cursor, Windsurf, Trae, Kiro, CodeBuddy**, or other MCP-compatible editors
 ---
 
 ## Repository Layout
+
+See the [product roadmap](docs/product-roadmap.md) for desktop priorities, current capabilities and acceptance criteria. The roadmap includes an English overview and a detailed plan in Chinese.
 
 ```text
 crates/core      Store adapters, package parser, pre-check engine, release & signing core

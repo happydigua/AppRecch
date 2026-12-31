@@ -382,6 +382,15 @@ fn apple_locale(lang: &str) -> &str {
     match lang {
         "zh-CN" | "zh_CN" => "zh-Hans",
         "zh-TW" | "zh_TW" => "zh-Hant",
+        "it-IT" => "it",
+        "ja-JP" => "ja",
+        "ko-KR" => "ko",
+        "ru-RU" => "ru",
+        "tr-TR" => "tr",
+        "id-ID" => "id",
+        "vi-VN" => "vi",
+        "pl-PL" => "pl",
+        "cs-CZ" => "cs",
         other => other,
     }
 }
@@ -390,8 +399,27 @@ fn canonical_locale(loc: &str) -> String {
     match loc {
         "zh-Hans" | "zh-Hans-CN" => "zh-CN".into(),
         "zh-Hant" | "zh-Hant-TW" => "zh-TW".into(),
+        "it" => "it-IT".into(),
+        "ja" => "ja-JP".into(),
+        "ko" => "ko-KR".into(),
+        "ru" => "ru-RU".into(),
+        "tr" => "tr-TR".into(),
+        "id" => "id-ID".into(),
+        "vi" => "vi-VN".into(),
+        "pl" => "pl-PL".into(),
+        "cs" => "cs-CZ".into(),
         other => other.into(),
     }
+}
+
+// Never use the first language as a substitute when changing store data.
+fn localization_id<'a>(locs: &'a [Value], lang: &str) -> Result<&'a str> {
+    let want = canonical_locale(apple_locale(lang));
+    let mut ids = locs.iter().filter(|l| l["attributes"]["locale"].as_str()
+        .is_some_and(|raw| canonical_locale(raw) == want));
+    let id = ids.next().and_then(|l| l["id"].as_str()).filter(|id| !id.is_empty());
+    id.filter(|_| ids.next().is_none()).ok_or_else(||
+        StoreError::new(ErrorKind::Local, format!("App Store: missing or ambiguous localization {want}")))
 }
 
 impl Adapter for Apple {
@@ -655,7 +683,7 @@ impl Adapter for Apple {
         let vid = v["id"].as_str().unwrap_or_default();
         let lj = self.get(
             t,
-            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "20"),
+            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "50"),
             "appStoreVersionLocalizations",
         )?;
         let mut out = crate::metadata::Listing::new();
@@ -711,24 +739,19 @@ impl Adapter for Apple {
         let v = versions
             .iter()
             .find(|v| matches!(v["attributes"]["appVersionState"].as_str(), Some("PREPARE_FOR_SUBMISSION" | "DEVELOPER_REJECTED" | "METADATA_REJECTED")))
-            .or_else(|| versions.iter().max_by_key(|v| v["attributes"]["createdDate"].as_str().unwrap_or("")))
             .ok_or_else(|| StoreError::new(ErrorKind::Local, "App Store 上没有可编辑的版本"))?;
         let vid = v["id"].as_str().unwrap_or_default();
         let lj = self.get(
             t,
-            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "20"),
+            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "50"),
             "appStoreVersionLocalizations",
         )?;
         let locs = lj["data"].as_array().cloned().unwrap_or_default();
-        for (lang, text) in listing {
-            let want = apple_locale(lang);
-            let Some(loc) = locs.iter().find(|l| {
-                l["attributes"]["locale"].as_str() == Some(want)
-                    || canonical_locale(l["attributes"]["locale"].as_str().unwrap_or("")) == *lang
-            }) else {
-                continue;
-            };
-            let loc_id = loc["id"].as_str().unwrap_or_default();
+        // Validate the entire set before issuing the first PATCH.
+        let targets = listing.iter().map(|(lang, text)| {
+            localization_id(&locs, lang).map(|id| (id, text))
+        }).collect::<Result<Vec<_>>>()?;
+        for (loc_id, text) in targets {
             let mut attrs = serde_json::Map::new();
             if let Some(v) = &text.short_description {
                 attrs.insert("promotionalText".into(), json!(v));
@@ -810,17 +833,11 @@ impl Adapter for Apple {
         let vid = v["id"].as_str().unwrap_or_default();
         let lj = self.get(
             t,
-            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "20"),
+            Request::get(format!("{API}/appStoreVersions/{vid}/appStoreVersionLocalizations")).query("limit", "50"),
             "appStoreVersionLocalizations",
         )?;
         let locs = lj["data"].as_array().cloned().unwrap_or_default();
-        let want = apple_locale(lang);
-        let loc = locs
-            .iter()
-            .find(|l| l["attributes"]["locale"].as_str() == Some(want))
-            .or_else(|| locs.first())
-            .ok_or_else(|| StoreError::new(ErrorKind::Local, format!("App Store 版本中未找到语言 {want}")))?;
-        let loc_id = loc["id"].as_str().unwrap_or_default();
+        let loc_id = localization_id(&locs, lang)?;
 
         let display_type = if self.platform == "MAC_OS" { "APP_DESKTOP" } else { "APP_IPHONE_67" };
         let sj = self.get(
@@ -862,24 +879,22 @@ impl Adapter for Apple {
 
         // Clear existing screenshots in this display set before uploading replacements
         // so stale/cropped screenshots do not accumulate alongside the new ones.
-        if let Ok(existing_shots) = self.get(
+        let existing_shots = self.get(
             t,
             Request::get(format!("{API}/appScreenshotSets/{set_id}/appScreenshots")).query("limit", "50"),
             "list appScreenshots",
-        ) {
-            if let Some(arr) = existing_shots["data"].as_array() {
-                for old in arr {
-                    if let Some(old_id) = old["id"].as_str() {
-                        let tok = self.token()?;
-                        let dreq = Request::with_method(
-                            crate::http::Method::Delete,
-                            format!("{API}/appScreenshots/{old_id}"),
-                        )
-                        .header("Authorization", &format!("Bearer {tok}"));
-                        let _ = ok(&send(t, &dreq)?, "delete appScreenshot");
-                    }
-                }
-            }
+        )?;
+        let old_ids = existing_shots["data"].as_array()
+            .and_then(|rows| rows.iter().map(|old| old["id"].as_str()).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| StoreError::api("invalid_screenshots", "Cannot verify existing Apple screenshots"))?;
+        for old_id in old_ids {
+            let tok = self.token()?;
+            let dreq = Request::with_method(
+                crate::http::Method::Delete,
+                format!("{API}/appScreenshots/{old_id}"),
+            )
+            .header("Authorization", &format!("Bearer {tok}"));
+            ok(&send(t, &dreq)?, "delete appScreenshot")?;
         }
 
         for sc in screenshots {
@@ -991,13 +1006,13 @@ impl Adapter for Apple {
         t: &dyn Transport,
         info: &PackageInfo,
         input: &ReleaseInput,
-        done: &mut Vec<String>,
+        done: &mut dyn crate::release::Progress,
     ) -> std::result::Result<Option<String>, (String, StoreError)> {
         let (app_id, _) = self.find_app(t, &info.package).map_err(|e| ("app_id".into(), e))?;
-        done.push("app_id".into());
+        done.complete("app_id")?;
 
         let existing_build = self.find_valid_build(t, &app_id, info).map_err(|e| ("check".into(), e))?;
-        done.push("check".into());
+        done.complete("check")?;
 
         let build_id = if let Some(bid) = existing_build {
             bid
@@ -1005,7 +1020,7 @@ impl Adapter for Apple {
             let uploaded = self
                 .upload_build(t, &app_id, info)
                 .map_err(|e| ("upload".into(), e))?;
-            done.push("upload".into());
+            done.complete("upload")?;
             match uploaded {
                 Some(bid) => bid,
                 None => {
@@ -1052,7 +1067,7 @@ impl Adapter for Apple {
                 ),
             ));
         }
-        done.push("compliance".into());
+        done.complete("compliance")?;
 
         let vj = self
             .get(
@@ -1077,7 +1092,7 @@ impl Adapter for Apple {
             })?;
             let cur_ver = v["attributes"]["versionString"].as_str().unwrap_or("");
             if let Some(want_ver) = info.version_name.as_deref().filter(|s| !s.is_empty() && *s != cur_ver) {
-                let _ = self.send_json(
+                self.send_json(
                     t,
                     crate::http::Method::Patch,
                     format!("{API}/appStoreVersions/{vid}"),
@@ -1089,7 +1104,7 @@ impl Adapter for Apple {
                         }
                     }),
                     "update versionString",
-                );
+                ).map_err(|e| ("draft".into(), e))?;
             }
             vid
         } else {
@@ -1113,7 +1128,7 @@ impl Adapter for Apple {
                 ("draft".into(), StoreError::api("no_version", "create appStoreVersion: missing id"))
             })?
         };
-        done.push("draft".into());
+        done.complete("draft")?;
 
         let bind_body = json!({
             "data": { "type": "builds", "id": build_id }
@@ -1126,39 +1141,36 @@ impl Adapter for Apple {
             "bind build",
         )
         .map_err(|e| ("bind".into(), e))?;
-        done.push("bind".into());
+        done.complete("bind")?;
 
         if !input.notes.is_empty() {
-            if let Ok(lj) = self.get(
+            let lj = self.get(
                 t,
                 Request::get(format!("{API}/appStoreVersions/{version_id}/appStoreVersionLocalizations"))
-                    .query("limit", "20"),
+                    .query("limit", "50"),
                 "localizations",
-            ) {
-                let locs = lj["data"].as_array().cloned().unwrap_or_default();
-                let loc = locs
-                    .iter()
-                    .find(|l| l["attributes"]["locale"].as_str() == Some("zh-Hans"))
-                    .or_else(|| locs.first());
-                if let Some(loc_id) = loc.and_then(|l| str_of(&l["id"])) {
-                    let nbody = json!({
-                        "data": {
-                            "type": "appStoreVersionLocalizations",
-                            "id": loc_id,
-                            "attributes": { "whatsNew": input.notes }
-                        }
-                    });
-                    self.send_json(
-                        t,
-                        crate::http::Method::Patch,
-                        format!("{API}/appStoreVersionLocalizations/{loc_id}"),
-                        nbody,
-                        "whatsNew",
-                    )
-                    .map_err(|e| ("notes".into(), e))?;
-                    done.push("notes".into());
+            ).map_err(|e| ("notes".into(), e))?;
+            let locs = lj["data"].as_array().cloned().unwrap_or_default();
+            let loc_id = locs.iter()
+                .find(|l| l["attributes"]["locale"].as_str().is_some_and(|v|canonical_locale(v)==canonical_locale(apple_locale(input.language()))))
+                .and_then(|l| str_of(&l["id"]))
+                .ok_or_else(|| ("notes".into(), StoreError::api("missing_locale", "No Apple locale for release notes")))?;
+            let nbody = json!({
+                "data": {
+                    "type": "appStoreVersionLocalizations",
+                    "id": loc_id,
+                    "attributes": { "whatsNew": input.notes }
                 }
-            }
+            });
+            self.send_json(
+                t,
+                crate::http::Method::Patch,
+                format!("{API}/appStoreVersionLocalizations/{loc_id}"),
+                nbody,
+                "whatsNew",
+            )
+            .map_err(|e| ("notes".into(), e))?;
+            done.complete("notes")?;
         }
 
         let ri = input.review_info.normalized();
@@ -1231,7 +1243,7 @@ impl Adapter for Apple {
                 )
                 .map_err(|e| ("review_info".into(), e))?;
             }
-            done.push("review_info".into());
+            done.complete("review_info")?;
         }
 
         let rsub = self
@@ -1284,7 +1296,7 @@ impl Adapter for Apple {
             "submit reviewSubmission",
         )
         .map_err(|e| ("submit".into(), e))?;
-        done.push("submit".into());
+        done.complete("submit")?;
         Ok(Some(rsub_id))
     }
 }
@@ -1430,24 +1442,86 @@ mod tests {
 
     #[test]
     fn release_uploads_ipa_via_build_uploads_api() {
-        upload_with_compliance(true)
+        upload_with_compliance(true, None)
     }
 
     #[test]
     fn unknown_compliance_does_not_declare_or_submit() {
-        upload_with_compliance(false)
+        upload_with_compliance(false, None)
     }
 
-    fn upload_with_compliance(known: bool) {
+    #[test]
+    fn failed_version_change_or_missing_locale_prevents_submission() {
+        upload_with_compliance(true, Some("draft"));
+        upload_with_compliance(true, Some("notes"));
+    }
+
+    fn upload_with_compliance(known: bool, fail: Option<&'static str>) {
+        upload_for_platform(known, fail, "IOS");
+    }
+
+    #[test]
+    fn writes_use_only_the_requested_localization() {
+        let locs = [
+            json!({"id":"en","attributes":{"locale":"en-US"}}),
+            json!({"id":"jp","attributes":{"locale":"ja"}}),
+            json!({"id":"tw","attributes":{"locale":"zh-Hant-TW"}}),
+        ];
+        assert_eq!(localization_id(&locs, "ja-JP").unwrap(), "jp");
+        assert_eq!(localization_id(&locs, "zh-TW").unwrap(), "tw");
+        assert!(localization_id(&locs, "en-GB").is_err());
+        assert!(localization_id(&[locs[0].clone(), locs[0].clone()], "en-US").is_err());
+        let d = tmp("target-locale");
+        let adapter = Apple::new(creds(&d).load("apple").unwrap().unwrap(), "IOS");
+        let t = MockTransport::new(|req| {
+            if req.url.ends_with("/apps") {
+                MockTransport::ok(r#"{"data":[{"id":"987","attributes":{"bundleId":"com.example.app"}}]}"#)
+            } else if req.url.ends_with("/appStoreVersions") {
+                MockTransport::ok(r#"{"data":[{"id":"draft","attributes":{"appVersionState":"PREPARE_FOR_SUBMISSION"}}]}"#)
+            } else if req.url.ends_with("/appStoreVersionLocalizations") {
+                MockTransport::ok(r#"{"data":[{"id":"en","attributes":{"locale":"en-US"}}]}"#)
+            } else {
+                panic!("must not edit any language or touch screenshots")
+            }
+        });
+        let text = crate::metadata::Text { description: Some("sample".into()), ..Default::default() };
+        let listing = [("en-US".into(), text.clone()), ("ja-JP".into(), text)].into_iter().collect();
+        assert!(adapter.put_listing(&t, "com.example.app", &listing).is_err());
+        let shot = serde_json::from_value(json!({"name":"test","path":"test","size":8,
+            "width":100,"height":100,"orientation":"square","format":"png","sha256":"test"})).unwrap();
+        assert!(adapter.put_media(&t, "com.example.app", "ja-JP", None, &[shot]).is_err());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn mac_app_store_submission_and_lost_reply() {
+        upload_for_platform(true, None, "MAC_OS");
+    }
+
+    fn upload_for_platform(known: bool, fail: Option<&'static str>, platform: &'static str) {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let d = tmp(if known { "upload" } else { "compliance" });
-        let ipa_path = d.join("demo.ipa");
+        let mac = platform == "MAC_OS";
+        let d = tmp(if mac { "mac-upload" } else { fail.unwrap_or(if known { "upload" } else { "compliance" }) });
+        let name = if mac { "demo.pkg" } else { "demo.ipa" };
+        let ipa_path = d.join(name);
         let payload = b"0123456789ABCDEF";
         std::fs::write(&ipa_path, payload).unwrap();
         let expected_md5 = hex::encode(md5::Md5::digest(payload));
         let builds_calls = AtomicUsize::new(0);
 
         let t = MockTransport::new(move |req| {
+            if fail.is_some() {
+                assert!(!req.url.contains("/reviewSubmission"), "must stop before review");
+            }
+            if fail == Some("draft") && req.url.ends_with("/apps/987/appStoreVersions") {
+                return MockTransport::ok(r#"{"data":[{"id":"old","attributes":{"versionString":"1.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}"#);
+            }
+            if fail == Some("draft") && req.url.ends_with("/appStoreVersions/old") {
+                return crate::http::Response { status: 409, text: "{}".into(), headers: vec![] };
+            }
+            if fail == Some("notes") && req.url.ends_with("/appStoreVersionLocalizations") {
+                return MockTransport::ok(r#"{"data":[]}"#);
+            }
             if req.url.ends_with("/apps") {
                 MockTransport::ok(r#"{"data":[{"type":"apps","id":"987","attributes":{"bundleId":"com.example.app","name":"Demo"}}]}"#)
             } else if req.url.ends_with("/builds") {
@@ -1455,7 +1529,7 @@ mod tests {
                     MockTransport::ok(r#"{"data":[]}"#)
                 } else {
                     MockTransport::ok(
-                        r#"{"data":[{"type":"builds","id":"b-new","attributes":{"version":"42","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"id":"pre"}}}}],"included":[{"type":"preReleaseVersions","id":"pre","attributes":{"version":"1.2.15","platform":"IOS"}}]}"#,
+                        &r#"{"data":[{"type":"builds","id":"b-new","attributes":{"version":"42","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"id":"pre"}}}}],"included":[{"type":"preReleaseVersions","id":"pre","attributes":{"version":"1.2.15","platform":"IOS"}}]}"#.replace("IOS", platform),
                     )
                 }
             } else if req.url.ends_with("/buildUploads") && req.method == crate::http::Method::Post {
@@ -1505,9 +1579,9 @@ mod tests {
 
         let info = PackageInfo {
             path: ipa_path.display().to_string(),
-            file_name: "demo.ipa".into(),
-            kind: crate::package::Kind::Ipa,
-            platform: "ios".into(),
+            file_name: name.into(),
+            kind: if mac { crate::package::Kind::Pkg } else { crate::package::Kind::Ipa },
+            platform: if mac { "macos" } else { "ios" }.into(),
             size: payload.len() as u64,
             package: "com.example.app".into(),
             version_name: Some("1.2.15".into()),
@@ -1519,8 +1593,14 @@ mod tests {
             ..Default::default()
         };
         let mut done = vec![];
-        let adapter = Apple::new(creds(&d).load("apple").unwrap().unwrap(), "IOS");
+        let adapter = Apple::new(creds(&d).load("apple").unwrap().unwrap(), platform);
         let result = adapter.release(&t, &info, &input, &mut done);
+        if let Some(stage) = fail {
+            assert_eq!(result.unwrap_err().0, stage);
+            assert!(!done.iter().any(|step| step == "submit"));
+            let _ = std::fs::remove_dir_all(d);
+            return;
+        }
         if !known {
             assert_eq!(result.unwrap_err().0, "compliance");
             assert!(t.requests.lock().unwrap().last().unwrap().url.ends_with("/builds/b-new"));
@@ -1528,6 +1608,7 @@ mod tests {
             return;
         }
         let sub_id = result.unwrap();
+        t.lose_final_reply(|wire,progress|adapter.release(wire,&info,&input,progress));
         assert_eq!(sub_id.as_deref(), Some("rs-1"));
         assert!(done.contains(&"upload".to_string()));
         assert!(done.contains(&"submit".to_string()));

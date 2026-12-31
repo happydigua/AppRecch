@@ -108,6 +108,11 @@ pub(crate) fn secret_id(id: &str) -> String {
     format!("signing.{id}")
 }
 
+/// A generated private key belongs to the same protection domain as imported keys.
+pub fn save_managed_key(path:&Path, data:&[u8])->Result<(),String>{
+    crate::protection::export(path,data)
+}
+
 /// Where the vault keeps its copy of an item's file.
 pub fn stored_file(dir: &Path, item: &Item) -> PathBuf {
     let ext = Path::new(&item.file_name)
@@ -443,7 +448,7 @@ pub fn add_bytes(
         item.label = l.to_string();
     }
     let file=stored_file(dir,&item);
-    crate::private::export(&file,bytes)?;
+    crate::protection::export(&file,bytes)?;
     if let Some(pw) = password.filter(|p| !p.is_empty()) {
         let mut v = Values::new();
         v.insert("password".into(), pw.to_string());
@@ -477,12 +482,6 @@ pub fn stored_path(dir: &Path, item: &Item) -> PathBuf {
     stored_file(dir, item)
 }
 
-/// Returns the saved password for a signing item, if one was stored.
-pub fn get_password(vault: &dyn Vault, id: &str) -> Result<Option<String>, String> {
-    let vals = vault.load(&secret_id(id))?;
-    Ok(vals.and_then(|v| v.get("password").cloned()).filter(|s| !s.is_empty()))
-}
-
 /// Validates (for keystores/pkcs12) and saves/updates the password for an existing signing item.
 pub fn set_password(dir: &Path, vault: &dyn Vault, id: &str, password: &str) -> Result<Vec<Item>, String> {
     let pw = password.trim();
@@ -494,7 +493,7 @@ pub fn set_password(dir: &Path, vault: &dyn Vault, id: &str, password: &str) -> 
     let it = items.iter_mut().find(|i| i.id == id).ok_or("no such item")?;
     let path = stored_file(dir, it);
     if path.is_file() && matches!(it.kind, Kind::Keystore | Kind::Pkcs12) {
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = crate::protection::read(&path)?;
         let checked = inspect_bytes(&it.file_name, &bytes, Some(pw))?;
         if !checked.certs.is_empty() {
             it.certs = checked.certs;
@@ -518,6 +517,7 @@ pub fn remove(dir: &Path, vault: &dyn Vault, id: &str) -> Result<Vec<Item>, Stri
         return Err("no such item".into());
     };
     let it = items.remove(i);
+    vault.stored(&secret_id(id))?;
     for path in [stored_file(dir,&it), dir.join("files").join(format!("{}.key.pem",it.id))] {
         if let Err(e)=std::fs::remove_file(path){if e.kind()!=std::io::ErrorKind::NotFound{return Err(e.to_string());}}
     }
@@ -544,7 +544,7 @@ pub(crate) fn pack(dir: &Path, vault: &dyn Vault) -> (Vec<Packed>, Vec<String>) 
     let mut out = vec![];
     let mut warnings = vec![];
     for item in list(dir) {
-        match std::fs::read(stored_file(dir, &item)) {
+        match crate::protection::read(&stored_file(dir, &item)) {
             Ok(bytes) => {
                 let password = vault
                     .stored(&secret_id(&item.id))
@@ -553,7 +553,7 @@ pub(crate) fn pack(dir: &Path, vault: &dyn Vault) -> (Vec<Packed>, Vec<String>) 
                     .and_then(|v| v.get("password").cloned());
                 let pair=dir.join("files").join(format!("{}.key.pem",item.id));
                 let legacy_pair=if pair.is_file(){
-                    match std::fs::read(pair){Ok(bytes)=>Some(b64.encode(bytes)),Err(_)=>{ warnings.push("Unable to include legacy key pair".into());continue;}}
+                    match crate::protection::read(&pair){Ok(bytes)=>Some(b64.encode(bytes)),Err(_)=>{ warnings.push("Unable to include legacy key pair".into());continue;}}
                 } else {None};
                 out.push(Packed {
                     legacy_pair,
@@ -597,11 +597,11 @@ pub(crate) fn unpack(
                 }
                 if let Some(pair) = p.legacy_pair {
                     let file = dir.join("files").join(format!("{}.key.pem", p.item.id));
-                    crate::private::export(&file, &b64.decode(pair).map_err(|_| "Invalid key pair")?)?;
+                    crate::protection::export(&file, &b64.decode(pair).map_err(|_| "Invalid key pair")?)?;
                     created.push(file);
                 }
                 let file = stored_file(dir, &p.item);
-                crate::private::export(&file, &bytes)?;
+                crate::protection::export(&file, &bytes)?;
                 created.push(file);
                 Ok(())
             })

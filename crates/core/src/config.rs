@@ -43,6 +43,8 @@ pub struct AppEntry {
     #[serde(default)]
     pub ios_bundle_id: String,
     #[serde(default)]
+    pub macos_bundle_id: String,
+    #[serde(default)]
     pub privacy_url: String,
     #[serde(default)]
     pub stores: Vec<String>,
@@ -402,7 +404,9 @@ fn apply_one(
             android_package: a.android_package.clone(),
             harmony_bundle: a.harmony_bundle.clone(),
             ios_bundle_id: a.ios_bundle_id.clone(),
+            macos_bundle_id: a.macos_bundle_id.clone(),
             stores: a.stores.clone(),
+            hidden_sections: Vec::new(),
             store_ids: a
                 .store_ids
                 .iter()
@@ -445,6 +449,7 @@ fn apply_one(
                     (&old.android_package, &app.android_package),
                     (&old.harmony_bundle, &app.harmony_bundle),
                     (&old.ios_bundle_id, &app.ios_bundle_id),
+                    (&old.macos_bundle_id, &app.macos_bundle_id),
                 ]
                 .iter()
                 .any(|(a, b)| !a.is_empty() && !b.is_empty() && a.trim() != b.trim())
@@ -629,12 +634,14 @@ fn apply_one(
             if app.harmony_bundle.is_empty() {
                 app.harmony_bundle = old.harmony_bundle.clone();
             }
+            if app.macos_bundle_id.is_empty() {app.macos_bundle_id=old.macos_bundle_id.clone();}
             if app.ios_bundle_id.is_empty() {
                 app.ios_bundle_id = old.ios_bundle_id.clone();
             }
             if app.stores.is_empty() {
                 app.stores = old.stores.clone();
             }
+            app.hidden_sections = old.hidden_sections.clone();
             app.icon = old.icon.clone();
             app.signing = old.signing.clone();
             app.accounts = old.accounts.clone();
@@ -684,6 +691,7 @@ pub fn template() -> String {
             "android_package": "com.example.app",
             "harmony_bundle": "",
             "ios_bundle_id": "",
+            "macos_bundle_id": "",
             "stores": stores,
             "store_ids": {"tencent": "", "amazon": "", "microsoft": ""},
         }],
@@ -757,7 +765,8 @@ pub fn schema() -> String {
                         "name": {"type": "string", "minLength": 1, "description": "App name"},
                         "android_package": {"type": "string", "description": "Android package name: Huawei Android, Honor, Xiaomi, OPPO, vivo, Google Play and other Android stores"},
                         "harmony_bundle": {"type": "string", "description": "HarmonyOS bundle name: Huawei HarmonyOS"},
-                        "ios_bundle_id": {"type": "string", "description": "Bundle id: App Store and Mac App Store"},
+                        "ios_bundle_id": {"type": "string", "description": "iOS bundle ID"},
+                        "macos_bundle_id": {"type": "string", "description": "Mac App Store bundle ID. Defaults to ios_bundle_id when omitted."},
                         "stores": {"type": "array", "items": {"enum": all}, "uniqueItems": true, "description": format!("Stores this app ships to. {}", store_desc.join("; "))},
                         "store_ids": {
                             "type": "object",

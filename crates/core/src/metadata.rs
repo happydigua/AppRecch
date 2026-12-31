@@ -7,7 +7,7 @@
 //!                                      release_notes.txt
 //! ```
 //!
-//! `pull` reads a store's listing (read-only) to compare with the files or
+//! `pull` reads a listing (Google Play requires a temporary edit) to compare with the files or
 //! write them. `plan_push` lists the changes and the calls that would send
 //! them, with a confirmation code; `push` sends them once, never retried.
 
@@ -141,17 +141,19 @@ pub fn load(dir: &Path, store: &str) -> Listing {
 
 /// Writes the listing's set fields as files (others are left alone).
 pub fn save(dir: &Path, store: &str, listing: &Listing) -> Result<Vec<PathBuf>, String> {
+    if !READABLE.contains(&store) || listing.keys().any(|lang| {
+        lang.is_empty() || !lang.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    }) {
+        return Err("Invalid listing store or language".into());
+    }
     let mut written = vec![];
     for (lang, t) in listing {
-        if lang.is_empty() || lang.contains(['/', '\\', '.']) {
-            return Err(format!("bad language code \"{lang}\""));
-        }
         let d = dir.join(store).join(lang);
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         for f in FIELDS {
             if let Some(v) = t.get(f) {
                 let p = d.join(format!("{f}.txt"));
-                std::fs::write(&p, format!("{v}\n")).map_err(|e| e.to_string())?;
+                crate::private::write(&p, format!("{v}\n").as_bytes())?;
                 written.push(p);
             }
         }
@@ -185,12 +187,24 @@ pub fn diff(local: &Listing, remote: &Listing) -> Vec<Change> {
     out
 }
 
-/// The store's listing (read-only).
-pub fn pull(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str) -> Result<Listing, StoreError> {
+fn listing_target<'a>(app: &'a App, store: &str) -> Result<&'a str, StoreError> {
+    if store == "amazon" {
+        return app.store_app_id(store).ok_or_else(|| StoreError::new(ErrorKind::NoPackage, "Amazon App ID"));
+    }
+    app.package_for(store).ok_or_else(|| StoreError::new(ErrorKind::NoPackage, store.to_string()))
+}
+
+/// Listing reads on Google Play require opening a temporary edit, which may
+/// invalidate an existing edit. Every shell must obtain specific consent.
+pub fn pull(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, allow_google_edit: bool) -> Result<Listing, StoreError> {
+    if store == "google_play" && !allow_google_edit {
+        return Err(StoreError::new(ErrorKind::Local,
+            "Google Play requires a temporary edit that may invalidate an open edit. Confirm with --allow-google-edit."));
+    }
     if !READABLE.contains(&store) {
         return Err(StoreError::new(ErrorKind::Unsupported, format!("{store}'s listing text can't be read here yet")));
     }
-    let pkg = app.package_for(store).ok_or_else(|| StoreError::new(ErrorKind::NoPackage, store.to_string()))?;
+    let pkg = listing_target(app, store)?;
     adapters::get_listing(vault, t, store, pkg)
 }
 
@@ -205,10 +219,10 @@ pub struct PushPlan {
     pub confirm: String,
 }
 
-fn code(vault: &dyn Vault, app: &App, store: &str, changes: &[Change]) -> Result<String, StoreError> {
+fn code(vault: &dyn Vault, app: &App, store: &str, changes: &[Change], remote:&Listing, lang:Option<&str>) -> Result<String, StoreError> {
     let mut h = Sha256::new();
     h.update(crate::release::target(vault, app, store).map_err(|e| StoreError::new(ErrorKind::Local, e))?);
-    h.update(serde_json::to_vec(changes).expect("listing fields"));
+    h.update(serde_json::to_vec(&(changes,remote,lang)).expect("listing fields"));
     Ok(hex::encode(&h.finalize()[..16]))
 }
 
@@ -227,13 +241,21 @@ fn merged(local: &Listing, remote: &Listing, changes: &[Change]) -> Listing {
 }
 
 /// Compares the files with the store and lists what a push would send.
-/// Reads only.
-pub fn plan_push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path) -> Result<PushPlan, StoreError> {
+/// Requires the same edit permission as a listing read.
+pub fn plan_push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path, allow_google_edit: bool) -> Result<PushPlan, StoreError> {
+    plan_push_locale(vault,t,app,store,dir,allow_google_edit,None)
+}
+
+pub fn plan_push_locale(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path, allow_google_edit: bool, lang: Option<&str>) -> Result<PushPlan, StoreError> {
     if !SUPPORTED.contains(&store) {
         return Err(StoreError::new(ErrorKind::Unsupported, format!("{store} updates listing text during release, not standalone")));
     }
-    let remote = pull(vault, t, app, store)?;
-    let local = load(dir, store);
+    if lang.is_some_and(|v|!crate::release::valid_locale(v)){return Err(StoreError::new(ErrorKind::Local,"Invalid listing language"))}
+    let mut local = load(dir, store);
+    if let Some(tag)=lang {local.retain(|l,_|l==tag);}
+    if local.keys().any(|l| !crate::release::valid_locale(l)){return Err(StoreError::new(ErrorKind::Local,"Invalid listing language"))}
+    let mut remote = pull(vault, t, app, store, allow_google_edit)?;
+    if let Some(tag)=lang {remote.retain(|l,_|l==tag);}
     let changes = diff(&local, &remote);
     let mut problems = vec![];
     for c in changes.iter().filter(|c| c.field == "short_description") {
@@ -252,7 +274,7 @@ pub fn plan_push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, d
     let confirm = if changes.is_empty() || !problems.is_empty() {
         String::new()
     } else {
-        code(vault, app, store, &changes)?
+        code(vault, app, store, &changes,&remote,lang)?
     };
     Ok(PushPlan {
         store: store.into(),
@@ -265,23 +287,31 @@ pub fn plan_push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, d
 
 /// Sends the changed text, if `confirm` matches the plan made from the
 /// same files and store text. One attempt.
-pub fn push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path, confirm: &str) -> Result<usize, StoreError> {
+pub fn push(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path, confirm: &str, allow_google_edit: bool) -> Result<usize, StoreError> {
+    push_locale(vault,t,app,store,dir,confirm,allow_google_edit,None)
+}
+
+pub fn push_locale(vault: &dyn Vault, t: &dyn Transport, app: &App, store: &str, dir: &Path, confirm: &str, allow_google_edit: bool, lang: Option<&str>) -> Result<usize, StoreError> {
     if !SUPPORTED.contains(&store) {
         return Err(StoreError::new(ErrorKind::Unsupported, format!("{store} updates listing text during release, not standalone")));
     }
-    let remote = pull(vault, t, app, store)?;
-    let local = load(dir, store);
+    if lang.is_some_and(|v|!crate::release::valid_locale(v)){return Err(StoreError::new(ErrorKind::Local,"Invalid listing language"))}
+    let mut local = load(dir, store);
+    if let Some(tag)=lang {local.retain(|l,_|l==tag);}
+    if local.keys().any(|l| !crate::release::valid_locale(l)){return Err(StoreError::new(ErrorKind::Local,"Invalid listing language"))}
+    let mut remote = pull(vault, t, app, store, allow_google_edit)?;
+    if let Some(tag)=lang {remote.retain(|l,_|l==tag);}
     let changes = diff(&local, &remote);
     if changes.is_empty() {
         return Ok(0);
     }
-    if confirm.is_empty() || confirm != code(vault, app, store, &changes)? {
+    if confirm.is_empty() || confirm != code(vault, app, store, &changes,&remote,lang)? {
         return Err(StoreError::new(
             ErrorKind::Local,
             "the files or the store's text changed since the preview; preview again",
         ));
     }
-    let pkg = app.package_for(store).ok_or_else(|| StoreError::new(ErrorKind::NoPackage, store.to_string()))?;
+    let pkg = listing_target(app, store)?;
     adapters::put_listing(vault, t, store, pkg, &merged(&local, &remote, &changes))?;
     Ok(changes.len())
 }
@@ -1019,6 +1049,7 @@ pub fn plan_media_push(
     include_icon: bool,
     include_screenshots: bool,
 ) -> Result<MediaPushPlan, StoreError> {
+    if !crate::release::valid_locale(lang) {return Err(StoreError::new(ErrorKind::Local,"Invalid media language"))}
     if !MEDIA_SUPPORTED.contains(&store) {
         return Err(StoreError::new(
             ErrorKind::Unsupported,
@@ -1116,6 +1147,7 @@ pub fn push_media(
     include_screenshots: bool,
     confirm: &str,
 ) -> Result<usize, StoreError> {
+    if !crate::release::valid_locale(lang) {return Err(StoreError::new(ErrorKind::Local,"Invalid media language"))}
     if !MEDIA_SUPPORTED.contains(&store) {
         return Err(StoreError::new(
             ErrorKind::Unsupported,
@@ -1190,8 +1222,11 @@ pub fn record_media_sync(
     icon: Option<&MediaFile>,
     screenshots: &[MediaFile],
 ) {
+    let _lock=match crate::private::lock(&sync_state_path(app_dir).with_extension("lock"),true){Ok(l)=>l,Err(_)=>return};
     let mut map = load_sync_state(app_dir);
-    let rec = map.entry(store.to_string()).or_default();
+    let key=sync_key(store,lang);
+    let old=map.get(store).filter(|r|r.lang==lang).cloned().unwrap_or_default();
+    let rec = map.entry(key).or_insert(old);
     if let Some(ic) = icon {
         rec.icon_sha256 = Some(ic.sha256.clone());
     }
@@ -1207,14 +1242,22 @@ pub fn record_media_sync(
         let _ = std::fs::create_dir_all(parent);
     }
     if let Ok(json) = serde_json::to_string_pretty(&map) {
-        let _ = std::fs::write(p, json);
+        let _ = crate::private::write(&p, json.as_bytes());
     }
 }
 
-pub fn diff_media_sync(app_dir: &Path, store: &str) -> MediaDiff {
+fn sync_key(store:&str,lang:&str)->String {
+    if matches!(store,"app_store"|"mac_app_store"|"google_play"|"huawei_android"|"huawei_harmony"|"appgallery_global"|"honor"){
+        format!("{store}@{lang}")
+    }else{store.to_owned()}
+}
+pub fn diff_media_sync(app_dir:&Path,store:&str)->MediaDiff{
+    diff_media_sync_for(app_dir,store,"zh-CN")
+}
+pub fn diff_media_sync_for(app_dir: &Path, store: &str, lang:&str) -> MediaDiff {
     let assets = load_media(app_dir, false);
     let state = load_sync_state(app_dir);
-    let prev = state.get(store);
+    let prev = state.get(&sync_key(store,lang)).or_else(||state.get(store).filter(|r|r.lang==lang));
     let has_icon = assets.icon.is_some();
     let screenshot_count = assets.screenshots.len();
     let has_local = has_icon || screenshot_count > 0;
@@ -1272,6 +1315,23 @@ mod tests {
     }
 
     #[test]
+    fn google_listing_access_requires_consent_before_account_or_network_access() {
+        let t = crate::http::MockTransport::new(|_| panic!("no request expected"));
+        let v = crate::creds::MemoryVault::default();
+        let app = App { android_package: "org.example.app".into(), ..Default::default() };
+        let dir = std::env::temp_dir();
+        for e in [
+            pull(&v, &t, &app, "google_play", false).unwrap_err(),
+            plan_push(&v, &t, &app, "google_play", &dir, false).unwrap_err(),
+            push(&v, &t, &app, "google_play", &dir, "preview", false).unwrap_err(),
+        ] {
+            assert_eq!(e.kind, ErrorKind::Local);
+        }
+        assert_eq!(pull(&v, &t, &app, "google_play", true).unwrap_err().kind, ErrorKind::NotConfigured);
+        assert!(save(&dir, "unknown", &Listing::new()).is_err());
+    }
+
+    #[test]
     fn files_round_trip_and_diff() {
         let d = tmp("rt");
         let mut l = Listing::new();
@@ -1312,12 +1372,12 @@ mod tests {
         l.insert("zh-CN".into(), Text { short_description: Some("记账更轻松".into()), ..Default::default() });
         save(&d, "honor", &l).unwrap();
 
-        let p = plan_push(&v, &t, &app, "honor", &d).unwrap();
+        let p = plan_push(&v, &t, &app, "honor", &d, false).unwrap();
         assert_eq!(p.changes.len(), 1);
         assert!(!p.confirm.is_empty());
         assert!(t.requests.lock().unwrap().iter().all(|r| !r.url.ends_with("/update-language-info")));
-        assert!(push(&v, &t, &app, "honor", &d, "wrong").is_err());
-        assert_eq!(push(&v, &t, &app, "honor", &d, &p.confirm).unwrap(), 1);
+        assert!(push(&v, &t, &app, "honor", &d, "wrong", false).is_err());
+        assert_eq!(push(&v, &t, &app, "honor", &d, &p.confirm, false).unwrap(), 1);
         let reqs = t.requests.lock().unwrap();
         let sent: Vec<_> = reqs.iter().filter(|r| r.url.ends_with("/update-language-info")).collect();
         assert_eq!(sent.len(), 1);
@@ -1397,11 +1457,11 @@ mod tests {
             local: Some("new".into()),
             remote: Some("before".into()),
         }];
-        let initial = code(&v, &app, "oppo", &changes).unwrap();
+        let initial = code(&v, &app, "oppo", &changes, &Listing::new(),None).unwrap();
         changes[0].remote = Some("other".into());
-        let changed = code(&v, &app, "oppo", &changes).unwrap();
+        let changed = code(&v, &app, "oppo", &changes, &Listing::new(),None).unwrap();
         assert_ne!(initial, changed);
         app.id = "different".into();
-        assert_ne!(changed, code(&v, &app, "oppo", &changes).unwrap());
+        assert_ne!(changed, code(&v, &app, "oppo", &changes, &Listing::new(),None).unwrap());
     }
 }

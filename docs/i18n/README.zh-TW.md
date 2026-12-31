@@ -8,6 +8,7 @@
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
+[![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · **繁體中文** · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -40,7 +41,17 @@ AppRecch 是一款**100% 本地運行、零中轉伺服器**的跨平台應用�
 
 AppRecch 如實標註各商店官方介面的實際能力邊界：
 
-**App Store** (iOS `.ipa`) · **Mac App Store** (`.ipa`/`.pkg`) · **Google Play** (`.apk`/`.aab`) · **華為（國內 Android / 鴻蒙 `.app` / 海外）** · **榮耀** · **小米** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **騰訊應用寶**（唯讀） · **微信 / 支付寶 / 抖音小程式**
+**App Store** (iOS `.ipa`) · **Mac App Store** (`.pkg`) · **Google Play** (`.apk`/`.aab`) · **華為（國內 Android / 鴻蒙 `.app` / 海外）** · **榮耀** · **小米** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **騰訊應用寶**（唯讀） · **微信 / 支付寶 / 抖音小程式**
+
+---
+
+## 隱私權與網路
+
+連線操作直接存取所選服務，AppRecch 團隊不代管你的憑證。
+
+**v0.1.18** · [隱私權與網路](../privacy.md) · [離線套件檢查](../store-release-audit.md)
+
+商店憑證可僅供本次工作階段使用，或儲存在本機。 請先備份，通行片語至少 12 個字元。將加密所有客戶已儲存的憑證、審查資料和簽署檔案副本。外部原始檔及舊備份維持原狀。遺失通行片語將無法復原。
 
 ---
 
