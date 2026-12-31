@@ -590,10 +590,12 @@ test("AI setup and mini program history render safe prompts and console actions 
     assert.match(body,/data-mp-preview="demo" disabled/);
     assert.match(body,/data-mp-upload="demo" disabled/);
     assert.match(body,/npm i -g miniprogram-ci/);
+    assert.equal(body.split(state.strings["mp.keyMissing"]).length-1,1);
     assert.doesNotMatch(body,/<old>|name="mcp_upload"/);
     state.mp.edit=item;
     const editor=await ctx.pages.miniprogram();
     assert.match(editor,/name="mcp_upload"/);
+    assert.ok(editor.includes(state.strings["push.save"]));
     assert.doesNotMatch(editor,/name="mcp_upload" checked/);
   }
   assert.ok(calls.every(([cmd])=>["cli_status","mcp_clients"].includes(cmd)));

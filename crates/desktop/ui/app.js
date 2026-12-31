@@ -4664,7 +4664,7 @@ const pages = {
           <input type="checkbox" name="mcp_upload" ${ed.mcp_upload ? "checked" : ""}>
           <span>${esc(t("mp.allowMcp"))}</span></label>` : ""}
         <div class="row">
-          <button type="submit" class="btn primary">${esc(t("apps.save"))}</button>
+          <button type="submit" class="btn primary">${esc(t("push.save"))}</button>
           <button type="button" class="btn" id="mp-cancel">${esc(t("cr.cancel"))}</button>
         </div>
       </form>`;
@@ -4684,11 +4684,11 @@ const pages = {
         if (state.privacy.locked) blocked.push(t("priv.locked"));
         if (state.privacy.network.offline) blocked.push(t("priv.offline"));
         if (m.platform==="wechat" && !env.node) blocked.push("Node.js · "+t("mp.envMissing"));
-        if (m.platform==="wechat" && !m.key_configured) blocked.push(t("mp.keyMissing"));
+        const needsKey=m.platform==="wechat" && !state.privacy.locked && !m.key_configured;
         if (m.platform==="wechat" && !env.miniprogram_ci) blocked.push("npm i -g miniprogram-ci");
         if (m.platform==="alipay" && !env.minidev) blocked.push("npm i -g minidev");
         if (m.platform==="douyin" && !env.tma) blocked.push(t("mp.keyDouyinHint"));
-        const disabled = state.mp.busyId || !det.exists || blocked.length ? "disabled" : "";
+        const disabled = state.mp.busyId || !det.exists || needsKey || blocked.length ? "disabled" : "";
         const res = state.mp.results[m.id];
         const verBadge = det.version
           ? `<span class="tag s-live">${esc(t("mp.localVer", { v: det.version }))}${det.version_source ? ` · ${esc(det.version_source)}` : ""}</span>`
@@ -4696,9 +4696,11 @@ const pages = {
         const keyBadge =
           m.platform === "douyin"
             ? `<span class="tag s-unknown">CLI</span>`
+            : state.privacy.locked ? ""
             : m.key_configured
             ? `<span class="tag s-live">${esc(t("mp.keyOk"))}</span>`
-            : `<span class="tag s-rejected">${esc(t("mp.keyMissing"))}</span>`;
+            : needsKey ? `<button type="button" data-mp-edit="${esc(m.id)}" class="btn sm">${esc(t("mp.keyMissing"))} · ${esc(t("apps.edit"))}</button>`
+            : "";
         const lastLine = m.last_upload
           ? `<div class="muted small">${esc(t("mp.lastUpload", { v: m.last_upload.version, time: fmtTime(m.last_upload.uploaded_at), status: m.last_upload.ok ? t("mp.ok") : t("mp.fail") }))}</div>`
           : "";
@@ -6135,7 +6137,7 @@ function wire(page) {
         state.mp.editInspect = null;
         const b = $("#badge-mp");
         if (b) { b.hidden = !state.mp.items.length; b.textContent = String(state.mp.items.length); }
-        toast(t("apps.saved"));
+        toast(t("push.saved"));
         render();
       } catch (err) {
         if (active()) toast(errText(err));
@@ -6435,9 +6437,6 @@ function wire(page) {
   }
 }
 
-// ---------- updater ----------
-// The installed build carries its own localized notes, even for offline
-// installs. Previewing a future release does not acknowledge that version.
 // One control per distinct version. A manual note is never a store response.
 function miniHistory(m,fmtTime) {
   const events=m.history || [];
@@ -6469,6 +6468,9 @@ function miniHistory(m,fmtTime) {
   </section>`;
 }
 
+// ---------- updater ----------
+// The installed build carries its own localized notes, even for offline
+// installs. Previewing a future release does not acknowledge that version.
 function showReleaseNotes(automatic = false, preview = null) {
   const version = preview ? preview.version : state.info?.version;
   if (!version || state.upd.info?.mandatory || $("dialog[open]")) return;
