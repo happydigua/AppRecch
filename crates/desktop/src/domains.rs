@@ -4,7 +4,10 @@ use apprecch_core::{
     clients,
     tls::{Action, Candidate, Session, View},
 };
-use std::{sync::Mutex, time::Duration};
+use std::{
+    sync::{Condvar, LazyLock, Mutex},
+    time::Duration,
+};
 use tauri::Emitter;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -125,20 +128,44 @@ pub async fn domains_export(
 
 // Only a generic, localized alert is shown on the lock screen. A native timer
 // continues while a desktop webview is minimized. No OS daemon is installed.
-static ALERT: Mutex<String> = Mutex::new(String::new());
+#[derive(Default)]
+struct ReminderText {
+    label: Mutex<String>,
+    ready: Condvar,
+}
+
+impl ReminderText {
+    fn register(&self, notice: &str) {
+        let notice = notice.trim();
+        if notice.is_empty() {
+            return;
+        }
+        if let Ok(mut label) = self.label.lock() {
+            *label = notice.chars().take(240).collect();
+            self.ready.notify_one();
+        }
+    }
+
+    // WebKit can take longer than the initial timer to start. Wait for the
+    // first translation so a cold start never skips a whole reminder interval.
+    fn wait_for_label(&self) -> Option<String> {
+        let label = self.label.lock().ok()?;
+        let label = self.ready.wait_while(label, |s| s.is_empty()).ok()?;
+        Some(label.clone())
+    }
+}
+
+static ALERT: LazyLock<ReminderText> = LazyLock::new(ReminderText::default);
+
 #[tauri::command]
 pub fn domains_language(notice: String) {
-    if let Ok(mut msg) = ALERT.lock() {
-        *msg = notice.chars().take(240).collect();
-    }
+    ALERT.register(&notice);
 }
 
 pub fn watch(handle: tauri::AppHandle) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(4));
-        loop {
-            let label = ALERT.lock().map(|m| m.clone()).unwrap_or_default();
-            if !label.is_empty() && clients::active_dir().join("domains.json").is_file() {
+        while let Some(label) = ALERT.wait_for_label() {
+            if clients::active_dir().join("domains.json").is_file() {
                 if let Ok(session) = Session::new(clients::active()) {
                     let notify = || {
                         handle
@@ -157,4 +184,39 @@ pub fn watch(handle: tauri::AppHandle) {
             std::thread::sleep(Duration::from_secs(60));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{mpsc, Arc};
+
+    #[test]
+    fn late_webview_wakes_the_first_reminder_check() {
+        let text = Arc::new(ReminderText::default());
+        let watcher = Arc::clone(&text);
+        let (tx, rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || tx.send(watcher.wait_for_label()).unwrap());
+        text.register("  ");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_millis(40)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        text.register("检查证书");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(),
+            Some("检查证书")
+        );
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn early_registration_and_language_changes_keep_the_current_label() {
+        let text = ReminderText::default();
+        text.register("Check certificates");
+        assert_eq!(text.wait_for_label().as_deref(), Some("Check certificates"));
+        text.register(&"新".repeat(260));
+        text.register("");
+        assert_eq!(text.wait_for_label(), Some("新".repeat(240)));
+    }
 }
