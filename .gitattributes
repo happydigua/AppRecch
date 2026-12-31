@@ -1,0 +1,2 @@
+# Keep the checked-in JSON Schema byte-for-byte identical to CLI output.
+docs/apprecch.schema.json text eol=lf
