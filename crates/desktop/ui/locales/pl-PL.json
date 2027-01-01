@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Zmieni się tylko wpis lokalny. Bez zgłoszenia i publikacji.",
   "mp.changed": "Wpis zmieniono lub jest zajęty. Odśwież.",
   "mp.identity": "Dla innej platformy lub AppID utwórz osobny projekt z oddzielnymi kluczami i historią.",
-  "mp.uncertain": "Nie potwierdzono wysłania. Sprawdź oficjalną konsolę przed ponowieniem."
+  "mp.uncertain": "Nie potwierdzono wysłania. Sprawdź oficjalną konsolę przed ponowieniem.",
+  "pol.title": "Zmiany zasad sklepów",
+  "pol.sub": "To tylko przypomnienia, nie blokują publikacji. Oznacz pozycję po załatwieniu jej w konsoli sklepu.",
+  "pol.days": "Pozostało dni: {n}",
+  "pol.today": "Dzisiaj",
+  "pol.past": "Termin minął",
+  "pol.active": "Obowiązuje",
+  "pol.done": "Gotowe",
+  "pol.na": "Nie dotyczy",
+  "pol.undo": "Cofnij",
+  "pol.source": "Oficjalna strona",
+  "pol.more": "Później lub załatwione ({n})",
+  "pol.notify": "Powiadomienia systemowe",
+  "pol.account": "Raz na konto dewelopera",
+  "pol.notifyText": "Zbliża się termin związany z zasadami sklepu. Otwórz AppRecch, aby sprawdzić, co zrobić."
 }

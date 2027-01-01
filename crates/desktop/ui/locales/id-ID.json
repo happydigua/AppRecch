@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Hanya catatan lokal yang berubah. Tidak ada pengajuan atau rilis.",
   "mp.changed": "Catatan berubah atau sedang digunakan. Segarkan.",
   "mp.identity": "Buat proyek terpisah untuk platform atau AppID lain agar kunci dan riwayat tidak tercampur.",
-  "mp.uncertain": "Unggahan belum dikonfirmasi. Periksa konsol resmi sebelum mencoba lagi."
+  "mp.uncertain": "Unggahan belum dikonfirmasi. Periksa konsol resmi sebelum mencoba lagi.",
+  "pol.title": "Perubahan aturan toko",
+  "pol.sub": "Hanya pengingat, tidak pernah memblokir rilis. Tandai setelah Anda menanganinya di konsol toko.",
+  "pol.days": "Sisa hari: {n}",
+  "pol.today": "Hari ini",
+  "pol.past": "Tenggat terlewat",
+  "pol.active": "Berlaku",
+  "pol.done": "Selesai",
+  "pol.na": "Tidak berlaku untuk saya",
+  "pol.undo": "Urungkan",
+  "pol.source": "Halaman resmi",
+  "pol.more": "Nanti atau selesai ({n})",
+  "pol.notify": "Notifikasi sistem",
+  "pol.account": "Sekali per akun developer",
+  "pol.notifyText": "Tanggal aturan toko sudah dekat. Buka AppRecch untuk melihat yang perlu dilakukan."
 }

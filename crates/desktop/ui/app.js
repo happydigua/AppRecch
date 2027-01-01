@@ -609,7 +609,10 @@ async function loadLang(lang) {
   const strings = lang === FALLBACK ? state.fallback : await fetchJson(`locales/${lang}.json`);
   state.strings = { ...state.fallback, ...strings };
   state.lang = lang;
-  if (window.__TAURI__?.core) invoke("domains_language", {notice: t("tls.notifyText")}).catch(() => {});
+  if (window.__TAURI__?.core) {
+    invoke("domains_language", {notice: t("tls.notifyText")}).catch(() => {});
+    invoke("policies_language", {notice: t("pol.notifyText")}).catch(() => {});
+  }
   document.documentElement.lang = lang;
   document.documentElement.dir = lang.startsWith("ar") ? "rtl" : "ltr";
   if ($("#brand-ver")) $("#brand-ver").title = t("upd.whatsNew");
@@ -3423,6 +3426,81 @@ function wireLicense(text) {
   });
 }
 
+// ---------- store rule changes ----------
+// Dated store rules that affect this client's apps. Reminders only: they never
+// block a release, because only the developer knows what was declared.
+async function loadPolicies() {
+  try {
+    const view = await invoke("list_policies");
+    state.policies = Array.isArray(view?.rows) ? view : null;
+  } catch (e) {
+    state.policies = { error: errText(e) };
+  }
+}
+
+const POLICY_SOON = 45;
+function policyRows(app, stores) {
+  return (state.policies?.rows || []).filter((r) => (!r.app || r.app === app.id) && r.stores.some((s) => stores.includes(s)));
+}
+function openPolicies(rows) {
+  return rows.filter((r) => !r.mark && r.days <= POLICY_SOON);
+}
+
+function policyCard(app, stores) {
+  if (state.policies?.error) return `<div class="alert warn small">${esc(t("pol.title"))} · ${esc(state.policies.error)}</div>`;
+  const rows = policyRows(app, stores);
+  if (!rows.length) return "";
+  const lang = zh() ? "zh" : "en";
+  const when = (r) => {
+    const late = r.days < 0;
+    const label = late ? t(r.kind === "by" ? "pol.past" : "pol.active") : r.month_only ? r.date.slice(0, 7) : r.days === 0 ? t("pol.today") : t("pol.days", { n: r.days });
+    return `<span class="tag ${r.days <= 7 ? "s-rejected" : r.days <= 30 ? "s-pending" : "s-unknown"}">${esc(label)}</span>`;
+  };
+  const row = (r) => `<details class="pol-row">
+      <summary class="row" style="gap:8px">${r.stores.filter((s) => stores.includes(s)).map((s) => storeBadge(s, "sm")).join("")}<b>${esc(r["title_" + lang])}</b>${when(r)}
+        ${r.month_only ? "" : `<span class="muted small">${esc(r.date)}</span>`}
+        ${r.scope === "account" ? `<span class="muted small">${esc(t("pol.account"))}</span>` : ""}
+        ${r.mark ? `<span class="tag s-live">${esc(t(r.mark === "done" ? "pol.done" : "pol.na"))}</span>` : ""}</summary>
+      <div class="muted small">${esc(r["applies_" + lang])}</div>
+      <div class="small">${esc(r["action_" + lang])}</div>
+      <div class="row" style="gap:6px"><a href="#" class="small" data-open-url="${esc(r.source)}">${esc(t("pol.source"))}</a>
+        ${r.mark
+          ? `<button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="">${esc(t("pol.undo"))}</button>`
+          : `<button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="done">${esc(t("pol.done"))}</button>
+        <button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="not_applicable">${esc(t("pol.na"))}</button>`}</div>
+    </details>`;
+  const open = openPolicies(rows);
+  const rest = rows.filter((r) => !open.includes(r));
+  return `<section class="card stack" id="policy-card">
+    <div class="row" style="justify-content:space-between;gap:8px"><h2 style="margin:0">${esc(t("pol.title"))}</h2>
+      <label class="chk small"><input type="checkbox" id="pol-notify" ${state.policies.notify ? "checked" : ""}>${esc(t("pol.notify"))}</label></div>
+    <div class="muted small">${esc(t("pol.sub"))}</div>
+    ${open.map(row).join("")}
+    ${rest.length ? `<details id="pol-rest" ${state.policyOpen ? "open" : ""}><summary class="small muted">${esc(t("pol.more", { n: rest.length }))}</summary>${rest.map(row).join("")}</details>` : ""}
+  </section>`;
+}
+
+function wirePolicies() {
+  const card = $("#policy-card");
+  if (!card) return;
+  const save = async (cmd, args) => {
+    try {
+      await invoke(cmd, args);
+    } catch (e) {
+      toast(errText(e));
+    }
+    render();
+  };
+  card.querySelector("#pol-rest")?.addEventListener("toggle", (e) => (state.policyOpen = e.target.open));
+  card.querySelectorAll("[data-pol]").forEach((b) =>
+    b.addEventListener("click", () => {
+      b.disabled = true;
+      save("mark_policy", { key: b.dataset.pol, mark: b.dataset.mark || null });
+    })
+  );
+  card.querySelector("#pol-notify").addEventListener("change", (e) => save("notify_policies", { on: e.target.checked }));
+}
+
 // ---------- pages ----------
 const pages = {
   async inspect() { return inspectionCard(); },
@@ -3432,6 +3510,7 @@ const pages = {
     const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
     const app = currentApp();
     if (!app) return `${firstRun}${setupCard()}`;
+    await loadPolicies();
     const cached = state.statusByApp[app.id];
     const configured = state.credStatus.filter((c) => c.configured).length;
     const rows = cached?.rows || [];
@@ -3534,6 +3613,7 @@ const pages = {
       ${kpiGrid}
       ${rejBanner}
       ${unaddedBanner}
+      ${policyCard(app, app.stores)}
       ${table}
       <div class="foot"><div>${esc(t("dash.foot"))}</div><a href="#stores">${esc(t("dash.more"))}</a></div>`;
   },
@@ -3886,6 +3966,8 @@ const pages = {
         <button type="button" class="btn primary" data-pub-next="2" ${canStep2 ? "" : "disabled"}>${esc(t("pub.nextStep2"))}</button>
       </div>`;
     } else if (step === 2) {
+      await loadPolicies();
+      const ruleCount = openPolicies(policyRows(app, [...sel])).length;
       const versions = {};
       for (const row of state.statusByApp[app.id]?.rows || []) {
         const v = ["rejected","draft"].includes(row.state?.status) ? row.state.shelf_version_code : row.state?.version_code;
@@ -3927,13 +4009,14 @@ const pages = {
 
       stageHtml = `<section class="card stack">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pub.precheck"))}</h2>${groups.length ? summaryTag : ""}</div>
+          <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pub.precheck"))}</h2>${groups.length ? summaryTag : ""}${ruleCount ? `<span class="tag s-pending">${esc(t("pol.title"))} · ${ruleCount}</span>` : ""}</div>
           <span class="tag s-unknown">${esc(t("pub.rules", { v: state.info.rules_version }))}</span>
         </div>
         ${pills ? `<div class="pub-precheck-strip">${pills}</div>` : `<div class="muted small">${esc(t("pkg.none"))}</div>`}
         ${failedHtml}
         ${allDetailsHtml}
       </section>
+      ${policyCard(app, [...sel])}
       ${renderPublishConfig(app, good, [...sel])}
       <div class="pub-footer">
         <button type="button" class="btn" data-pub-step="1">${esc(t("pub.back"))}</button>
@@ -5075,6 +5158,7 @@ function wire(page) {
   const regions = $("[data-regions]");
   if (regions) regions.onclick = () => storefronts.open(regions.dataset.regions);
   if (page === "dashboard" || page === "detail") wireApproved();
+  wirePolicies();
   if (page === "domains") domainCenter.wire();
   if (page === "settings") wirePrivacy();
   wireInspection();

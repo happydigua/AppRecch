@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Solo cambia el registro local. No se envía ni se publica nada.",
   "mp.changed": "El registro cambió o está ocupado. Actualiza la vista.",
   "mp.identity": "Crea otro proyecto para otra plataforma o AppID para separar las claves y el historial.",
-  "mp.uncertain": "Subida sin confirmar. Consulta la consola oficial antes de repetirla."
+  "mp.uncertain": "Subida sin confirmar. Consulta la consola oficial antes de repetirla.",
+  "pol.title": "Cambios en las normas de las tiendas",
+  "pol.sub": "Solo son recordatorios y nunca bloquean una publicación. Marca cada punto cuando lo hayas resuelto en la consola de la tienda.",
+  "pol.days": "Días restantes: {n}",
+  "pol.today": "Hoy",
+  "pol.past": "Plazo vencido",
+  "pol.active": "En vigor",
+  "pol.done": "Hecho",
+  "pol.na": "No corresponde",
+  "pol.undo": "Deshacer",
+  "pol.source": "Página oficial",
+  "pol.more": "Más adelante o resueltos ({n})",
+  "pol.notify": "Notificaciones del sistema",
+  "pol.account": "Una vez por cuenta de desarrollador",
+  "pol.notifyText": "Se acerca la fecha de una norma de la tienda. Abre AppRecch para ver qué hacer."
 }

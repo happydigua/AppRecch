@@ -3,6 +3,7 @@
 
 mod approved;
 mod domains;
+mod policies;
 
 use apprecch_core::adapters::{self, ListedApp, QueryRow, RemoteState, StoreError, Verified};
 use apprecch_core::creds::{self, CredentialSet, Keychain, SetStatus, Values, Vault};
@@ -2191,6 +2192,7 @@ fn main() {
         .setup(|app| {
             start_watcher(app.handle().clone());
             domains::watch(app.handle().clone());
+            policies::watch(app.handle().clone());
             std::thread::spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(30));
                 let _=protection::epoch();
@@ -2210,6 +2212,10 @@ fn main() {
             domains::domains_file,
             domains::domains_export,
             domains::domains_language,
+            policies::list_policies,
+            policies::mark_policy,
+            policies::notify_policies,
+            policies::policies_language,
             get_watch,
             set_watch,
             import_config_live,

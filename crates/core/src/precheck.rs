@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::store;
 
-pub const RULES_VERSION: &str = "2026.12.14";
+pub const RULES_VERSION: &str = "2027.01.01";
 
 const SHORT_DESCRIPTION_RULES: &str = include_str!("../../../rules/short_description.json");
 

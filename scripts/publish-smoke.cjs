@@ -92,7 +92,7 @@ async function main() {
     state.rel.stale = true;
     assert.doesNotMatch(await ctx.pages.publish(), /id="rel-send-all"/);
   }
-  const allowed = new Set(["signing_list", "media_diffs", "check_packages", "check_short_description"]);
+  const allowed = new Set(["signing_list", "media_diffs", "check_packages", "list_policies", "check_short_description"]);
   for (const cmd of requests) assert.ok(allowed.has(cmd), cmd);
   console.log("Publish flow passed for %d locales and %d channels", locales.length, stores.length);
 }

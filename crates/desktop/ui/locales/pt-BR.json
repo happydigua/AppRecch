@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Só o registro local muda. Nada será enviado ou publicado.",
   "mp.changed": "Registro alterado ou ocupado. Atualize a tela.",
   "mp.identity": "Crie outro projeto para cada plataforma ou AppID para separar chaves e histórico.",
-  "mp.uncertain": "Envio não confirmado. Confira o console oficial antes de tentar novamente."
+  "mp.uncertain": "Envio não confirmado. Confira o console oficial antes de tentar novamente.",
+  "pol.title": "Mudanças nas regras das lojas",
+  "pol.sub": "São apenas lembretes e nunca bloqueiam um lançamento. Marque o item depois de resolvê-lo no console da loja.",
+  "pol.days": "Dias restantes: {n}",
+  "pol.today": "Hoje",
+  "pol.past": "Prazo encerrado",
+  "pol.active": "Em vigor",
+  "pol.done": "Feito",
+  "pol.na": "Não se aplica",
+  "pol.undo": "Desfazer",
+  "pol.source": "Página oficial",
+  "pol.more": "Mais tarde ou resolvidos ({n})",
+  "pol.notify": "Notificações do sistema",
+  "pol.account": "Uma vez por conta de desenvolvedor",
+  "pol.notifyText": "A data de uma regra da loja está chegando. Abra o AppRecch para ver o que fazer."
 }

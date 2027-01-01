@@ -129,13 +129,13 @@ pub async fn domains_export(
 // Only a generic, localized alert is shown on the lock screen. A native timer
 // continues while a desktop webview is minimized. No OS daemon is installed.
 #[derive(Default)]
-struct ReminderText {
+pub(super) struct ReminderText {
     label: Mutex<String>,
     ready: Condvar,
 }
 
 impl ReminderText {
-    fn register(&self, notice: &str) {
+    pub(super) fn register(&self, notice: &str) {
         let notice = notice.trim();
         if notice.is_empty() {
             return;
@@ -148,7 +148,7 @@ impl ReminderText {
 
     // WebKit can take longer than the initial timer to start. Wait for the
     // first translation so a cold start never skips a whole reminder interval.
-    fn wait_for_label(&self) -> Option<String> {
+    pub(super) fn wait_for_label(&self) -> Option<String> {
         let label = self.label.lock().ok()?;
         let label = self.ready.wait_while(label, |s| s.is_empty()).ok()?;
         Some(label.clone())

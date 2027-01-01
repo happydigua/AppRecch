@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Yalnızca yerel kayıt değişir. Gönderim veya yayın yapılmaz.",
   "mp.changed": "Kayıt değişti veya kullanımda. Yenileyin.",
   "mp.identity": "Anahtarları ve geçmişi ayırmak için farklı bir platform veya AppID için yeni proje oluşturun.",
-  "mp.uncertain": "Yükleme doğrulanmadı. Tekrar denemeden önce resmî konsolu kontrol edin."
+  "mp.uncertain": "Yükleme doğrulanmadı. Tekrar denemeden önce resmî konsolu kontrol edin.",
+  "pol.title": "Mağaza kuralı değişiklikleri",
+  "pol.sub": "Yalnızca hatırlatmadır, yayını engellemez. Mağaza konsolunda tamamladığınız maddeyi burada işaretleyin.",
+  "pol.days": "Kalan gün: {n}",
+  "pol.today": "Bugün",
+  "pol.past": "Süre doldu",
+  "pol.active": "Yürürlükte",
+  "pol.done": "Tamamlandı",
+  "pol.na": "Geçerli değil",
+  "pol.undo": "Geri al",
+  "pol.source": "Resmî sayfa",
+  "pol.more": "Daha sonra veya tamamlanan ({n})",
+  "pol.notify": "Sistem bildirimleri",
+  "pol.account": "Geliştirici hesabı başına bir kez",
+  "pol.notifyText": "Bir mağaza kuralının tarihi yaklaşıyor. Yapılacakları görmek için AppRecch’i açın."
 }

@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Only the local record changes. Nothing is submitted or published.",
   "mp.changed": "The record changed or is busy. Refresh and try again.",
   "mp.identity": "Create a separate project for another platform or AppID to keep keys and history separate.",
-  "mp.uncertain": "Upload outcome unknown. Check the official console before retrying."
+  "mp.uncertain": "Upload outcome unknown. Check the official console before retrying.",
+  "pol.title": "Store rule changes",
+  "pol.sub": "Reminders only. They never block a release. Mark an item once you have handled it in the store console.",
+  "pol.days": "Days left: {n}",
+  "pol.today": "Today",
+  "pol.past": "Date passed",
+  "pol.active": "In effect",
+  "pol.done": "Done",
+  "pol.na": "Doesn't apply",
+  "pol.undo": "Undo",
+  "pol.source": "Official page",
+  "pol.more": "Later or handled ({n})",
+  "pol.notify": "System notifications",
+  "pol.account": "Once per developer account",
+  "pol.notifyText": "A store rule date is coming up. Open AppRecch to see what to do."
 }

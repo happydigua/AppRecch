@@ -1272,5 +1272,19 @@
   "mp.manualNote": "仅更新本机记录，不会向商店提交或发布。",
   "mp.changed": "记录已变化或正被使用，请刷新后重试。",
   "mp.identity": "请为不同平台或 AppID 新建项目，避免混用密钥和记录。",
-  "mp.uncertain": "上传结果未确认，请先到官方后台核对，避免重复上传。"
+  "mp.uncertain": "上传结果未确认，请先到官方后台核对，避免重复上传。",
+  "pol.title": "商店新规提醒",
+  "pol.sub": "只提醒，不拦截发布。在商店后台处理好后，在这里标记。",
+  "pol.days": "还剩 {n} 天",
+  "pol.today": "今天",
+  "pol.past": "已过期限",
+  "pol.active": "已生效",
+  "pol.done": "已处理",
+  "pol.na": "不适用",
+  "pol.undo": "撤销",
+  "pol.source": "官方说明",
+  "pol.more": "稍后或已处理（{n}）",
+  "pol.notify": "系统通知",
+  "pol.account": "每个开发者账号处理一次",
+  "pol.notifyText": "有商店新规即将到期，打开 AppRecch 查看怎么处理。"
 }

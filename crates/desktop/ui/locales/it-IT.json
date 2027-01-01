@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Cambia solo il registro locale. Nessun invio o pubblicazione.",
   "mp.changed": "Registro modificato o occupato. Aggiorna.",
   "mp.identity": "Crea un progetto separato per un’altra piattaforma o AppID per tenere distinti chiavi e cronologia.",
-  "mp.uncertain": "Caricamento non confermato. Controlla la console ufficiale prima di riprovare."
+  "mp.uncertain": "Caricamento non confermato. Controlla la console ufficiale prima di riprovare.",
+  "pol.title": "Nuove regole degli store",
+  "pol.sub": "Solo promemoria, non bloccano mai una pubblicazione. Segna una voce dopo averla gestita nella console dello store.",
+  "pol.days": "Giorni rimanenti: {n}",
+  "pol.today": "Oggi",
+  "pol.past": "Scadenza superata",
+  "pol.active": "In vigore",
+  "pol.done": "Fatto",
+  "pol.na": "Non applicabile",
+  "pol.undo": "Annulla",
+  "pol.source": "Pagina ufficiale",
+  "pol.more": "Più avanti o gestiti ({n})",
+  "pol.notify": "Notifiche di sistema",
+  "pol.account": "Una volta per account sviluppatore",
+  "pol.notifyText": "Si avvicina la data di una regola dello store. Apri AppRecch per vedere cosa fare."
 }

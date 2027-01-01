@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Seul le suivi local change. Aucun envoi ni publication.",
   "mp.changed": "Fiche modifiée ou occupée. Actualisez.",
   "mp.identity": "Créez un projet distinct pour chaque plateforme ou AppID afin de séparer clés et historique.",
-  "mp.uncertain": "Envoi non confirmé. Consultez la console officielle avant tout nouvel essai."
+  "mp.uncertain": "Envoi non confirmé. Consultez la console officielle avant tout nouvel essai.",
+  "pol.title": "Nouvelles règles des stores",
+  "pol.sub": "Simples rappels, ils ne bloquent jamais une publication. Marquez un élément une fois traité dans la console du store.",
+  "pol.days": "Jours restants : {n}",
+  "pol.today": "Aujourd’hui",
+  "pol.past": "Échéance dépassée",
+  "pol.active": "En vigueur",
+  "pol.done": "Traité",
+  "pol.na": "Non concerné",
+  "pol.undo": "Annuler",
+  "pol.source": "Page officielle",
+  "pol.more": "Plus tard ou traités ({n})",
+  "pol.notify": "Notifications système",
+  "pol.account": "Une fois par compte développeur",
+  "pol.notifyText": "L’échéance d’une règle de store approche. Ouvrez AppRecch pour voir quoi faire."
 }

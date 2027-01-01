@@ -728,3 +728,26 @@ test("network switches save in order and a failed save restores the stored polic
   await new Promise(r=>setImmediate(r));
   assert.equal(input.checked,false);
 });
+
+test("store rule reminders follow the app and its stores, escape text and can be marked in every language",async()=>{
+  const {ctx,state,locale}=desktopDemo();
+  state.stores=[{id:"app_store",name_zh:"App Store",name_en:"App Store"},{id:"google_play",name_zh:"Google Play",name_en:"Google Play"}];
+  const app=state.lib.apps[0];
+  const row=(id,more)=>({id,key:id,app:"demo",stores:["app_store"],scope:"app",kind:"by",date:"2027-01-12",days:11,mark:null,month_only:false,
+    title_zh:id+"<b>",title_en:id+"<b>",applies_zh:"",applies_en:"",action_zh:"",action_en:"",source:"https://example.com",...more});
+  state.policies={notify:true,rows:[row("soon"),row("late",{days:-2}),row("april",{days:90,month_only:true,date:"2027-04-01"}),
+    row("handled",{mark:"done"}),row("foreign",{app:"other"}),row("play",{app:null,scope:"account",stores:["google_play"]})]};
+  assert.deepEqual([...ctx.openPolicies(ctx.policyRows(app,app.stores))].map(r=>r.id),["soon","late"]);
+  for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
+    locale(code);
+    const html=ctx.policyCard(app,app.stores);
+    const [open,rest]=html.split('<details id="pol-rest"');
+    for(const id of ["soon","late"]) assert.ok(open.includes(`data-pol="${id}" data-mark="done"`),code);
+    assert.ok(rest.includes('data-pol="handled" data-mark=""'));
+    assert.ok(rest.includes("2027-04<"));
+    assert.doesNotMatch(html,/foreign|play|<b>soon<b>|>pol\.|\{n\}/);
+    assert.ok(state.strings["pol.notifyText"]);
+  }
+  assert.ok(ctx.policyCard(app,["google_play"]).includes('data-pol="play"'));
+  assert.equal(ctx.policyCard(app,["oppo"]),"");
+});

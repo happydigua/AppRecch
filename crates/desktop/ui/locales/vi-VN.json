@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Chỉ cập nhật bản ghi trên máy. Không gửi duyệt hay phát hành.",
   "mp.changed": "Bản ghi đã đổi hoặc đang được sử dụng. Hãy làm mới.",
   "mp.identity": "Tạo dự án riêng cho nền tảng hoặc AppID khác để tách khóa và lịch sử.",
-  "mp.uncertain": "Chưa xác nhận tải lên. Hãy kiểm tra trang quản lý chính thức trước khi thử lại."
+  "mp.uncertain": "Chưa xác nhận tải lên. Hãy kiểm tra trang quản lý chính thức trước khi thử lại.",
+  "pol.title": "Thay đổi quy định của cửa hàng",
+  "pol.sub": "Chỉ là lời nhắc, không chặn việc phát hành. Hãy đánh dấu sau khi bạn đã xử lý trong trang quản lý của cửa hàng.",
+  "pol.days": "Số ngày còn lại: {n}",
+  "pol.today": "Hôm nay",
+  "pol.past": "Đã quá hạn",
+  "pol.active": "Đang có hiệu lực",
+  "pol.done": "Đã xử lý",
+  "pol.na": "Không áp dụng",
+  "pol.undo": "Hoàn tác",
+  "pol.source": "Trang chính thức",
+  "pol.more": "Để sau hoặc đã xử lý ({n})",
+  "pol.notify": "Thông báo hệ thống",
+  "pol.account": "Một lần cho mỗi tài khoản nhà phát triển",
+  "pol.notifyText": "Sắp đến hạn một quy định của cửa hàng. Mở AppRecch để xem việc cần làm."
 }

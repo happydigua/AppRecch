@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Nur die lokale Notiz ändert sich. Keine Einreichung oder Veröffentlichung.",
   "mp.changed": "Eintrag geändert oder belegt. Bitte aktualisieren.",
   "mp.identity": "Für andere Plattformen oder AppIDs ein neues Projekt mit eigenen Schlüsseln und eigenem Verlauf anlegen.",
-  "mp.uncertain": "Upload unbestätigt. Vor einem erneuten Versuch in der offiziellen Konsole prüfen."
+  "mp.uncertain": "Upload unbestätigt. Vor einem erneuten Versuch in der offiziellen Konsole prüfen.",
+  "pol.title": "Änderungen der Store-Regeln",
+  "pol.sub": "Nur Erinnerungen, sie blockieren keine Veröffentlichung. Markieren Sie einen Punkt, sobald Sie ihn in der Store-Konsole erledigt haben.",
+  "pol.days": "Verbleibende Tage: {n}",
+  "pol.today": "Heute",
+  "pol.past": "Frist abgelaufen",
+  "pol.active": "In Kraft",
+  "pol.done": "Erledigt",
+  "pol.na": "Trifft nicht zu",
+  "pol.undo": "Rückgängig",
+  "pol.source": "Offizielle Seite",
+  "pol.more": "Später oder erledigt ({n})",
+  "pol.notify": "Systembenachrichtigungen",
+  "pol.account": "Einmal pro Entwicklerkonto",
+  "pol.notifyText": "Ein Stichtag für Store-Regeln rückt näher. Öffnen Sie AppRecch, um zu sehen, was zu tun ist."
 }

@@ -1272,5 +1272,19 @@
   "mp.manualNote": "Změní se pouze místní záznam. Nic se neodešle ani nevydá.",
   "mp.changed": "Záznam se změnil nebo je používán. Obnovte data.",
   "mp.identity": "Pro jinou platformu nebo AppID vytvořte samostatný projekt s vlastní historií a klíči.",
-  "mp.uncertain": "Nahrání nepotvrzeno. Před opakováním ověřte stav v oficiální konzoli."
+  "mp.uncertain": "Nahrání nepotvrzeno. Před opakováním ověřte stav v oficiální konzoli.",
+  "pol.title": "Změny pravidel obchodů",
+  "pol.sub": "Jde jen o připomínky, vydání nikdy neblokují. Položku označte, až ji vyřídíte v konzoli obchodu.",
+  "pol.days": "Zbývá dní: {n}",
+  "pol.today": "Dnes",
+  "pol.past": "Termín uplynul",
+  "pol.active": "Platí",
+  "pol.done": "Hotovo",
+  "pol.na": "Netýká se",
+  "pol.undo": "Vrátit zpět",
+  "pol.source": "Oficiální stránka",
+  "pol.more": "Později nebo vyřízené ({n})",
+  "pol.notify": "Systémová oznámení",
+  "pol.account": "Jednou za vývojářský účet",
+  "pol.notifyText": "Blíží se termín pravidla obchodu. Otevřete AppRecch a zjistěte, co udělat."
 }
