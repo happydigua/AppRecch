@@ -26,7 +26,7 @@ const app = {
   harmony_bundle: "org.example.app", store_ids: { microsoft: "example" },
 };
 state.stores = stores;
-state.info = { rules_version: "1" };
+state.info = { rules_version: "1", data_dir: "/demo" };
 state.lib = { apps: [app], current: app.id };
 const kinds = { apk:"android", aab:"android", app:"harmony", msix:"windows", ipa:"ios", pkg:"macos" };
 const pkgs = Object.entries(kinds).map(([kind, platform]) => ({
@@ -50,12 +50,12 @@ async function main() {
     state.strings = json(ui + "locales/" + code + ".json");
     state.rel = state.selected = null;
     state.privacy = { network: {offline:true}, temporary:[], recent:[{at:1, service:"Apple", method:"GET", status:403}] };
-    const controls = ctx.privacyCard();
+    const controls = ctx.networkSettings() + ctx.vaultSettings();
     assert.match(controls, /name="offline" checked/);
     assert.match(controls, /HTTP 403/);
     assert.match(controls, /minlength="12"/);
     state.privacy.encrypted = state.privacy.locked = true;
-    assert.doesNotMatch(ctx.privacyCard(), /minlength="12"/);
+    assert.doesNotMatch(ctx.vaultSettings(), /minlength="12"/);
     assert.match(ctx.inspectionCard(), /id="inspect-sample"/);
     state.appEdit = {...app, hidden_sections:["push"]};
     const editor = await ctx.pages.apps();
