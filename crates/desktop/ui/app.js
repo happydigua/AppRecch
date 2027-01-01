@@ -3228,6 +3228,71 @@ function destCard() {
     ${form}</section>`;
 }
 
+function backupError(err) {
+  const why = typeof err === "string" ? err : err?.message;
+  const key = { "no credentials saved yet": "bk.empty", "wrong passphrase or damaged file": "bk.wrongPass", "not an AppRecch credentials export": "bk.notBackup" }[why];
+  return key ? t(key) : errText(err);
+}
+
+// The result stays next to the button that caused it; a toast is gone too soon.
+function backupResult(form, text, ok) {
+  const box = $(form + " [data-result]");
+  if (box) box.innerHTML = text ? `<div class="${ok ? "notice" : "alert warn"} small" role="${ok ? "status" : "alert"}">${esc(text)}</div>` : "";
+}
+
+async function backupBusy(form, label, run) {
+  const button = form.querySelector("button.primary");
+  const idle = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  backupResult("#" + form.id, "");
+  try {
+    await run();
+  } catch (err) {
+    backupResult("#" + form.id, backupError(err));
+  } finally {
+    button.disabled = false;
+    button.textContent = idle;
+  }
+}
+
+function wireLocalBackup() {
+  const out = $("#bk-export-form"), back = $("#bk-import-form"), picker = $("#bk-import-file");
+  out?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pass = out.elements.p1.value;
+    if (pass !== out.elements.p2.value) return backupResult("#bk-export-form", t("cr.passMismatch"));
+    if (pass.length < 8) return backupResult("#bk-export-form", t("cr.passShort"));
+    await backupBusy(out, t("bk.exporting"), async () => {
+      const r = await invoke("export_credentials", { passphrase: pass });
+      out.reset();
+      backupResult("#bk-export-form", [t("cr.exported", { path: r.path }), ...(r.summary?.warnings || [])].join(" · "), true);
+    });
+  });
+  $("#bk-import-pick")?.addEventListener("click", () => picker.click());
+  picker?.addEventListener("change", () => {
+    $("#bk-import-name").textContent = picker.files?.[0]?.name || t("bk.noFile");
+    backupResult("#bk-import-form", "");
+  });
+  back?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = picker.files?.[0];
+    if (!file) return backupResult("#bk-import-form", t("bk.noFile"));
+    await backupBusy(back, t("bk.restoring"), async () => {
+      const params = { content: await file.text(), passphrase: back.elements.p1.value };
+      const client = state.clients.current;
+      const preview = await invoke("preview_restore", params);
+      if (preview.blocked) return backupResult("#bk-import-form", t("bk.needEmpty"));
+      if (!(await askYes(t("privacy.restore", { ...preview, client: clientName(currentClient()) }))) || state.clients.current !== client) return;
+      const r = await invoke("import_credentials", params);
+      back.reset();
+      await switchClient(client);
+      const names = [r.sets.join(", "), r.signing?.join(", ")].filter(Boolean).join(" · ") || "✓";
+      backupResult("#bk-import-form", [t("cr.imported", { sets: names }), ...(r.warnings || [])].join(" · "), true);
+    });
+  });
+}
+
 function wireDests() {
   const again = () => render();
   $("#dest-add")?.addEventListener("click", () => ((state.destEdit = blankDest()), again()));
@@ -4107,15 +4172,7 @@ const pages = {
     }
 
     let panel = "";
-    if (state.panel === "export") {
-      panel = `<section class="card stack" id="io-panel"><h2 style="margin:0">${esc(t("cr.export"))}</h2>
-        <form id="export-form" class="stack">
-          <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
-          <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
-          <div class="muted small">${esc(t("privacy.archive"))} ${esc(t("cr.exportNote"))}</div>
-          <div class="row"><button class="btn primary">${esc(t("cr.exportDo"))}</button><button type="button" class="btn" data-close>${esc(t("cr.cancel"))}</button></div>
-        </form></section>`;
-    } else if (state.panel === "config") {
+    if (state.panel === "config") {
       const c = state.cfg || {};
       let body = "";
       if (c.live || c.outcome) {
@@ -4176,14 +4233,6 @@ const pages = {
       panel = `<section class="card stack" id="io-panel">
         <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t("cfg.title"))}</h2><button type="button" class="btn sm" data-close>${esc(t("cr.cancel"))}</button></div>
         <ol class="steps">${steps}</ol>${body}</section>`;
-    } else if (state.panel === "import") {
-      panel = `<section class="card stack" id="io-panel"><h2 style="margin:0">${esc(t("cr.import"))}</h2>
-        <form id="import-form" class="stack">
-          <div class="field"><span>${esc(t("cr.importFile"))}</span><div class="row" style="align-items:center"><input type="file" id="cr-import-file" name="file" accept=".age,.txt" hidden><button type="button" class="btn" id="cr-import-pick">${esc(t("cr.importFile"))}</button><span class="muted small mono" id="cr-import-name"></span></div></div>
-          <label class="field"><span>${esc(t("cr.passOne"))}</span><input type="password" name="p1" required autocomplete="current-password"></label>
-          <div class="muted small">${esc(t("cr.importNote"))}</div>
-          <div class="row"><button class="btn primary">${esc(t("cr.importDo"))}</button><button type="button" class="btn" data-close>${esc(t("cr.cancel"))}</button></div>
-        </form></section>`;
     }
 
     const anyConfigured = state.credStatus.some((c) => c.configured);
@@ -4197,8 +4246,7 @@ const pages = {
       <div class="head"><div><h1>${esc(t("st.title"))}</h1><div class="muted">${esc(t("st.sub"))}</div></div>
         <div class="row">
           <button class="btn" data-panel="config">${esc(t("cfg.button"))}</button>
-          <button class="btn" data-panel="import">${esc(t("cr.import"))}</button>
-          <button class="btn" data-panel="export" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.export"))}</button>
+          <a class="btn" href="#backup">${esc(t("nav.backup"))}</a>
           <button class="btn primary" id="check-all" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.checkAll"))}</button>
         </div></div>
       ${anyConfigured && !state.lib.apps.length ? `<div class="notice row" style="justify-content:space-between"><span>${esc(t("setup.next"))}</span>
@@ -4484,34 +4532,29 @@ const pages = {
 
   async backup() {
     try {
-      state.credSets = await invoke("credential_sets");
-    } catch {}
-    try {
       state.dests = await invoke("backup_destinations");
     } catch {}
-    const anyConfigured = state.credSets.some((s) => s.configured);
+    const client = clientName(currentClient());
     return `
-      <div class="head"><div><h1>${esc(t("nav.backup"))}</h1><p class="sub">${esc(t("bk.pageSub"))}</p></div></div>
-      <section class="card stack">
-        <div><h2 style="margin:0">${esc(t("bk.localTitle"))}</h2><p class="sub">${esc(t("bk.localSub"))}</p></div>
-        <div class="grid2" style="gap:20px;align-items:start">
-          <form class="stack" id="bk-export-form">
-            <p class="muted small">${esc(t("privacy.archive"))}</p>
-            <h3 style="margin:0;font-size:15px">${esc(t("cr.export"))}</h3>
-            <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
-            <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
-            <div class="muted small">${esc(t("cr.exportNote"))}</div>
-            <div class="row"><button class="btn primary" ${anyConfigured ? "" : "disabled"}>${esc(t("cr.exportDo"))}</button></div>
-          </form>
-          <form class="stack" id="bk-import-form">
-            <h3 style="margin:0;font-size:15px">${esc(t("cr.import"))}</h3>
-            <div class="field"><span>${esc(t("cr.importFile"))}</span><div class="row" style="align-items:center"><input type="file" id="bk-import-file" name="file" accept=".age,.txt" hidden><button type="button" class="btn" id="bk-import-pick">${esc(t("cr.importFile"))}</button><span class="muted small mono" id="bk-import-name"></span></div></div>
-            <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" required autocomplete="current-password"></label>
-            <div class="muted small">${esc(t("cr.importNote"))}</div>
-            <div class="row"><button class="btn primary">${esc(t("cr.importDo"))}</button></div>
-          </form>
-        </div>
-      </section>
+      <div class="head"><div><h1>${esc(t("nav.backup"))}</h1><p class="sub">${esc(t("bk.pageSub", { client }))}</p></div></div>
+      <div class="backup-grid">
+        <form class="card stack" id="bk-export-form">
+          <div><h2>${esc(t("bk.exportTitle"))}</h2><p class="muted small">${esc(t("privacy.archive"))}</p></div>
+          <label class="field"><span>${esc(t("cr.pass"))}</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+          <label class="field"><span>${esc(t("cr.pass2"))}</span><input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
+          <div class="muted small">${esc(t("cr.exportNote"))}</div>
+          <div class="row"><button class="btn primary">${esc(t("cr.exportDo"))}</button></div>
+          <div data-result></div>
+        </form>
+        <form class="card stack" id="bk-import-form">
+          <div><h2>${esc(t("bk.importTitle"))}</h2><p class="muted small">${esc(t("bk.importSub", { client }))}</p></div>
+          <div class="field"><span>${esc(t("bk.file"))}</span><div class="row"><input type="file" id="bk-import-file" accept=".age,.txt" hidden><button type="button" class="btn" id="bk-import-pick">${esc(t("bk.pickFile"))}</button><span class="muted small" id="bk-import-name">${esc(t("bk.noFile"))}</span></div></div>
+          <label class="field"><span>${esc(t("cr.passOne"))}</span><input type="password" name="p1" required autocomplete="off"></label>
+          <div class="muted small">${esc(t("cr.importNote"))}</div>
+          <div class="row"><button class="btn primary">${esc(t("bk.restore"))}</button></div>
+          <div data-result></div>
+        </form>
+      </div>
       ${destCard()}
       <section class="card"><h2>${esc(t("sg.where"))}</h2><ul class="list"><li>${esc(t("sg.where1"))}</li><li>${esc(t("sg.where2"))}</li></ul></section>`;
   },
@@ -5438,49 +5481,6 @@ function wire(page) {
         toast(errText(err));
       }
     });
-    $("#export-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      if (f.get("p1") !== f.get("p2")) return toast(t("cr.passMismatch"));
-      if (String(f.get("p1")).length < 8) return toast(t("cr.passShort"));
-      try {
-        const r = await invoke("export_credentials", { passphrase: f.get("p1") });
-        e.target.reset();
-        state.panel = null;
-        await render();
-        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))} ${esc((r.summary?.warnings || []).join(" · "))}</div>`);
-      } catch (err) {
-        toast(errText(err));
-      }
-    });
-    $("#cr-import-pick")?.addEventListener("click", () => $("#cr-import-file")?.click());
-    $("#cr-import-file")?.addEventListener("change", (e) => {
-      const f = e.target.files?.[0];
-      const lbl = $("#cr-import-name");
-      if (lbl) lbl.textContent = f ? f.name : "";
-    });
-    $("#import-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      const file = $("#cr-import-file")?.files?.[0];
-      if (!file) return toast(t("cr.importFile"));
-      try {
-        const content = await file.text();
-        const params={content,passphrase:f.get("p1")};
-        const client=state.clients.current;
-        const preview=await invoke("preview_restore",params);
-        if (!(await askYes(t("privacy.restore",{ ...preview, client:clientName(currentClient()) }))) || state.clients.current!==client) return;
-        const r = await invoke("import_credentials", params);
-        e.target.reset();
-        state.panel = null;
-        await switchClient(client);
-        const counts=[r.sets.join(", "),r.signing?.join(", ")].filter(Boolean);
-        const details=[t("cr.imported",{sets:counts.join(" · ") || "✓"}),...(r.warnings || [])];
-        $("#main").insertAdjacentHTML("afterbegin", '<div class="notice" role="status">'+esc(details.join(" · "))+'</div>');
-      } catch (err) {
-        toast(errText(err));
-      }
-    });
   }
 
   if (page === "publish") {
@@ -5577,47 +5577,7 @@ function wire(page) {
 
   if (page === "backup") {
     wireDests();
-    $("#bk-export-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      if (f.get("p1") !== f.get("p2")) return toast(t("cr.passMismatch"));
-      if (String(f.get("p1")).length < 8) return toast(t("cr.passShort"));
-      try {
-        const r = await invoke("export_credentials", { passphrase: f.get("p1") });
-        e.target.reset();
-        await render();
-        $("#main").insertAdjacentHTML("afterbegin", `<div class="notice" role="status">${esc(t("cr.exported", { path: r.path }))} ${esc(t("cr.exportNote"))} ${esc((r.summary?.warnings || []).join(" · "))}</div>`);
-      } catch (err) {
-        toast(errText(err));
-      }
-    });
-    $("#bk-import-pick")?.addEventListener("click", () => $("#bk-import-file")?.click());
-    $("#bk-import-file")?.addEventListener("change", (e) => {
-      const f = e.target.files?.[0];
-      const lbl = $("#bk-import-name");
-      if (lbl) lbl.textContent = f ? f.name : "";
-    });
-    $("#bk-import-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      const file = $("#bk-import-file")?.files?.[0];
-      if (!file) return toast(t("cr.importFile"));
-      try {
-        const content = await file.text();
-        const params={content,passphrase:f.get("p1")};
-        const client=state.clients.current;
-        const preview=await invoke("preview_restore",params);
-        if (!(await askYes(t("privacy.restore",{ ...preview, client:clientName(currentClient()) }))) || state.clients.current!==client) return;
-        const r = await invoke("import_credentials", params);
-        e.target.reset();
-        await switchClient(client);
-        const counts=[r.sets.join(", "),r.signing?.join(", ")].filter(Boolean);
-        const details=[t("cr.imported",{sets:counts.join(" · ") || "✓"}),...(r.warnings || [])];
-        $("#main").insertAdjacentHTML("afterbegin", '<div class="notice" role="status">'+esc(details.join(" · "))+'</div>');
-      } catch (err) {
-        toast(errText(err));
-      }
-    });
+    wireLocalBackup();
   }
 
   if (page === "signing") {

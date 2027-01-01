@@ -629,3 +629,63 @@ test("Apple regions respect app binding, privacy, languages and filters without 
   }
   assert.equal(calls.length,0);
 });
+
+test("backup page never disables export and labels export and restore distinctly in every language",async()=>{
+  const {ctx,state,locale}=desktopDemo();
+  // credential_sets carries no "configured" flag; the page must not depend on it.
+  state.credSets=[{id:"oppo"}];
+  state.clients={current:"c",clients:[{id:"c",name:"<Acme>"}]};
+  for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
+    locale(code);
+    const html=await ctx.pages.backup();
+    const forms=html.slice(html.indexOf("backup-grid"),html.indexOf('id="dest-card"'));
+    assert.doesNotMatch(forms,/ disabled/);
+    assert.match(forms,/&lt;Acme&gt;/);
+    assert.doesNotMatch(forms,/\{client\}|<Acme>/);
+    for(const key of ["bk.exportTitle","bk.importTitle","bk.pickFile","bk.noFile","bk.restore","cr.exportDo"]) assert.ok(forms.includes(ctx.esc ? ctx.esc(state.strings[key]) : state.strings[key]),code+" "+key);
+    assert.notEqual(state.strings["bk.pickFile"],state.strings["bk.file"]);
+  }
+});
+
+test("local backup reports results in place and stops a restore that would conflict",async()=>{
+  const {ctx,state}=desktopDemo();
+  const element=extra=>({on:{},addEventListener(k,f){this.on[k]=f;},...extra});
+  const button=()=>({disabled:false,textContent:"go"});
+  const form=(id,elements)=>element({id,elements,button:button(),querySelector(){return this.button;},reset(){this.cleared=true;}});
+  const out=form("bk-export-form",{p1:{value:"long enough"},p2:{value:"different"}});
+  const back=form("bk-import-form",{p1:{value:"long enough"}});
+  const outBox={},backBox={},name={};
+  const picker=element({files:[]});
+  const nodes={"#bk-export-form":out,"#bk-import-form":back,"#bk-import-file":picker,"#bk-import-pick":element(),"#bk-import-name":name,
+    "#bk-export-form [data-result]":outBox,"#bk-import-form [data-result]":backBox};
+  ctx.document.querySelector=s=>nodes[s] || null;
+  const calls=[]; let fail=null;
+  ctx.window.__TAURI__.core.invoke=async cmd=>{
+    calls.push(cmd);
+    if(fail) throw fail;
+    if(cmd==="export_credentials"){ assert.equal(out.button.disabled,true); return {path:"/demo/backup.age",summary:{warnings:[]}}; }
+    return {blocked:true};
+  };
+  ctx.wireLocalBackup();
+  const submit=f=>f.on.submit({preventDefault(){}});
+  await submit(out);
+  assert.ok(outBox.innerHTML.includes(state.strings["cr.passMismatch"]));
+  out.elements.p2.value="long enough";
+  fail="no credentials saved yet";
+  await submit(out);
+  assert.ok(outBox.innerHTML.includes(state.strings["bk.empty"]));
+  assert.equal(out.button.disabled,false);
+  fail=null;
+  await submit(out);
+  assert.match(outBox.innerHTML,/\/demo\/backup\.age/);
+  assert.ok(out.cleared);
+  calls.length=0;
+  await submit(back);
+  assert.ok(backBox.innerHTML.includes(state.strings["bk.noFile"]));
+  picker.files=[{name:"demo.age",text:async()=>"data"}];
+  picker.on.change();
+  assert.equal(name.textContent,"demo.age");
+  await submit(back);
+  assert.deepEqual(calls,["preview_restore"]);
+  assert.ok(backBox.innerHTML.includes(state.strings["bk.needEmpty"]));
+});

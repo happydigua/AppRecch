@@ -198,7 +198,8 @@ fn backup_includes_workspace_and_isolates_restored_files() {
     assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "fixture-only");
     let v = ClientVault::new(&raw, "a");
     let target = clients::dir_in(d.path(), "a");
-    assert!(backup::preview(&v, &data, pass, &target).unwrap().conflicts > 0);
+    let preview = backup::preview(&v, &data, pass, &target).unwrap();
+    assert!(preview.conflicts > 0 && preview.blocked);
     assert!(backup::import_all(
         &v,
         &data,

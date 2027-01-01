@@ -561,6 +561,8 @@ pub struct Preview {
     pub files: usize,
     pub extra: usize,
     pub conflicts: usize,
+    /// Import would refuse: it never overwrites workspace files or auxiliary entries.
+    pub blocked: bool,
 }
 
 pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Preview, String> {
@@ -573,7 +575,12 @@ pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Pre
         .iter()
         .filter(|item| have.iter().any(|s| s.file_sha256 == item.item.file_sha256))
         .count();
-    let mut conflicts = signing_conflicts + files.iter().filter(|(rel, _)| dir.join(rel).exists()).count();
+    let file_conflicts = files.iter().filter(|(rel, _)| dir.join(rel).exists()).count();
+    let mut blocked = file_conflicts > 0;
+    for k in p.auxiliary.keys() {
+        blocked |= v.stored(k)?.is_some();
+    }
+    let mut conflicts = signing_conflicts + file_conflicts;
     for k in p.sets.keys().chain(p.auxiliary.keys()) {
         if v.stored(k)?.is_some() {
             conflicts += 1;
@@ -585,6 +592,7 @@ pub fn preview(v: &dyn Vault, data: &[u8], pass: &str, dir: &Path) -> Result<Pre
         files: files.len() + p.files.len(),
         extra: p.auxiliary.len(),
         conflicts,
+        blocked,
     })
 }
 
