@@ -49,6 +49,8 @@ Transparentní podpora podle oficiálních API:
 
 Online operace se připojují přímo ke zvolené službě. Tým AppRecch vaše přihlašovací údaje neuchovává.
 
+**v0.1.22** · Nastavení je nově rozdělené do pěti karet, od obecných voleb po šifrování a informace o verzi. Každé nastavení má vlastní řádek, přepínače a volby jsou zarovnané. Přepínače soukromí a sítě se ukládají okamžitě.
+
 **v0.1.21** · Tlačítko exportu na stránce Záloha a obnovení opět funguje; dříve bylo vždy neaktivní. Export a obnovení jsou oddělené, uvádějí, že se týkají jen aktuálního klienta, a výsledek ukazují pod tlačítkem. Pokud se záloha překrývá s daty aktuálního klienta a nelze ji obnovit, aplikace vás vyzve nejprve vytvořit prázdného klienta.
 
 **v0.1.20** · Stránka nástrojů AI obsahuje příklady pro kontrolu a potvrzení nastavení miniaplikací. Nahrávání vývojových verzí WeChat zapněte pro každý projekt a každé nahrání potvrďte. Prohlédněte si místní historii a otevřete WeChat pro kontrolu a vydání. Zkontrolujte dostupnost v App Store podle země nebo oblasti. Odkazy na konzole oznámení opět fungují. Kliknutím na verzi znovu zobrazíte novinky.

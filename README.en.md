@@ -78,6 +78,8 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 
 ## Security & Privacy Model
 
+**v0.1.22** · Settings are now split into five tabs, from general options to credential encryption and version details. Each setting has its own row, with switches and options aligned on one side. Privacy and network switches save as soon as you flip them.
+
 **v0.1.21** · The export button on the Backup & restore page works again; it was always disabled. Export and restore are now separate, state that they cover the current client only, and show results below the button. If a backup overlaps with the current client's data and can't be restored, the app tells you to create an empty client first.
 
 **v0.1.20** · The AI tools page has sample prompts to preview and confirm mini program settings. Enable WeChat development uploads per project and confirm each upload. View local history and open WeChat for review and publication. Check App Store availability by country or region. Push console links work again. Click the version number to revisit release notes.

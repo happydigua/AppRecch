@@ -1230,6 +1230,7 @@
   "tls.invalidLine": "Riga {n} non valida ignorata.",
   "err.openBrowser": "Impossibile aprire il link. Controlla il browser predefinito.",
   "upd.whatsNew": "Novità",
+  "upd.notes.0.1.22": "Le impostazioni sono ora divise in cinque schede, dalle opzioni generali alla crittografia e alla versione.\nOgni impostazione ha una propria riga, con interruttori e opzioni allineati.\nGli interruttori di privacy e rete vengono salvati subito.",
   "upd.notes.0.1.21": "Il pulsante di esportazione nella pagina Backup e ripristino funziona di nuovo; era sempre disattivato.\nEsportazione e ripristino sono separati, indicano che riguardano solo il cliente attuale e mostrano il risultato sotto il pulsante.\nSe un backup si sovrappone ai dati del cliente attuale e non può essere ripristinato, l’app invita a creare prima un cliente vuoto.",
   "upd.notes.0.1.20": "La pagina degli strumenti IA include esempi da copiare per verificare e confermare le impostazioni dei mini programmi.\nAbilita i caricamenti di sviluppo WeChat per progetto e conferma ogni invio. Consulta la cronologia locale e apri WeChat per la revisione e la pubblicazione.\nControlla la disponibilità su App Store per paese o area geografica. Ripristinati i link alle console push. Fai clic sulla versione per rileggere le novità.",
   "mp.moveKey": "Sposta la chiave fuori dalla cartella da caricare e selezionala di nuovo.",

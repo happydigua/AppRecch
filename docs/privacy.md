@@ -1,6 +1,6 @@
 # Privacy, network access and recovery
 
-**[v0.1.21](https://github.com/happydigua/AppRecch/releases/tag/v0.1.21)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
+**[v0.1.22](https://github.com/happydigua/AppRecch/releases/tag/v0.1.22)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
 
 AppRecch runs on your computer. It has no AppRecch account, usage telemetry, hosted vault or notification relay. You can inspect a package or open the sample without configuring a store. A release uses your computer, the selected store and its upload services. Network providers and third-party tools can have their own retention policies.
 
@@ -48,7 +48,7 @@ For default store accounts a temporary override takes precedence over client-spe
 
 ## 中文摘要
 
-- 以下说明适用于 v0.1.21。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
+- 以下说明适用于 v0.1.22。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
 - 保存到本机时，未开启加密的凭据库仍是明文。先分别备份各个客户，再到设置里的「凭据加密」开启加密。口令至少 12 个字符，遗失无法找回。应用资料、路径、缓存、历史、外部原件、旧备份和主动导出的明文文件需要另行保护。
 - 离线模式阻止新的联网操作。已发出的请求和已启动的第三方进程无法撤回。诊断仅显示最近 20 条请求的服务类别、方法、时间和结果。关机或完全退出后，本机不再轮询商店。
 - 升级与恢复请先用空客户核对数据。上传中断、商店响应丢失或临时编辑清理失败时，先到官方后台核实。请勿把原始日志、配置、凭据、签名文件或真实业务资料贴到公开 Issue。

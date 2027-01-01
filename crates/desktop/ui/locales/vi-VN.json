@@ -1230,6 +1230,7 @@
   "tls.invalidLine": "Đã bỏ qua dòng {n} không hợp lệ.",
   "err.openBrowser": "Không mở được liên kết. Hãy kiểm tra trình duyệt mặc định.",
   "upd.whatsNew": "Có gì mới",
+  "upd.notes.0.1.22": "Cài đặt được chia thành năm thẻ, từ tùy chọn chung đến mã hóa và thông tin phiên bản.\nMỗi cài đặt nằm trên một dòng riêng, công tắc và tùy chọn được căn thẳng hàng.\nCông tắc quyền riêng tư và mạng được lưu ngay khi bật hoặc tắt.",
   "upd.notes.0.1.21": "Nút xuất trên trang Sao lưu & khôi phục đã hoạt động lại; trước đây nút này luôn bị vô hiệu hóa.\nXuất và khôi phục được tách riêng, ghi rõ chỉ áp dụng cho khách hàng hiện tại và hiển thị kết quả bên dưới nút.\nNếu bản sao lưu trùng với dữ liệu của khách hàng hiện tại nên không thể khôi phục, ứng dụng sẽ nhắc tạo khách hàng trống trước.",
   "upd.notes.0.1.20": "Trang công cụ AI có các câu lệnh mẫu để xem trước và xác nhận cấu hình chương trình nhỏ.\nBật tải bản phát triển WeChat theo từng dự án và xác nhận mỗi lần tải. Xem lịch sử cục bộ và mở WeChat để gửi duyệt và phát hành.\nKiểm tra trạng thái phân phối trên App Store theo quốc gia hoặc vùng. Đã sửa liên kết đến bảng điều khiển thông báo. Nhấn số phiên bản để xem lại nội dung cập nhật.",
   "mp.moveKey": "Di chuyển khóa ra ngoài thư mục tải lên rồi chọn lại.",

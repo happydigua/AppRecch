@@ -49,6 +49,8 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
 
+**v0.1.22** · Ayarlar artık genel seçeneklerden şifreleme ve sürüm bilgilerine kadar beş sekmeye ayrıldı. Her ayar kendi satırında; anahtarlar ve seçenekler hizalı. Gizlilik ve ağ anahtarları değiştirildiği anda kaydedilir.
+
 **v0.1.21** · Yedekleme ve geri yükleme sayfasında hep devre dışı olan dışa aktarma düğmesi artık çalışıyor. Dışa aktarma ve geri yükleme ayrıldı; yalnızca geçerli müşteriyi kapsadıkları belirtiliyor ve sonuç düğmenin altında gösteriliyor. Yedek geçerli müşterinin verileriyle çakıştığı için yüklenemiyorsa uygulama önce boş bir müşteri oluşturmanızı ister.
 
 **v0.1.20** · Yapay zekâ araçları sayfasında mini program ayarlarını önizleyip onaylamak için örnek komutlar bulabilirsiniz. WeChat geliştirme sürümü yüklemelerini proje bazında açın ve her yüklemeyi onaylayın. Yerel geçmişi görüntüleyin, inceleme ve yayın için WeChat’i açın. Ülke veya bölgeye göre App Store durumunu kontrol edin. Bildirim konsolu bağlantıları düzeltildi. Yenilikleri tekrar görmek için sürüm numarasına tıklayın.

@@ -49,6 +49,8 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 
 Operasi daring terhubung langsung ke layanan yang dipilih. Tim AppRecch tidak menyimpan kredensial Anda.
 
+**v0.1.22** · Pengaturan kini dibagi menjadi lima tab, dari opsi umum hingga enkripsi dan informasi versi. Setiap pengaturan memiliki baris sendiri, dengan sakelar dan opsi yang sejajar. Sakelar privasi dan jaringan langsung disimpan saat diubah.
+
 **v0.1.21** · Tombol ekspor di halaman Cadangkan & pulihkan berfungsi lagi; sebelumnya selalu nonaktif. Ekspor dan pemulihan kini terpisah, menyebutkan bahwa hanya klien saat ini yang tercakup, dan menampilkan hasil di bawah tombol. Jika cadangan tumpang tindih dengan data klien saat ini sehingga tidak dapat dipulihkan, aplikasi meminta Anda membuat klien kosong dulu.
 
 **v0.1.20** · Halaman alat AI berisi contoh perintah untuk meninjau dan mengonfirmasi pengaturan program mini. Aktifkan unggahan versi pengembangan WeChat per proyek dan konfirmasikan setiap unggahan. Lihat riwayat lokal dan buka WeChat untuk peninjauan dan penerbitan. Periksa ketersediaan App Store berdasarkan negara atau wilayah. Tautan konsol notifikasi telah diperbaiki. Klik nomor versi untuk melihat kembali catatan rilis.
