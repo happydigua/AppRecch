@@ -432,42 +432,78 @@ const platformOf = (id) => PLATFORM[id] || "Android";
 function sessionChoice() {
   const p = state.privacy;
   return `<label class="row"><input type="checkbox" data-session ${p.locked || !p.encrypted ? "checked" : ""} ${p.locked ? "disabled" : ""}>${esc(t("priv.session"))}</label>
-    ${!p.encrypted || p.locked ? `<a href="#settings" class="small">${esc(t(p.locked ? "priv.locked" : "priv.plain"))}</a>` : ""}`;
+    ${!p.encrypted || p.locked ? `<a href="#settings/vault" class="small">${esc(t(p.locked ? "priv.locked" : "priv.plain"))}</a>` : ""}`;
 }
 
-function privacyCard() {
+// One setting per line: what it is on the left, its control on the right.
+const setRow = (label, control, note = "", tag = "div") => `<${tag} class="set-row">
+  <span class="set-text"><span class="set-label">${esc(label)}</span>${note ? `<span class="muted small">${esc(note)}</span>` : ""}</span>
+  <span class="set-control">${control}</span></${tag}>`;
+const setSwitch = (attrs, on) => `<input type="checkbox" class="switch" role="switch" ${attrs} ${on ? "checked" : ""}>`;
+const setSeg = (id, label, options, current) => `<span class="seg" role="radiogroup" aria-label="${esc(label)}" id="${id}">${options
+  .map(([v, n]) => `<button type="button" role="radio" aria-checked="${String(current) === String(v)}" data-v="${esc(v)}">${esc(n)}</button>`)
+  .join("")}</span>`;
+const setCard = (title, body) => `<section class="card set-card">${title ? `<h2>${esc(title)}</h2>` : ""}${body}</section>`;
+
+const SETTINGS_TABS = [["general", "set.general"], ["refresh", "set.refresh"], ["network", "priv.title"], ["vault", "set.vault"], ["about", "set.about"]];
+
+function networkSettings() {
+  const p = state.privacy;
+  const rows = ["offline", "updates", "refresh", "links", "cloud"]
+    .map((k) => setRow(t("priv." + k), setSwitch(`name="${k}"`, p.network[k]), "", "label"))
+    .join("");
+  return setCard(t("priv.title"), `<form id="net-settings">${rows}</form>`) + setCard(t("priv.activity"), p.recent?.length
+    ? `<ul class="set-log small">${p.recent.map((x) => `<li><bdi>${esc(new Date(x.at * 1000).toLocaleString(state.lang))} · ${esc(x.service)} · ${esc(x.method)} · ${x.status == null ? esc(t("status.unknown")) : "HTTP " + esc(String(x.status))}</bdi></li>`).join("")}</ul>`
+    : `<div class="muted small">0</div>`);
+}
+
+function vaultSettings() {
   const p = state.privacy;
   const mode = !p.encrypted ? "plain" : p.locked ? "locked" : "unlocked";
-  const fields = ["offline","updates","refresh","links","cloud"];
-  return `<section class="card stack">
-    <h2>${esc(t("priv.title"))}</h2>
-    <form id="net-settings" class="stack">
-      <div class="row" style="flex-wrap:wrap">${fields.map(k => `<label class="row"><input type="checkbox" name="${k}" ${p.network[k] ? "checked" : ""}>${esc(t("priv."+k))}</label>`).join("")}</div>
-      <div><button class="btn">${esc(t("apps.save"))}</button></div>
-    </form>
-    <strong>${esc(t("priv."+mode))}</strong>
-    ${p.temporary.length ? `<div>${esc(t("priv.session"))} · ${p.temporary.length}</div>` : ""}
-    ${!p.encrypted || p.locked ? `<form id="vault-form" class="stack">
-      ${!p.encrypted ? `<div class="notice small">${esc(t("priv.notice"))}</div>` : ""}
-      <div class="row" style="flex-wrap:wrap"><label>${esc(t("cr.passOne"))} <input type="password" name="pass" autocomplete="off" minlength="${p.encrypted ? 1 : 12}" required></label>
-      ${p.encrypted ? "" : `<label>${esc(t("cr.pass2"))} <input type="password" name="again" autocomplete="off" minlength="12" required></label>`}
-      <button class="btn primary">${esc(t(p.encrypted ? "priv.unlock" : "priv.encrypt"))}</button></div>
-    </form>` : ""}
-    ${(p.encrypted && !p.locked) || p.temporary.length ? `<div><button class="btn" id="vault-lock">${esc(t(p.encrypted && !p.locked ? "priv.lock" : "priv.clear"))}</button></div>` : ""}
-    <div class="muted small">${esc(t("privacy.archive"))}</div>
-    <details><summary>${esc(t("priv.activity"))} · ${p.recent?.length || 0}</summary>
-      <ul class="small">${(p.recent || []).map(x => `<li><bdi>${esc(new Date(x.at*1000).toLocaleString(state.lang))} · ${esc(x.service)} · ${esc(x.method)} · ${x.status == null ? esc(t("status.unknown")) : "HTTP "+esc(String(x.status))}</bdi></li>`).join("")}</ul>
-    </details>
-  </section>`;
+  const unlocked = p.encrypted && !p.locked;
+  const lock = unlocked || p.temporary.length ? `<button type="button" class="btn" id="vault-lock">${esc(t(unlocked ? "priv.lock" : "priv.clear"))}</button>` : "";
+  const field = (key, name, min) => `<label class="field"><span>${esc(t(key))}</span><input type="password" name="${name}" autocomplete="off" minlength="${min}" required></label>`;
+  return setCard(t("set.vault"), setRow(t("priv." + mode), lock, p.temporary.length ? `${t("priv.session")} · ${p.temporary.length}` : "")
+    + (unlocked ? "" : `<form id="vault-form" class="stack set-form">
+      ${p.encrypted ? "" : `<div class="notice small">${esc(t("priv.notice"))}</div>`}
+      ${field("cr.passOne", "pass", p.encrypted ? 1 : 12)}${p.encrypted ? "" : field("cr.pass2", "again", 12)}
+      <div><button class="btn primary">${esc(t(p.encrypted ? "priv.unlock" : "priv.encrypt"))}</button></div>
+    </form>`))
+    + setCard(t("set.data"), `<p class="muted small">${esc(t("set.dataSub"))}</p><div class="mono set-path">${esc(state.info.data_dir)}</div>`);
 }
+
+function aboutSettings(license) {
+  const u = state.upd;
+  return setCard(t("set.about"), setRow(t("set.version"), `<bdi>AppRecch ${esc(state.info.version)}</bdi>`) + setRow(t("set.rules"), `<bdi>${esc(state.info.rules_version)}</bdi>`)
+    + `<div class="stack set-form"><div class="row">
+        <button type="button" class="btn" id="upd-check" ${u.busy || u.installing ? "disabled" : ""}>${esc(t(u.busy ? "upd.checking" : "upd.check"))}</button>
+        <button type="button" class="btn" id="upd-notes" aria-haspopup="dialog">${esc(t("upd.whatsNew"))}</button>
+        ${u.info?.available ? `<button type="button" class="btn primary" id="upd-install" ${u.installing ? "disabled" : ""}>${esc(u.installing ? t("upd.installing", { pct: u.pct }) : t("upd.install", { v: u.info.version }))}</button>` : ""}
+      </div>
+      ${u.info && !u.info.available ? `<div class="muted small">${esc(t("upd.latest"))}</div>` : ""}
+      ${u.info?.available && u.info.body ? `<div class="notice small" style="white-space:pre-wrap">${esc(u.info.body)}</div>` : ""}
+      ${u.error ? `<div class="notice err small">${esc(u.error)}</div>` : ""}</div>`)
+    + setCard("", `<details class="fold"><summary>${esc(t("set.license"))} (中文 / English)</summary>
+      <pre id="license-text" tabindex="0" dir="ltr" class="code">${esc(license)}</pre>
+      <button type="button" class="btn sm" id="license-accept">${esc(t("set.licenseAccept"))}</button></details>`);
+}
+
+let networkSave = Promise.resolve();
 function wirePrivacy() {
-  $("#net-settings")?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const policy = Object.fromEntries([...e.target.querySelectorAll("input")].map(i => [i.name, i.checked]));
-    try {
-      state.privacy = await invoke("save_network", {policy});
-      render();
-    } catch (err) { toast(errText(err)); }
+  const net = $("#net-settings");
+  net?.addEventListener("submit", (e) => e.preventDefault());
+  // Saves run in order, so the last switch flipped always wins.
+  net?.addEventListener("change", () => {
+    const inputs = [...net.querySelectorAll("input")];
+    const policy = Object.fromEntries(inputs.map((i) => [i.name, i.checked]));
+    networkSave = networkSave.then(async () => {
+      try {
+        state.privacy = await invoke("save_network", { policy });
+      } catch (err) {
+        for (const i of inputs) i.checked = !!state.privacy.network[i.name];
+        toast(errText(err));
+      }
+    });
   });
   $("#vault-form")?.addEventListener("submit", async e => {
     e.preventDefault();
@@ -4885,71 +4921,28 @@ ${esc(t(key).split("\n").slice(1).join("\n"))}</p>
     </div>`;
   },
 
-  async settings() {
+  async settings(param) {
+    const tab = SETTINGS_TABS.some(([id]) => id === param) ? param : "general";
     state.privacy = await invoke("privacy_state");
-    const i = state.info;
-    const pref = localStorage.getItem("langPref") || "system";
-    const themePref = localStorage.getItem("themePref") || "system";
-    const [watch, license] = await Promise.all([
-      invoke("get_watch").catch(() => null), invoke("license_text"),
-    ]);
-    return `
-      <div class="head"><div><h1>${esc(t("set.title"))}</h1><div class="muted">${esc(t("set.sub"))}</div></div></div>
-      ${privacyCard()}
-      <div class="grid2">
-        <div class="stack">
-          ${watch ? `<section class="card stack"><h2 style="margin:0">${esc(t("watch.title"))}</h2>
-            <label class="check"><input type="checkbox" id="watch-on" ${watch.enabled ? "checked" : ""}><span>${esc(t("watch.on"))}</span></label>
-            <label class="field"><span>${esc(t("watch.every"))}</span><select id="watch-min">${[15, 30, 60, 180]
-              .map((m) => `<option value="${m}" ${watch.minutes === m ? "selected" : ""}>${esc(t("watch.min", { n: m }))}</option>`)
-              .join("")}</select></label>
-            <div class="muted small">${esc(t("watch.note"))}</div></section>` : ""}
-          <section class="card"><h2>${esc(t("set.theme"))}</h2>
-            <div class="seg" role="radiogroup" aria-label="${esc(t("set.theme"))}" id="theme-pref">${[
-              ["system", t("set.themeSystem")],
-              ["light", t("set.themeLight")],
-              ["dark", t("set.themeDark")],
-            ]
-              .map(([v, n]) => `<button type="button" role="radio" aria-checked="${themePref === v}" data-v="${v}">${esc(n)}</button>`)
-              .join("")}</div>
-          </section>
-          <section class="card"><h2>${esc(t("set.lang"))}</h2>
-            <div class="muted small" id="lang-pref-label">${esc(t("set.uiLang"))}</div>
-            <div class="seg" role="radiogroup" aria-labelledby="lang-pref-label" id="lang-pref">${[["system", t("set.follow")], ...state.languages.map((l) => [l.code, l.name])]
-              .map(([v, n]) => `<button type="button" role="radio" aria-checked="${pref === v}" data-v="${esc(v)}">${esc(n)}</button>`)
-              .join("")}</div>
-          </section>
-          <a class="card ai-shortcut" href="#ai">${esc(t("set.mcp"))} ↗</a>
-        </div>
-        <div class="stack">
-          <section class="card"><h2>${esc(t("set.refresh"))}</h2>
-            <div class="muted small" id="interval-label">${esc(t("set.interval"))}</div>
-            <div class="seg" role="radiogroup" aria-labelledby="interval-label" id="interval">${["15", "30", "60", "off"]
-              .map((v) => `<button type="button" role="radio" aria-checked="${(localStorage.getItem("interval") || "15") === v}" data-v="${v}">${esc(t(v === "off" ? "set.off" : "set.i" + v))}</button>`)
-              .join("")}</div>
-            <p class="muted small">${esc(t("set.refreshNote"))}</p></section>
-          <section class="card"><h2>${esc(t("set.data"))}</h2><p class="muted small" style="margin-top:0">${esc(t("set.dataSub"))}</p>
-            <div class="mono">${esc(i.data_dir)}</div></section>
-          <section class="card stack"><h2>${esc(t("set.about"))}</h2><div class="kv">
-            <span class="muted">${esc(t("set.version"))}</span><span>AppRecch ${esc(i.version)}</span>
-            <span class="muted">${esc(t("set.rules"))}</span><span>${esc(i.rules_version)}</span>
-          </div>
-          <details class="fold">
-            <summary>${esc(t("set.license"))} (中文 / English)</summary>
-            <pre id="license-text" tabindex="0" dir="ltr" class="code">${esc(license)}</pre>
-            <button type="button" class="btn sm" id="license-accept">${esc(t("set.licenseAccept"))}</button>
-          </details>
-            <div class="row" style="align-items:center;gap:10px;margin-top:4px">
-              <button type="button" class="btn" id="upd-notes" aria-haspopup="dialog">${esc(t("upd.whatsNew"))}</button>
-              <button type="button" class="btn" id="upd-check" ${state.upd.busy || state.upd.installing ? "disabled" : ""}>${esc(t(state.upd.busy ? "upd.checking" : "upd.check"))}</button>
-              ${state.upd.info?.available ? `<button type="button" class="btn primary" id="upd-install" ${state.upd.installing ? "disabled" : ""}>${esc(state.upd.installing ? t("upd.installing", { pct: state.upd.pct }) : t("upd.install", { v: state.upd.info.version }))}</button>` : ""}
-            </div>
-            ${state.upd.info && !state.upd.info.available ? `<div class="muted small">${esc(t("upd.latest"))}</div>` : ""}
-            ${state.upd.info?.available && state.upd.info.body ? `<div class="notice small" style="white-space:pre-wrap">${esc(state.upd.info.body)}</div>` : ""}
-            ${state.upd.error ? `<div class="notice err small">${esc(state.upd.error)}</div>` : ""}
-          </section>
-        </div>
-      </div>`;
+    let body;
+    if (tab === "general") {
+      body = setCard("", setRow(t("set.theme"), setSeg("theme-pref", t("set.theme"), [
+        ["system", t("set.themeSystem")], ["light", t("set.themeLight")], ["dark", t("set.themeDark")],
+      ], localStorage.getItem("themePref") || "system")))
+        + setCard(t("set.uiLang"), setSeg("lang-pref", t("set.uiLang"), [["system", t("set.follow")], ...state.languages.map((l) => [l.code, l.name])], localStorage.getItem("langPref") || "system"));
+    } else if (tab === "refresh") {
+      const watch = await invoke("get_watch").catch(() => null);
+      body = (watch ? setCard(t("watch.title"), setRow(t("watch.on"), setSwitch('id="watch-on"', watch.enabled), t("watch.note"), "label")
+        + setRow(t("watch.every"), setSeg("watch-min", t("watch.every"), [15, 30, 60, 180].map((m) => [m, t("watch.min", { n: m })]), watch.minutes))) : "")
+        + setCard("", setRow(t("set.interval"), setSeg("interval", t("set.interval"), ["15", "30", "60", "off"].map((v) => [v, t(v === "off" ? "set.off" : "set.i" + v)]), localStorage.getItem("interval") || "15"), t("set.refreshNote")));
+    } else if (tab === "network") body = networkSettings();
+    else if (tab === "vault") body = vaultSettings();
+    else body = aboutSettings(await invoke("license_text"));
+    return `<div class="settings">
+      <div class="head"><h1>${esc(t("set.title"))}</h1></div>
+      <nav class="set-tabs" aria-label="${esc(t("set.title"))}">${SETTINGS_TABS
+        .map(([id, key]) => `<a href="#settings/${id}"${id === tab ? ' aria-current="page"' : ""}>${esc(t(key))}</a>`).join("")}</nav>
+      <div class="stack">${body}</div></div>`;
   },
 
   async push() {
@@ -6316,11 +6309,16 @@ function wire(page) {
     $("#upd-check")?.addEventListener("click", () => checkForUpdate(false));
     $("#upd-install")?.addEventListener("click", () => installAvailableUpdate());
     const saveWatch = () =>
-      invoke("set_watch", { enabled: $("#watch-on").checked, minutes: Number($("#watch-min").value), lang: state.lang || "zh-CN" })
+      invoke("set_watch", { enabled: $("#watch-on").checked, minutes: Number($("#watch-min [aria-checked=true]")?.dataset.v || 30), lang: state.lang || "zh-CN" })
         .then(() => toast(t("watch.saved")))
-        .catch((e) => toast(errText(e)));
+        .catch((e) => { toast(errText(e)); render(); });
     $("#watch-on")?.addEventListener("change", saveWatch);
-    $("#watch-min")?.addEventListener("change", saveWatch);
+    $("#watch-min")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-v]");
+      if (!b) return;
+      for (const x of $("#watch-min").children) x.setAttribute("aria-checked", String(x === b));
+      saveWatch();
+    });
     $("#theme-pref")?.addEventListener("click", (e) => {
       const b = e.target.closest("[data-v]");
       if (b) {
@@ -6683,7 +6681,7 @@ async function render() {
     const body = await fn(param);
     if (sequence !== renderSequence || epoch !== clientEpoch) return;
     const badges = [state.privacy.locked && "locked",state.privacy.network.offline && "offline",state.privacy.temporary.length && "session"].filter(Boolean);
-    const status = badges.length && page !== "settings" ? `<div class="notice small"><a href="#settings">${badges.map(k=>esc(t("priv."+k))).join(" · ")}</a></div>` : "";
+    const status = badges.length && page !== "settings" ? `<div class="notice small"><a href="#settings/${badges.every(k => k === "offline") ? "network" : "vault"}">${badges.map(k=>esc(t("priv."+k))).join(" · ")}</a></div>` : "";
     const inspect = currentApp() && page === "dashboard" ? `<div class="row" style="justify-content:flex-end"><a href="#inspect">${esc(t("inspect.title"))} →</a></div>` : "";
     main.innerHTML = status + updateBannerHtml() + (page === "dashboard" ? domainCenter.banner() : "") + inspect + body;
     wireUpdateBanner();

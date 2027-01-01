@@ -196,7 +196,7 @@ const domainCenter = (() => {
   }
   async function page() {
     await load();
-    if(state.privacy.locked)return `<div class="card"><h1>${T("title")}</h1><a href="#settings">${label("priv.unlock")} →</a></div>`;
+    if(state.privacy.locked)return `<div class="card"><h1>${T("title")}</h1><a href="#settings/vault">${label("priv.unlock")} →</a></div>`;
     return `<div id="tls-center">
       <header class="head">
         <div><h1>${T("title")}</h1><span class="muted small">${label("client.label")} · ${esc(clientName(currentClient()))}</span></div>

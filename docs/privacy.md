@@ -17,7 +17,7 @@ AppRecch runs on your computer. It has no AppRecch account, usage telemetry, hos
 | No account | Inspect files and review local checks. The copyable diagnostic summary excludes paths, package names, hashes and signing identities. | Clear the results. Original files remain yours. |
 | Session only in a store account form | The desktop process uses the supplied values for up to 30 minutes. It leaves any saved entry unchanged. A backup includes the saved entry, if present. | Clear the session, switch client, lock or quit. An expired override blocks fallback until you clear or replace it. |
 | Save locally | Store accounts, reviewer details and other private settings use the data folder’s `secrets.json`. Until you turn on encryption this file is unencrypted. Files referenced by path may still live outside AppRecch. | Remove the entry or client. Check external files, historical backups and exported copies separately. |
-| Encrypt the local vault | Settings → Privacy and network → Encrypt local vault. One passphrase covers **all clients** in this data folder. Managed signing files, managed credential copies and Harmony CSR private keys are included. | Lock in Settings or quit. Unlock again in each process that needs stored keys. |
+| Encrypt the local vault | Settings → Credential encryption. One passphrase covers **all clients** in this data folder. Managed signing files, managed credential copies and Harmony CSR private keys are included. | Lock in Settings or quit. Unlock again in each process that needs stored keys. |
 
 Before enabling encryption, make a verified encrypted backup for **each client**, preserve external originals securely, and close other processes writing to this data folder. Use a unique passphrase of at least 12 characters. Store it independently. There is no password reset or server recovery. The archive passphrase and local vault passphrase are separate choices.
 
@@ -49,7 +49,7 @@ For default store accounts a temporary override takes precedence over client-spe
 ## 中文摘要
 
 - 以下说明适用于 v0.1.21。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
-- 保存到本机时，未开启加密的凭据库仍是明文。先分别备份各个客户，再到设置里的「隐私与网络」开启加密。口令至少 12 个字符，遗失无法找回。应用资料、路径、缓存、历史、外部原件、旧备份和主动导出的明文文件需要另行保护。
+- 保存到本机时，未开启加密的凭据库仍是明文。先分别备份各个客户，再到设置里的「凭据加密」开启加密。口令至少 12 个字符，遗失无法找回。应用资料、路径、缓存、历史、外部原件、旧备份和主动导出的明文文件需要另行保护。
 - 离线模式阻止新的联网操作。已发出的请求和已启动的第三方进程无法撤回。诊断仅显示最近 20 条请求的服务类别、方法、时间和结果。关机或完全退出后，本机不再轮询商店。
 - 升级与恢复请先用空客户核对数据。上传中断、商店响应丢失或临时编辑清理失败时，先到官方后台核实。请勿把原始日志、配置、凭据、签名文件或真实业务资料贴到公开 Issue。
 

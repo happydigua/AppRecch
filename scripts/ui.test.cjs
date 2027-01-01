@@ -689,3 +689,42 @@ test("local backup reports results in place and stops a restore that would confl
   assert.deepEqual(calls,["preview_restore"]);
   assert.ok(backBox.innerHTML.includes(state.strings["bk.needEmpty"]));
 });
+
+test("settings tabs each show one group, fall back to general and never use a native select",async()=>{
+  const {ctx,state,locale}=desktopDemo();
+  const answers={privacy_state:{encrypted:false,locked:false,temporary:[],recent:[],network:{offline:false,links:true}},
+    get_watch:{enabled:true,minutes:60},license_text:"<license>"};
+  ctx.window.__TAURI__.core.invoke=async cmd=>answers[cmd];
+  state.languages=JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"));
+  const marks={general:"lang-pref",refresh:"watch-min",network:"net-settings",vault:"vault-form",about:"license-text"};
+  for(const {code} of state.languages){
+    locale(code);
+    for(const [tab,id] of Object.entries(marks)){
+      const html=await ctx.pages.settings(tab);
+      for(const other of Object.values(marks)) assert.equal(html.includes('id="'+other+'"'),other===id,code+" "+tab+" "+other);
+      assert.equal(html.split("aria-current").length,2);
+      assert.doesNotMatch(html,/<select|<license>|undefined/);
+    }
+  }
+  assert.equal(await ctx.pages.settings("nope"),await ctx.pages.settings("general"));
+  assert.match(await ctx.pages.settings("refresh"),/aria-checked="true" data-v="60"/);
+  assert.match(await ctx.pages.settings("network"),/name="links" checked/);
+});
+
+test("network switches save in order and a failed save restores the stored policy",async()=>{
+  const {ctx,state}=desktopDemo();
+  state.privacy={network:{offline:false}};
+  const input={name:"offline",checked:false}, form={on:{},addEventListener(k,f){this.on[k]=f;},querySelectorAll:()=>[input]};
+  ctx.document.querySelector=s=>s==="#net-settings" ? form : s===".toast" ? {classList:{add(){},remove(){}}} : null;
+  ctx.setTimeout=()=>0; ctx.clearTimeout=()=>{};
+  const saved=[]; let fail=false;
+  ctx.window.__TAURI__.core.invoke=async(cmd,{policy})=>{ if(fail) throw "nope"; saved.push(policy.offline); return {network:{...policy}}; };
+  ctx.wirePrivacy();
+  input.checked=true; form.on.change();
+  input.checked=false; form.on.change();
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(saved,[true,false]);
+  fail=true; input.checked=true; form.on.change();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(input.checked,false);
+});
