@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**iOS-`.ipa` ohne Mac direkt von Windows & Linux in den App Store hochladen — One-Stop-Publishing für 14+ globale & chinesische App-Stores und Mini-Programme.**
+**iOS-`.ipa` ohne Mac direkt von Windows & Linux in den App Store hochladen — One-Stop-Publishing für 14+ globale & chinesische App-Stores.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch ist ein **100 % lokaler Release-Manager ohne Vermittlungsserver**. Verknüpfen Sie Ihren Build-Ordner und veröffentlichen Sie `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` sowie WeChat-, Alipay- und Douyin-Mini-Programme in einer einzigen Pipeline für **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore und RuStore**.
+AppRecch ist ein **100 % lokaler Release-Manager ohne Vermittlungsserver**. Verknüpfen Sie Ihren Build-Ordner und veröffentlichen Sie `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` und `.msix` in einer einzigen Pipeline für **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore und RuStore**.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch ist ein **100 % lokaler Release-Manager ohne Vermittlungsserver**. Verk
 
 - **iOS-`.ipa` ohne Mac, Xcode oder Apple Transporter hochladen (Windows / Linux / macOS)**: Chunked Upload direkt an App Store Connect inklusive Status-Polling, Versions-Update und Einreichung sowie Verwaltung von Apple-Zertifikaten, Bundle IDs und Provisioning Profiles.
 - **14+ globale & chinesische App-Stores in einem Dashboard**: Live-Status, Review-Fortschritt und Ablehnungsgründe für App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung, Microsoft, Amazon und RuStore.
-- **WeChat-, Alipay- & Douyin-Mini-Programme**: Lokalen Projektordner auswählen, Plattform, AppID und Version (`manifest.json` / `package.json`) automatisch erkennen, per Klick hochladen und direkt zur Review-Konsole springen.
 - **3-Schritte-Release-Pipeline mit lokalen Vorabprüfungen**: Automatisches Scannen neuer Builds, Erkennung laufender Reviews, lokale Prüfung von Paketnamen, Signatur-Fingerabdrücken und Store-Texten sowie Echtzeit-Upload-Fortschritt.
 - **Store-Metadaten, Screenshots & Signaturschlüssel zentral verwalten**: Online- und lokale Texte/Screenshots vergleichen, Größen automatisch anpassen und Android-/HarmonyOS-/Apple-Zertifikate lokal verwalten.
-- **Lokaler verschlüsselter Export & Wiederherstellung (.age-Datei)**  Das verschlüsselte Archiv enthält Apps, Medien, Verlauf, Signaturen sowie Store-, Push- und Mini-App-Zugangsdaten. Umgebungsvariablen, Cloud-Schlüssel und Installationspakete sind ausgeschlossen. [0.1.16](../upgrade-0.1.16.md#english)
+- **Lokaler verschlüsselter Export & Wiederherstellung (.age-Datei)**  Das verschlüsselte Archiv enthält Apps, Medien, Verlauf, Signaturen sowie Store- und Push-Zugangsdaten und ältere Mini-App-Daten. Umgebungsvariablen, Cloud-Schlüssel und Installationspakete sind ausgeschlossen. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop-App + CLI (`--json`) + MCP-Server**: Nahtlose Integration in CI-Workflows sowie KI-Coding-Tools wie Claude Code, Codex, Gemini CLI und Cursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch ist ein **100 % lokaler Release-Manager ohne Vermittlungsserver**. Verk
 
 Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (Nur Lesen) · **WeChat / Alipay / Douyin Mini-Programme**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (Nur Lesen)
 
 ---
 

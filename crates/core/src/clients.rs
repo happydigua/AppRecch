@@ -109,6 +109,7 @@ const CLIENT_FILES: &[&str] = &[
     "signing",
     "releases.json",
     "metadata",
+    // Left by the removed mini program feature; still moved with the client.
     "miniprograms.json",
 ];
 const LEGACY_KEYS: &[&str] = &["signing.", "backup.", "review.", "push.", "mp:"];

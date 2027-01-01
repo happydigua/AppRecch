@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Upload iOS `.ipa` to the App Store from Windows & Linux without a Mac — one-stop publishing for 14+ global & Chinese app stores and mini programs.**
+**Upload iOS `.ipa` to the App Store from Windows & Linux without a Mac — one-stop publishing for 14+ global & Chinese app stores.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -29,7 +29,6 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
 
 - **Prepare a release for several stores.** Choose a build folder, check identifiers, versions, signatures and listing copy, then preview what each store will receive.
 - **Follow review and distribution.** Check progress on the dashboard. After Apple approves a version that awaits manual release, confirm its release or inspect app availability by country and region.
-- **Maintain a WeChat mini program.** Upload a development build locally and open the WeChat console from its version history for review and publication. Manual notes update the local record only.
 - **Publish for clients.** Keep each client’s apps, accounts, signing files and release history separate. Check the selected client before taking action.
 
 ---
@@ -42,7 +41,7 @@ AppRecch is a **local-first, zero-server** release manager. Point it at your bui
   2. **Pre-check & Config**: Runs per-store rule checks (package ID, version code, signing fingerprint, short description, media specs), auto-reuses privacy policy URLs across stores (e.g. for Xiaomi), and syncs updated icons/screenshots.
   3. **Preview and submit**. The desktop app serializes each account group and runs up to four independent groups at a time. Check the client’s release history and the store console before repeating an interrupted submission.
 - **Cross-Platform Signing & Certificate Vault.** Manage Android keystores (`.jks`, `.keystore`, `.p12`), HarmonyOS signing files (`.p12`, `.cer`, `.p7b`), and Apple certificates, Bundle IDs, devices, and provisioning profiles directly via App Store Connect API.
-- **Encrypted archives** include apps, media, release history, store accounts, push and mini program credentials, and signing assets. Use a new empty client when restoring.
+- **Encrypted archives** include apps, media, release history, store accounts, push credentials, signing assets and any older mini program data. Use a new empty client when restoring.
 - **Unified Store Listings & Media Sync.** Pull live store copy and screenshots, compare against your local folder, validate per-store image dimensions, auto-adapt assets, and push updates alongside releases.
 - **Desktop + CLI + MCP on One Rust Core.** Use the Tauri 2 desktop UI, automate CI with `apprecch --json`, or connect Claude Code / Cursor / Codex / Gemini CLI via the built-in stdio MCP server.
 - **Local storage** uses a private credentials file. You can also send an encrypted backup to your own COS, OSS or S3 bucket.
@@ -91,7 +90,7 @@ AppRecch includes offline package checks without an account, session-only store 
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
 - **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
 - **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
-- **MCP** offers ten read-only tools and two preview-first mini-program actions. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients and keep per-call approval enabled for writes. Store submissions require a fresh preview after a change and are never retried automatically.
+- **MCP** offers nine read-only tools. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
 
 ---
 
@@ -159,11 +158,7 @@ In CI use `APPRECCH_<CLIENT_ID>_<SET>_<FIELD>`. Only the default client also acc
 
 Open **AI tools** in the desktop sidebar. Choose Claude Desktop, Claude Code or another client, review and confirm its configuration, then restart it. In a new chat, ask “Use only AppRecch MCP’s `list_stores` to name three supported stores.” Computer control is unnecessary.
 
-- Use `configure_miniprogram` to preview a name, platform, local project and build folders, and robot number for the current client. AppRecch can read the public AppID from the project manifest. Confirm to save these settings.
-- Select the WeChat upload key in the desktop app and opt in to MCP uploads for that project. Install [miniprogram-ci](https://developers.weixin.qq.com/miniprogram/dev/devtools/ci.html) and prepare a clean build containing `app.json`. Preview and separately approve a development build upload with `upload_wechat_miniprogram`.
-- Use `get_miniprogram_status` for the last 20 local events per project. Verify the account and build in [WeChat version management](https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage) and follow [WeChat’s instructions](https://developers.weixin.qq.com/miniprogram/dev/framework/quickstart/release.html) for review, verification and publication.
-
-Both actions default to a preview. Ask the client to display it and wait for explicit approval before repeating the same arguments with `dry_run=false` and `confirm=<preview_id>` on the same connection. Previews expire in five minutes and can only be used once. Keep keys out of chat.
+Every MCP tool is read-only and never changes or submits anything. Keep keys out of chat.
 
 You can also register the stdio MCP service manually.
 

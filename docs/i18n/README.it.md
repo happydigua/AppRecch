@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Carica `.ipa` iOS su App Store da Windows e Linux senza Mac — pubblicazione unificata su 14+ app store globali e cinesi e mini programmi.**
+**Carica `.ipa` iOS su App Store da Windows e Linux senza Mac — pubblicazione unificata su 14+ app store globali e cinesi.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch è un release manager **100% locale e senza server intermedi**. Collega la cartella di build per pubblicare `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` e mini programmi (WeChat, Alipay, Douyin) su **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore e RuStore**.
+AppRecch è un release manager **100% locale e senza server intermedi**. Collega la cartella di build per pubblicare `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` e `.msix` su **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore e RuStore**.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch è un release manager **100% locale e senza server intermedi**. Collega
 
 - **Caricamento diretto di `.ipa` iOS da Windows e Linux senza Mac né Apple Transporter**: upload a blocchi su App Store Connect, polling automatico, invio in revisione e gestione di certificati, Bundle ID e profili Apple.
 - **14+ store globali e cinesi in un'unica dashboard**: stato in tempo reale, versioni pubblicate e motivi di rifiuto.
-- **Mini programmi WeChat, Alipay e Douyin**: rilevamento automatico di piattaforma, AppID e versione (`manifest.json` / `package.json`) dalla cartella locale, upload con un clic e apertura diretta della console ufficiale.
 - **Flusso di rilascio in 3 passaggi con controlli preventivi**: scansione automatica dei pacchetti, esclusione degli store già in revisione, verifica locale di firme e testi e avanzamento in tempo reale.
 - **Schede store, screenshot e certificati in un unico posto**: confronto e sincronizzazione dei metadati con adattamento automatico delle immagini, più cassaforte locale per certificati Android, HarmonyOS e Apple.
-- **Esportazione e ripristino locale crittografato (file .age)**  L’archivio cifrato include app, contenuti, cronologia, firme e credenziali per store, push e mini programmi. Esclude variabili di ambiente, chiavi cloud e pacchetti. [0.1.16](../upgrade-0.1.16.md#english)
+- **Esportazione e ripristino locale crittografato (file .age)**  L’archivio cifrato include app, contenuti, cronologia, firme e credenziali per store e push, oltre ai vecchi dati dei mini programmi. Esclude variabili di ambiente, chiavi cloud e pacchetti. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + server MCP**: pronto per Claude Code, Codex, Gemini CLI e Cursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch è un release manager **100% locale e senza server intermedi**. Collega
 
 Supporto trasparente basato sulle API ufficiali:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (sola lettura) · **Mini programmi WeChat / Alipay / Douyin**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (sola lettura)
 
 ---
 

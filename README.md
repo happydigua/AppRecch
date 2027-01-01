@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Windows / Linux 免 Mac 直传 iOS `.ipa` 上架 App Store，一站式上架 14+ 国内外应用商店与小程序。**
+**Windows / Linux 免 Mac 直传 iOS `.ipa` 上架 App Store，一站式上架 14+ 国内外应用商店。**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用发布工具。为应用绑定构建目录后，即可将 `.apk`、`.aab`、`.app`（鸿蒙）、`.ipa`、`.msix` 安装包以及微信/支付宝/抖音小程序，通过统一流水线分发到 **App Store、Mac App Store、Google Play、华为（安卓 / 鸿蒙 / 海外）、荣耀、小米、OPPO、vivo、魅族、Samsung Galaxy Store、Microsoft Store、Amazon Appstore、RuStore** 等渠道。
+AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用发布工具。为应用绑定构建目录后，即可将 `.apk`、`.aab`、`.app`（鸿蒙）、`.ipa`、`.msix` 安装包，通过统一流水线分发到 **App Store、Mac App Store、Google Play、华为（安卓 / 鸿蒙 / 海外）、荣耀、小米、OPPO、vivo、魅族、Samsung Galaxy Store、Microsoft Store、Amazon Appstore、RuStore** 等渠道。
 
 ---
 
@@ -29,7 +29,6 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 
 - **准备一次多商店发布**　选好构建目录，核对包名、版本、签名和文案，再预览每家商店将收到的内容。
 - **跟进审核和上架**　在看板检查各渠道的进度。Apple 审核通过后，可以确认发布待手动上架的版本，也可以按国家和地区查看应用的分发状态。
-- **维护微信小程序**　用本机工具上传开发版，在版本记录旁打开微信后台完成提审和发布。手动标记只更新本机记录。
 - **为多个客户代发**　将应用、账号、签名文件和发布记录分开管理，每次操作前核对当前客户。
 
 ---
@@ -38,14 +37,13 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 
 - **Windows / Linux 免 Mac 直传 iOS `.ipa` 上架 App Store**：无需苹果电脑、无需 Xcode 或 Apple Transporter，直接分片上传构建到 App Store Connect，自动轮询处理状态、更新版本号并提审；同时支持在 Windows / Linux 上直接管理 Apple 证书、Bundle ID、测试设备与描述文件——特别适合 Flutter、Unity、React Native、uni-app 及云构建团队。
 - **一站式上架 14+ 国内外应用商店**：一次配置覆盖华为（鸿蒙 `.app` / 安卓 / 海外）、荣耀、小米、OPPO、vivo、魅族、Samsung Galaxy Store、App Store、Mac App Store、Google Play、Microsoft Store、Amazon Appstore、RuStore，在看板查看各渠道返回的版本、审核进度和可用的驳回原因。
-- **微信 / 支付宝 / 抖音小程序一键上传**：绑定本机小程序目录后自动识别平台、AppID 与版本号（`manifest.json` / `package.json`），一键上传代码或生成微信预览码，上传完成一步直达官方后台点提审，告别反复开开发者工具。
 - **三步发版流水线 + 提交前防踩坑预检**：
   1. **自动扫包防撞审**：绑定构建目录自动识别新包，自动标出「已有在审版本」的商店并默认取消勾选，避免盲目撞审。
   2. **本地体检**：按各商店规则预检包名、版本号、签名指纹、短描述和素材规格；小米自动复用已有隐私政策链接。
   3. **预览与提交**　同一账号组按顺序提交，最多同时运行 4 个独立组。发版页可查当前客户的本机记录。中断或状态不明时，先到商店后台核对再决定是否重提。
 - **商店文案、图标截图与签名资产统一管理**：一键拉取线上文案、图标与截图和本地对比同步，按各商店尺寸规范自动适配；本地统一托管 Android（`.jks` / `.keystore` / `.p12`）、鸿蒙（`.p12` / `.cer` / `.p7b`）与 Apple 证书。
 - **本机凭据与加密归档**　用 [age](https://age-encryption.org) 口令加密导出，也可选择自己的 COS、OSS 或 S3 存储桶。
-- **17 种界面语言**　桌面应用随附同版本 CLI，可在「AI 工具接入」中查看安装位置。MCP 提供 10 个只读工具和 2 个需要预览确认的小程序工具。
+- **17 种界面语言**　桌面应用随附同版本 CLI，可在「AI 工具接入」中查看安装位置。MCP 提供 9 个只读工具。
 
 ---
 
@@ -89,7 +87,7 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 - **网络范围**　应用在本机运行。联网验证、推送测试和发布会向所选服务发送所需资料。可选云备份会把加密文件上传到你指定的存储桶。
 - **本机存储**　凭据及审核资料存放在数据目录的 `secrets.json`。开启本机凭据库加密前，此文件仍是明文。在 Unix 系统上目录使用 `0700`、文件使用 `0600`。Windows 依赖当前用户目录的访问控制。建议启用磁盘加密。
 - **升级与迁移**　先安全备份原数据目录。新版首次读取应用库时迁移旧版审核资料。旧导出、旧迁移副本和其他设备上的文件需单独管理。请用新的空客户恢复，再核对凭据、证书和账号绑定。
-- **AI 与 MCP**　在线查询会访问相应商店。路径、应用名、包名、状态和驳回说明等业务数据可能进入对话。只接入可信客户端，并保留对写入工具的逐次授权。
+- **AI 与 MCP**　在线查询会访问相应商店。路径、应用名、包名、状态和驳回说明等业务数据可能进入对话。只接入可信客户端。
 - **发布确认**　客户、账号、包、素材、审核信息或商店状态变化后须重新预览。提交失败不会自动重试。详见 [0.1.16 升级和使用说明](docs/upgrade-0.1.16.md)。
 
 ---
@@ -158,11 +156,7 @@ apprecch creds import /path/to/backup.age
 
 在桌面侧栏打开 **AI 工具接入**，选择 Claude Desktop、Claude Code 或其他客户端。预览配置，确认后重启客户端，在新对话中试一下「只用 AppRecch MCP 的 `list_stores`，列出三个支持的商店」。无需允许 AI 操作电脑。
 
-- 用 `configure_miniprogram` 预览当前客户的小程序名称、平台、项目目录、上传目录和机器人编号。可以从项目配置读取公开 AppID。确认后保存普通参数。
-- 在桌面端选取微信代码上传密钥，按项目开启 MCP 上传。安装 [miniprogram-ci](https://developers.weixin.qq.com/miniprogram/dev/devtools/ci.html)，准备包含 `app.json` 的干净构建目录。用 `upload_wechat_miniprogram` 单独预览和确认上传开发版。
-- `get_miniprogram_status` 查看本机最近 20 条记录。通过[微信版本管理](https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage)核对账号和版本，按[官方流程](https://developers.weixin.qq.com/miniprogram/dev/framework/quickstart/release.html)完成提审、验证和发布。
-
-两项写入默认只预览。要求客户端先展示预览，等用户明确同意后，在同一连接中用原参数加 `dry_run=false` 和 `confirm=<preview_id>` 确认。预览 5 分钟有效，只能用一次。不要在聊天中粘贴密钥。
+MCP 工具都是只读的，不会修改或提交任何内容。不要在聊天中粘贴密钥。
 
 也可手动注册 stdio MCP 服务。
 

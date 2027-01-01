@@ -11,7 +11,7 @@ use apprecch_core::http::UreqTransport;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
 use apprecch_core::{release, protection, network};
-use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, miniprogram, package, precheck, push, signing, store};
+use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, package, precheck, push, signing, store};
 
 #[tauri::command]
 fn app_info() -> apprecch_core::AppInfo {
@@ -1847,89 +1847,6 @@ async fn import_credentials(
     .await
 }
 
-// ---------- mini programs ----------
-
-#[tauri::command]
-async fn mp_list() -> Result<Vec<miniprogram::MiniProgramView>, String> {
-    blocking(|| miniprogram::list_views(&miniprogram::default_path(), &Keychain)).await
-}
-
-#[tauri::command]
-async fn mp_env() -> miniprogram::EnvStatus {
-    blocking(miniprogram::check_env).await
-}
-
-#[tauri::command]
-async fn mp_inspect_dir(dir: String) -> miniprogram::InspectResult {
-    blocking(move || miniprogram::inspect_dir(std::path::Path::new(dir.trim()))).await
-}
-
-#[tauri::command]
-async fn mp_save(
-    item: miniprogram::MiniProgram,
-    private_key: Option<String>,
-    mcp_upload: Option<bool>,
-) -> Result<Vec<miniprogram::MiniProgramView>, String> {
-    blocking(move || {
-        let path = miniprogram::default_path();
-        miniprogram::save_project(
-            &path,
-            &Keychain,
-            item,
-            private_key,
-            mcp_upload.unwrap_or(false),
-        )?;
-        miniprogram::list_views(&path, &Keychain)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn mp_mark(
-    id: String,
-    version: String,
-    at: u64,
-    from: String,
-    state: String,
-) -> Result<Vec<miniprogram::MiniProgramView>, String> {
-    blocking(move || {
-        let path = miniprogram::default_path();
-        miniprogram::mark(&path, &id, &version, at, &from, &state)?;
-        miniprogram::list_views(&path, &Keychain)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn mp_delete(id: String) -> Result<Vec<miniprogram::MiniProgramView>, String> {
-    blocking(move || {
-        let path = miniprogram::default_path();
-        miniprogram::delete(&path, &Keychain, &id)?;
-        miniprogram::list_views(&path, &Keychain)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn mp_upload(
-    id: String,
-    version: String,
-    desc: String,
-) -> Result<miniprogram::UploadResult, String> {
-    blocking(move || {
-        miniprogram::upload(&miniprogram::default_path(), &Keychain, &id, &version, &desc)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn mp_preview(id: String, desc: String) -> Result<miniprogram::UploadResult, String> {
-    blocking(move || {
-        miniprogram::preview(&miniprogram::default_path(), &Keychain, &id, &desc)
-    })
-    .await
-}
-
 /// Keychain and network calls block, so keep them off the UI thread.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let client = clients::active();
@@ -2307,14 +2224,6 @@ fn main() {
             list_store_apps,
             lookup_store_app,
             import_found_apps,
-            mp_list,
-            mp_env,
-            mp_inspect_dir,
-            mp_save,
-            mp_mark,
-            mp_delete,
-            mp_upload,
-            mp_preview,
             push_channels,
             push_statuses,
             push_public_values,

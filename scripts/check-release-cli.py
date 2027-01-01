@@ -66,14 +66,8 @@ def check(binary, previous):
         require([r["id"] for r in responses] == [1, 2], "MCP response mismatch")
         require(responses[0]["result"]["serverInfo"]["version"] == version, "MCP version mismatch")
         tools = responses[1]["result"]["tools"]
-        writes = [t for t in tools if t["annotations"]["readOnlyHint"] is not True]
-        require({t["name"] for t in writes} == {"configure_miniprogram", "upload_wechat_miniprogram"},
-                "Unexpected MCP write tool")
-        require(all(t["inputSchema"]["properties"]["dry_run"]["default"] is True for t in writes),
-                "MCP writes must preview first")
-        from check_mini_mcp import check_mini
-        check_mini(binary, root, env)
-        print(f"Verified CLI {version}, offline import, identity and {len(tools)} MCP tools including two guarded writes")
+        require(all(t["annotations"]["readOnlyHint"] is True for t in tools), "Unexpected MCP write tool")
+        print(f"Verified CLI {version}, offline import, identity and {len(tools)} read-only MCP tools")
 
 
 if __name__ == "__main__":

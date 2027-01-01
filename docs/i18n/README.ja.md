@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Mac 不要・Windows / Linux から iOS `.ipa` を App Store に直接アップロード — 14 以上の国内外アプリストアとミニプログラムを一括配信。**
+**Mac 不要・Windows / Linux から iOS `.ipa` を App Store に直接アップロード — 14 以上の国内外アプリストアを一括配信。**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ配信マネージャーです。ビルドフォルダを指定するだけで、`.apk` / `.aab` / `.app` (HarmonyOS) / `.ipa` / `.msix` や WeChat・Alipay・Douyin ミニプログラムを **App Store、Mac App Store、Google Play、Huawei (Android / HarmonyOS / Global)、Honor、Xiaomi、OPPO、vivo、Samsung Galaxy Store、Microsoft Store、Amazon Appstore、RuStore** へ一括リリースできます。
+AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ配信マネージャーです。ビルドフォルダを指定するだけで、`.apk` / `.aab` / `.app` (HarmonyOS) / `.ipa` / `.msix` を **App Store、Mac App Store、Google Play、Huawei (Android / HarmonyOS / Global)、Honor、Xiaomi、OPPO、vivo、Samsung Galaxy Store、Microsoft Store、Amazon Appstore、RuStore** へ一括リリースできます。
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ�
 
 - **Mac・Xcode・Transporter 不要で Windows / Linux から iOS `.ipa` を直接アップロード**：App Store Connect へチャンクアップロードし、処理完了の待機・バージョン更新・審査提出まで自動化。Windows / Linux から Apple 証明書・Bundle ID・プロビジョニングプロファイルも直接管理できます。
 - **14 以上のグローバル＆中国アプリストアを一元管理**：App Store、Google Play、Huawei (Android / HarmonyOS / Global)、Honor、Xiaomi、OPPO、vivo、Samsung、Microsoft、Amazon、RuStore の公開状況・審査ステータス・リジェクト理由を 1 つのダッシュボードで確認できます。
-- **WeChat / Alipay / Douyin ミニプログラム対応**：ローカルディレクトリを指定するだけでプラットフォーム・AppID・バージョン（`manifest.json` / `package.json`）を自動検出し、ワンクリックでアップロード・プレビュー QR 生成・公式コンソールへの審査提出リンク表示を行います。
 - **3 ステップ配信ウィザード＆事前チェック**：ビルドフォルダを監視して最新パッケージを自動検出し、審査中のストアを自動回避。パッケージ名・署名フィンガープリント・説明文・画像サイズを提出前にローカル検証します。
 - **メタデータ・スクリーンショット・署名資産の一元管理**：オンラインのストア情報とローカル資産を差分比較して一括同期。Android / HarmonyOS / Apple の署名証明書をローカルで安全に保管します。
-- **ローカル暗号化エクスポートと復元（.age ファイル）**  暗号化バックアップにはアプリ、素材、履歴、署名、ストア、プッシュ、ミニプログラムの認証情報が含まれます。環境変数、クラウドの鍵、インストーラーは除外されます。 [0.1.16](../upgrade-0.1.16.md#english)
+- **ローカル暗号化エクスポートと復元（.age ファイル）**  暗号化バックアップにはアプリ、素材、履歴、署名、ストアとプッシュの認証情報、以前保存したミニプログラムのデータが含まれます。環境変数、クラウドの鍵、インストーラーは除外されます。 [0.1.16](../upgrade-0.1.16.md#english)
 - **デスクトップ GUI + CLI（`--json`）+ MCP サーバー対応**：Claude Code / Codex / Gemini CLI / Cursor などの AI エージェントから直接操作できます。
 
 ---
@@ -41,7 +40,7 @@ AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ�
 
 各ストア公式 API の実仕様に合わせて正直に対応範囲を明示しています：
 
-**App Store** (iOS `.ipa`) · **Mac App Store** (`.pkg`) · **Google Play** (`.apk`/`.aab`) · **Huawei (Android / HarmonyOS `.app` / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (読み取り専用) · **WeChat / Alipay / Douyin ミニプログラム**
+**App Store** (iOS `.ipa`) · **Mac App Store** (`.pkg`) · **Google Play** (`.apk`/`.aab`) · **Huawei (Android / HarmonyOS `.app` / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** (`.msix`) · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (読み取り専用)
 
 ---
 

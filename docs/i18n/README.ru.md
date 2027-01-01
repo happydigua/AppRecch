@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Прямая загрузка iOS `.ipa` в App Store с Windows и Linux без Mac — единая публикация в 14+ мировых и китайских магазинов приложений и мини-приложений.**
+**Прямая загрузка iOS `.ipa` в App Store с Windows и Linux без Mac — единая публикация в 14+ мировых и китайских магазинов приложений.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch — это **100% локальный инструмент для релизов без промежуточных серверов**. Укажите папку сборки и публикуйте `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix`, а также мини-приложения WeChat, Alipay и Douyin в **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore и RuStore**.
+AppRecch — это **100% локальный инструмент для релизов без промежуточных серверов**. Укажите папку сборки и публикуйте `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` и `.msix` в **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore и RuStore**.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch — это **100% локальный инструмент для рел
 
 - **Загрузка iOS `.ipa` с Windows и Linux без Mac и Apple Transporter**: прямая отправка сборок в App Store Connect, автоматическая проверка статуса обработки и отправка на ревью, плюс управление сертификатами, Bundle ID и профилями Apple.
 - **14+ мировых и китайских сторов (включая RuStore и HarmonyOS)**: единый дашборд с текущими версиями, статусами модерации и причинами отклонения.
-- **Мини-приложения WeChat, Alipay и Douyin**: автоопределение платформы, AppID и версии (`manifest.json` / `package.json`) из локальной папки, загрузка в один клик и быстрый переход в консоль модерации.
 - **Пошаговый релиз в 3 этапа и локальные проверки**: автосканирование сборок, пропуск сторов с активным ревью, проверка подписей и описаний до отправки, прогресс в реальном времени.
 - **Единое управление описаниями, скриншотами и ключами подписи**: синхронизация текстов и медиа с автоадаптацией размеров, локальное хранилище сертификатов Android, HarmonyOS и Apple.
-- **Локальный зашифрованный экспорт и восстановление (.age)**  Зашифрованный архив включает приложения, медиа, историю, подписи и ключи магазинов, push и мини-программ. Исключены переменные окружения, облачные ключи и установщики. [0.1.16](../upgrade-0.1.16.md#english)
+- **Локальный зашифрованный экспорт и восстановление (.age)**  Зашифрованный архив включает приложения, медиа, историю, подписи и ключи магазинов и push, а также старые данные мини-программ. Исключены переменные окружения, облачные ключи и установщики. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + встроенный MCP-сервер**: прямая интеграция с Claude Code, Codex, Gemini CLI и Cursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch — это **100% локальный инструмент для рел
 
 Честное описание возможностей официальных API:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (только чтение) · **Мини-приложения WeChat / Alipay / Douyin**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (только чтение)
 
 ---
 

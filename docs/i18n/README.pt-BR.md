@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Envie iOS `.ipa` para a App Store pelo Windows e Linux sem Mac — publicação unificada para 14+ lojas globais e chinesas e mini programas.**
+**Envie iOS `.ipa` para a App Store pelo Windows e Linux sem Mac — publicação unificada para 14+ lojas globais e chinesas.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -35,7 +35,7 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 - **Cofre de Assinaturas e Certificados Multiplataforma.** Gerencie keystores Android (`.jks`, `.keystore`, `.p12`), arquivos HarmonyOS (`.p12`, `.cer`, `.p7b`) e certificados, Bundle IDs, dispositivos e perfis da Apple via App Store Connect API.
 - **Textos e Mídia Unificados.** Puxe metadados e capturas das lojas, compare com sua pasta local, valide dimensões por loja e envie atualizações junto com o lançamento.
 - **Desktop + CLI + MCP em um Único Núcleo Rust.** App Tauri 2, CLI `apprecch` com `--json` para CI e servidor MCP via stdio para agentes de código com IA.
-- **Exportação e restauração local criptografada (arquivo .age)**  O backup criptografado inclui apps, mídia, histórico, assinaturas e credenciais de lojas, push e miniprogramas. Exclui variáveis de ambiente, chaves da nuvem e instaladores. [0.1.16](../upgrade-0.1.16.md#english)
+- **Exportação e restauração local criptografada (arquivo .age)**  O backup criptografado inclui apps, mídia, histórico, assinaturas e credenciais de lojas e push, além de dados antigos de miniprogramas. Exclui variáveis de ambiente, chaves da nuvem e instaladores. [0.1.16](../upgrade-0.1.16.md#english)
 - **Interface Multilíngue.** Paridade completa em **English**, **简体中文**, **한국어** e **Português (Brasil)**.
 
 ---

@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Unggah iOS `.ipa` ke App Store dari Windows & Linux tanpa Mac — publikasi terpadu untuk 14+ toko aplikasi global & Tiongkok serta mini program.**
+**Unggah iOS `.ipa` ke App Store dari Windows & Linux tanpa Mac — publikasi terpadu untuk 14+ toko aplikasi global & Tiongkok.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke folder build Anda dan distribusikan paket `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix`, serta mini program WeChat, Alipay, dan Douyin ke **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, dan RuStore** dalam satu alur.
+AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke folder build Anda dan distribusikan paket `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, dan `.msix` ke **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore, dan RuStore** dalam satu alur.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke 
 
 - **Unggah iOS `.ipa` dari Windows & Linux tanpa Mac atau Apple Transporter**: unggah langsung ke App Store Connect, pantau pemrosesan, perbarui versi, dan kirim untuk ditinjau; sekaligus kelola sertifikat, Bundle ID, dan profil Apple.
 - **14+ toko aplikasi global & Tiongkok dalam satu dasbor**: pantau versi aktif, status peninjauan, dan alasan penolakan secara real time.
-- **Mini Program WeChat, Alipay & Douyin sekali klik**: deteksi otomatis platform, AppID, dan versi (`manifest.json` / `package.json`) dari folder lokal, unggah kode, lalu buka konsol resmi untuk mengajukan peninjauan.
 - **Alur rilis 3 langkah + pemeriksaan lokal sebelum kirim**: pemindaian paket otomatis, penandaan toko yang sedang ditinjau, validasi tanda tangan & teks lokal, serta progres unggah real time.
 - **Kelola metadata toko, tangkapan layar, dan sertifikat di satu tempat**: sinkronkan teks dan gambar dengan penyesuaian ukuran otomatis, plus brankas lokal sertifikat Android, HarmonyOS, dan Apple.
-- **Ekspor & pulihkan terenkripsi lokal (file .age)**  Arsip terenkripsi mencakup aplikasi, media, riwayat, tanda tangan, kredensial toko, push dan program mini. Variabel lingkungan, kunci cloud dan paket instalasi dikecualikan. [0.1.16](../upgrade-0.1.16.md#english)
+- **Ekspor & pulihkan terenkripsi lokal (file .age)**  Arsip terenkripsi mencakup aplikasi, media, riwayat, tanda tangan, kredensial toko dan push, serta data program mini lama. Variabel lingkungan, kunci cloud dan paket instalasi dikecualikan. [0.1.16](../upgrade-0.1.16.md#english)
 - **Desktop + CLI (`--json`) + Server MCP**: siap digunakan bersama Claude Code, Codex, Gemini CLI, dan Cursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch adalah manajer rilis **100% lokal tanpa server perantara**. Arahkan ke 
 
 Dukungan transparan sesuai batas API resmi masing-masing toko:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (baca saja) · **Mini Program WeChat / Alipay / Douyin**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (baca saja)
 
 ---
 

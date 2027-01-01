@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Envoyez vos `.ipa` iOS sur l'App Store depuis Windows et Linux sans Mac — publication tout-en-un vers 14+ boutiques mondiales & chinoises et mini-programmes.**
+**Envoyez vos `.ipa` iOS sur l'App Store depuis Windows et Linux sans Mac — publication tout-en-un vers 14+ boutiques mondiales & chinoises.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch est un gestionnaire de publication **100 % local et sans serveur intermédiaire**. Associez votre dossier de build pour déployer `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` ainsi que vos mini-programmes WeChat, Alipay et Douyin vers **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore et RuStore**.
+AppRecch est un gestionnaire de publication **100 % local et sans serveur intermédiaire**. Associez votre dossier de build pour déployer `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` et `.msix` vers **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore et RuStore**.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch est un gestionnaire de publication **100 % local et sans serveur interm
 
 - **Envoi direct de `.ipa` iOS depuis Windows / Linux sans Mac ni Apple Transporter** : téléversement par morceaux vers App Store Connect, suivi du traitement, mise à jour de version et soumission, plus gestion des certificats, Bundle IDs et profils Apple.
 - **14+ boutiques mondiales et chinoises dans un tableau de bord unique** : suivi en temps réel des versions en ligne, validations et motifs de refus.
-- **Mini-programmes WeChat, Alipay et Douyin** : détection automatique de la plateforme, de l'AppID et de la version (`manifest.json` / `package.json`) depuis le dossier local, envoi en un clic et accès direct à la console de soumission.
 - **Assistant de publication en 3 étapes + vérifications locales** : détection des nouveaux paquets, exclusion automatique des boutiques déjà en cours de validation, contrôles de signature/métadonnées et progression réelle en temps réel.
 - **Fiches boutique, captures d'écran et certificats centralisés** : synchronisation des textes et visuels avec adaptation aux formats exigés, et coffre local pour clés Android, HarmonyOS et Apple.
-- **Export et restauration locale chiffrée (fichier .age)**  L’archive chiffrée inclut les applications, médias, historique, signatures et accès aux boutiques, notifications et mini-applications. Variables d’environnement, clés cloud et paquets sont exclus. [0.1.16](../upgrade-0.1.16.md#english)
+- **Export et restauration locale chiffrée (fichier .age)**  L’archive chiffrée inclut les applications, médias, historique, signatures et accès aux boutiques et notifications, ainsi que les anciennes données de mini-applications. Variables d’environnement, clés cloud et paquets sont exclus. [0.1.16](../upgrade-0.1.16.md#english)
 - **Application de bureau + CLI (`--json`) + serveur MCP** : prêt pour Claude Code, Codex, Gemini CLI et Cursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch est un gestionnaire de publication **100 % local et sans serveur interm
 
 Prise en charge transparente basée sur les API officielles :
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (lecture seule) · **Mini-programmes WeChat / Alipay / Douyin**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (lecture seule)
 
 ---
 

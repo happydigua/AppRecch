@@ -565,38 +565,13 @@ test("push cards and editor send only the intended external URL to the native la
   assert.deepEqual(JSON.parse(JSON.stringify(calls.filter(([name])=>name==="open_url"))),[["open_url",{url}]]);
 });
 
-test("AI setup and mini program history render safe prompts and console actions in all languages",async()=>{
+test("AI setup renders safe prompts in all languages",async()=>{
   const {ctx,state,calls,locale}=desktopDemo();
-  const url="https://mp.weixin.qq.com/wxamp/wacodepage/getcodepage";
-  const item={id:"demo",name:"Example",platform:"wechat",project_dir:"/demo",mcp_upload:false,versions_url:url,
-    console_url:"https://mp.weixin.qq.com/",key_configured:false,detected:{exists:true},history:[
-      {version:"1.0",via:"manual",at:2,state:"in_review"},
-      {version:"1.0",via:"mcp",at:1,state:"uploaded"},
-      {version:"<old>",via:"desktop",at:0,state:"failed"}]};
-  Object.assign(state.mp,{items:[item],loaded:true});
   for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
     locale(code);
     const html=await ctx.pages.ai();
-    assert.equal((html.match(/data-copy="ask-/g)||[]).length,7);
-    for (const name of ["configure_miniprogram","get_miniprogram_status","upload_wechat_miniprogram"]) {
-      assert.ok(html.includes("AppRecch MCP · "+name));
-    }
+    assert.equal((html.match(/data-copy="ask-/g)||[]).length,4);
     assert.ok(html.includes(state.strings["mcp.added"]));
-    state.mp.edit=null;
-    const body=await ctx.pages.miniprogram();
-    assert.ok(body.includes('data-open-url="'+url+'"'));
-    assert.equal((body.match(/data-mp-mark=/g)||[]).length,1);
-    assert.match(body,/&lt;old&gt;/);
-    assert.match(body,/data-mp-preview="demo" disabled/);
-    assert.match(body,/data-mp-upload="demo" disabled/);
-    assert.match(body,/npm i -g miniprogram-ci/);
-    assert.equal(body.split(state.strings["mp.keyMissing"]).length-1,1);
-    assert.doesNotMatch(body,/<old>|name="mcp_upload"/);
-    state.mp.edit=item;
-    const editor=await ctx.pages.miniprogram();
-    assert.match(editor,/name="mcp_upload"/);
-    assert.ok(editor.includes(state.strings["push.save"]));
-    assert.doesNotMatch(editor,/name="mcp_upload" checked/);
   }
   assert.ok(calls.every(([cmd])=>["cli_status","mcp_clients"].includes(cmd)));
 });

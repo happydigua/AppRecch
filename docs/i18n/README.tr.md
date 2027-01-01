@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Mac olmadan Windows ve Linux'tan App Store'a doğrudan iOS `.ipa` yükleyin — 14+ küresel ve Çin uygulama mağazası ile mini programlar için tek noktadan yayınlama.**
+**Mac olmadan Windows ve Linux'tan App Store'a doğrudan iOS `.ipa` yükleyin — 14+ küresel ve Çin uygulama mağazası için tek noktadan yayınlama.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch, **%100 yerel çalışan ve aracı sunucu kullanmayan** bir yayın yöneticisidir. Derleme klasörünüzü bağlayın ve `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa`, `.msix` paketleri ile WeChat / Alipay / Douyin mini programlarını **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore ve RuStore** mağazalarına tek akıştan yayınlayın.
+AppRecch, **%100 yerel çalışan ve aracı sunucu kullanmayan** bir yayın yöneticisidir. Derleme klasörünüzü bağlayın ve `.apk`, `.aab`, `.app` (HarmonyOS), `.ipa` ve `.msix` paketlerini **App Store, Mac App Store, Google Play, Huawei (Android / HarmonyOS / Global), Honor, Xiaomi, OPPO, vivo, Samsung Galaxy Store, Microsoft Store, Amazon Appstore ve RuStore** mağazalarına tek akıştan yayınlayın.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch, **%100 yerel çalışan ve aracı sunucu kullanmayan** bir yayın yön
 
 - **Mac, Xcode veya Apple Transporter olmadan Windows / Linux'tan iOS `.ipa` yükleme**: App Store Connect'e doğrudan parçalı yükleme, otomatik sürüm güncelleme ve incelemeye gönderme; ayrıca Apple sertifikaları, Bundle ID ve profil yönetimi.
 - **14+ küresel ve Çin mağazası tek panoda**: Canlı sürümleri, inceleme durumlarını ve reddedilme nedenlerini anlık izleyin.
-- **WeChat, Alipay ve Douyin mini programları**: Yerel proje klasöründen platform, AppID ve sürümü (`manifest.json` / `package.json`) otomatik algılayın, tek tıkla yükleyin ve resmi konsola geçin.
 - **3 adımlı yayın sihirbazı ve gönderim öncesi kontroller**: Otomatik paket tarama, incelemedeki mağazaları atlama, imza/metin doğrulama ve gerçek zamanlı yükleme ilerlemesi.
 - **Mağaza metinleri, ekran görüntüleri ve imza kasası**: Çevrimiçi ve yerel içerikleri karşılaştırıp senkronize edin; Android, HarmonyOS ve Apple sertifikalarını yerelde yönetin.
-- **Yerel şifreli dışa aktarma ve geri yükleme (.age dosyası)**  Şifreli arşiv uygulamaları, medyayı, geçmişi, imzaları, mağaza, bildirim ve mini program kimlik bilgilerini içerir. Ortam değişkenleri, bulut anahtarları ve kurulum paketleri hariçtir. [0.1.16](../upgrade-0.1.16.md#english)
+- **Yerel şifreli dışa aktarma ve geri yükleme (.age dosyası)**  Şifreli arşiv uygulamaları, medyayı, geçmişi, imzaları, mağaza ve bildirim kimlik bilgilerini ve eski mini program verilerini içerir. Ortam değişkenleri, bulut anahtarları ve kurulum paketleri hariçtir. [0.1.16](../upgrade-0.1.16.md#english)
 - **Masaüstü + CLI (`--json`) + MCP sunucusu**: Claude Code, Codex, Gemini CLI ve Cursor ile doğrudan çalışır.
 
 ---
@@ -41,7 +40,7 @@ AppRecch, **%100 yerel çalışan ve aracı sunucu kullanmayan** bir yayın yön
 
 Resmi mağaza API sınırlarına göre şeffaf destek:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (salt okunur) · **WeChat / Alipay / Douyin Mini Programları**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (salt okunur)
 
 ---
 

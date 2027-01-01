@@ -21,7 +21,6 @@ pub mod http;
 pub mod import;
 pub mod metadata;
 pub mod mcp_install;
-pub mod miniprogram;
 pub mod package;
 pub mod policies;
 pub mod precheck;

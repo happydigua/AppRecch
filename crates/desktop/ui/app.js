@@ -45,7 +45,6 @@ const state = {
   storeFilter: "all",
   listingsTab: "media",
   editPublic: {},
-  mp: { loaded: false, items: [], env: null, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} },
   push: { app: null, channels: [], statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null },
 };
 
@@ -197,7 +196,7 @@ function localizeApiError(msg) {
 
 function errText(e) {
   const why = typeof e === "string" ? e : e?.message || e?.detail;
-  if (["err.openBrowser","mp.changed","mp.identity","mp.uncertain","mp.keyMissing","mp.dirMissing","mp.moveKey","mp.invalidProject","mp.shellChars"].includes(why)) return t(why);
+  if (why === "err.openBrowser") return t(why);
   if (["network_offline", "network_disabled", "vault_locked", "vault_changed", "unlock_failed", "vault_damaged", "passphrase_short", "session_changed"].includes(why))
     return t("priv." + ({ network_offline: "offline", network_disabled: "disabled", vault_locked: "locked", passphrase_short: "notice" }[why] || "failed"));
   if (!e) return "";
@@ -570,7 +569,6 @@ async function switchClient(id) {
   state.pkgs = { app: null, list: [] };
   state.pkgDirScan = { app: null, dir: "", items: [], busy: false, error: null };
   state.selected = null;
-  state.mp = { loaded: false, items: [], env: state.mp.env, edit: null, editInspect: null, busyId: null, results: {}, drafts: {} };
   state.push = { app: null, channels: state.push.channels, statuses: [], editing: null, editPublic: {}, testChannel: null, testRes: null, testBusy: false, exportText: null, exportKind: null };
   await loadCreds();
   await domainCenter.load();
@@ -938,7 +936,7 @@ function renderSidebar() {
   updateNavBadges();
 }
 
-const OPTIONAL_SECTIONS = ["listings", "miniprogram", "signing", "push"];
+const OPTIONAL_SECTIONS = ["listings", "signing", "push"];
 
 function wireMarketGroups(form) {
   if (!form) return;
@@ -4750,201 +4748,6 @@ const pages = {
       <div class="muted small">${esc(t("client.deleteNote"))}</div>`;
   },
 
-  async miniprogram() {
-    if (!state.mp.loaded) {
-      const mp=state.mp, epoch=clientEpoch;
-      const [items, env] = await Promise.all([
-        invoke("mp_list"),
-        invoke("mp_env").catch(() => null),
-      ]);
-      if (mp!==state.mp || epoch!==clientEpoch) return "";
-      for (const id of Object.keys(mp.results)) {
-        const current=items.find(m=>m.id===id), prior=mp.items.find(m=>m.id===id);
-        const result=mp.results[id], latest=current?.history?.[0];
-        const isReceipt=latest?.via==="desktop" && latest.operation==="upload" &&
-          latest.version===result.version && latest.at===result.uploaded_at && (latest.state==="uploaded")===result.ok;
-        if (!current || (!isReceipt && JSON.stringify(current.history)!==JSON.stringify(prior?.history))) delete mp.results[id];
-      }
-      state.mp.items = items;
-      state.mp.env = env;
-      state.mp.loaded = true;
-      const b = $("#badge-mp");
-      if (b) { b.hidden = !items.length; b.textContent = String(items.length); }
-    }
-    const MP_META = {
-      wechat: { label: t("mp.plat.wechat"), short: zh() ? "微" : "WX", color: "#07C160", keyLabel: t("mp.keyWechat"), keyHint: t("mp.keyWechatHint") },
-      alipay: { label: t("mp.plat.alipay"), short: zh() ? "支" : "AP", color: "#1677FF", keyLabel: t("mp.keyAlipay"), keyHint: t("mp.keyAlipayHint") },
-      douyin: { label: t("mp.plat.douyin"), short: zh() ? "抖" : "DY", color: "#111827", keyLabel: t("mp.keyDouyin"), keyHint: t("mp.keyDouyinHint") },
-    };
-    const env = state.mp.env || {};
-    const envChip = (label, ok, sub) => `<span class="pill ${ok ? "s-live" : "s-unknown"}" title="${esc(sub || "")}">${esc(label)}${sub ? " · " + esc(sub) : ""}</span>`;
-    const envBar = `<div class="banner"><span class="muted small">${esc(t("mp.envLabel"))}</span>
-      ${envChip("Node.js", !!env.node, env.node ? "OK" : t("mp.envMissing"))}
-      ${envChip("miniprogram-ci", !!env.miniprogram_ci, env.miniprogram_ci ? "CLI" : t("mp.envMissing"))}
-      ${envChip("minidev", !!env.minidev, env.minidev ? "CLI" : t("mp.envMissing"))}
-      ${envChip("tma", !!env.tma, env.tma ? "CLI" : t("mp.envOptional"))}</div>`;
-
-    const ed = state.mp.edit;
-    const ins = state.mp.editInspect;
-    let editor = "";
-    if (ed) {
-      const pm = MP_META[ed.platform] || MP_META.wechat;
-      const hasSavedKey = ed.id ? state.mp.items.find((x) => x.id === ed.id)?.key_configured : false;
-      const detNote = ins?.exists
-        ? `<div class="notice small">${esc(t("mp.detectedSummary", { version: ins.version || "—", source: ins.version_source || "—", dir: ins.upload_dir || ed.project_dir }))}</div>`
-        : ed.project_dir && ins && !ins.exists
-        ? `<div class="alert warn small">${esc(t("mp.dirMissing"))}</div>`
-        : "";
-      editor = `<form class="card stack" id="mp-form">
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(ed.id ? t("mp.editTitle") : t("mp.addTitle"))}</h2></div>
-        <div class="field" style="max-width:none">
-          <span>${esc(t("mp.projectDir"))}</span>
-          <div class="row" style="gap:8px">
-            <input type="text" name="project_dir" id="mp-dir-input" value="${esc(ed.project_dir)}" placeholder="/Users/.../my-miniprogram" style="flex:1;min-width:260px" required>
-            <button type="button" class="btn" id="mp-pick-dir">${esc(t("mp.pickDir"))}</button>
-          </div>
-        </div>
-        ${detNote}
-        <div class="grid3">
-          <label class="field"><span>${esc(t("mp.platform"))}</span>
-            <select name="platform" id="mp-plat-select">
-              ${["wechat", "alipay", "douyin"].map((p) => `<option value="${p}" ${ed.platform === p ? "selected" : ""}>${esc(MP_META[p].label)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="field"><span>${esc(t("mp.name"))}</span><input type="text" name="name" value="${esc(ed.name)}" required></label>
-          <label class="field"><span>AppID</span><input type="text" name="app_id" class="mono" value="${esc(ed.app_id)}" placeholder="wx..." spellcheck="false" autocomplete="off"></label>
-        </div>
-        <div class="grid2">
-          <label class="field"><span>${esc(t("mp.uploadDir"))}</span><input type="text" name="upload_dir" class="mono" value="${esc(ed.upload_dir || "")}" placeholder="${esc(t("mp.uploadDirHint"))}" spellcheck="false"></label>
-          ${ed.platform === "wechat" ? `<label class="field"><span>${esc(t("mp.robot"))}</span><input type="text" name="robot" class="mono" value="${esc(ed.robot || 1)}" placeholder="1-30"></label>` : "<div></div>"}
-        </div>
-        ${ed.platform !== "douyin" ? `<label class="field" style="max-width:none">
-          <div class="row" style="justify-content:space-between"><span>${esc(pm.keyLabel)}</span><button type="button" class="btn sm" id="mp-pick-key">${esc(t("mp.pickKeyFile"))}</button></div>
-          <textarea name="private_key" id="mp-key-input" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="${esc(hasSavedKey ? t("cr.keepBlank") : pm.keyHint)}"></textarea>
-        </label>` : `<div class="muted small">${esc(pm.keyHint)}</div>`}
-        ${ed.platform === "wechat" ? `<label class="row small">
-          <input type="checkbox" name="mcp_upload" ${ed.mcp_upload ? "checked" : ""}>
-          <span>${esc(t("mp.allowMcp"))}</span></label>` : ""}
-        <div class="row">
-          <button type="submit" class="btn primary">${esc(t("push.save"))}</button>
-          <button type="button" class="btn" id="mp-cancel">${esc(t("cr.cancel"))}</button>
-        </div>
-      </form>`;
-    }
-
-    const fmtTime = (sec) => (sec ? new Date(sec * 1000).toLocaleString(state.lang) : "—");
-    const cards = state.mp.items
-      .map((m) => {
-        const pm = MP_META[m.platform] || MP_META.wechat;
-        const det = m.detected || {};
-        const draft = state.mp.drafts[m.id] || {
-          version: det.version || m.last_upload?.version || "1.0.0",
-          desc: "",
-        };
-        const busy = state.mp.busyId === m.id;
-        const blocked = [];
-        if (state.privacy.locked) blocked.push(t("priv.locked"));
-        if (state.privacy.network.offline) blocked.push(t("priv.offline"));
-        if (m.platform==="wechat" && !env.node) blocked.push("Node.js · "+t("mp.envMissing"));
-        const needsKey=m.platform==="wechat" && !state.privacy.locked && !m.key_configured;
-        if (m.platform==="wechat" && !env.miniprogram_ci) blocked.push("npm i -g miniprogram-ci");
-        if (m.platform==="alipay" && !env.minidev) blocked.push("npm i -g minidev");
-        if (m.platform==="douyin" && !env.tma) blocked.push(t("mp.keyDouyinHint"));
-        const disabled = state.mp.busyId || !det.exists || needsKey || blocked.length ? "disabled" : "";
-        const res = state.mp.results[m.id];
-        const verBadge = det.version
-          ? `<span class="tag s-live">${esc(t("mp.localVer", { v: det.version }))}${det.version_source ? ` · ${esc(det.version_source)}` : ""}</span>`
-          : `<span class="tag s-unknown">${esc(t("mp.noVerDetected"))}</span>`;
-        const keyBadge =
-          m.platform === "douyin"
-            ? `<span class="tag s-unknown">CLI</span>`
-            : state.privacy.locked ? ""
-            : m.key_configured
-            ? `<span class="tag s-live">${esc(t("mp.keyOk"))}</span>`
-            : needsKey ? `<button type="button" data-mp-edit="${esc(m.id)}" class="btn sm">${esc(t("mp.keyMissing"))} · ${esc(t("apps.edit"))}</button>`
-            : "";
-        const lastLine = m.last_upload
-          ? `<div class="muted small">${esc(t("mp.lastUpload", { v: m.last_upload.version, time: fmtTime(m.last_upload.uploaded_at), status: m.last_upload.ok ? t("mp.ok") : t("mp.fail") }))}</div>`
-          : "";
-        let resBox = "";
-        if (res) {
-          if (res.qr_data_url) {
-            resBox = `<div class="notice stack" style="gap:10px">
-              <div class="row" style="justify-content:space-between"><b>${esc(t("mp.previewReady"))}</b><button type="button" class="btn sm" data-mp-clear-res="${esc(m.id)}">${esc(t("cr.cancel"))}</button></div>
-              <div class="row" style="align-items:center;gap:14px">
-                <img src="${esc(res.qr_data_url)}" alt="QR" style="width:148px;height:148px;border-radius:8px;background:#fff;padding:6px;border:1px solid var(--line)">
-                <div class="muted small">${esc(t("mp.previewHint"))}</div>
-              </div>
-            </div>`;
-          } else {
-            resBox = `<div class="alert ${res.ok ? "ok" : ""}">
-              <div>
-                <div class="t1">${esc(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"))}</div>
-                ${!res.ok ? `<div class="muted small">${esc(res.output)}</div>` : ""}
-              </div>
-              <div class="row" style="gap:6px">
-                <button type="button" class="btn sm" data-mp-clear-res="${esc(m.id)}">×</button>
-              </div>
-            </div>
-            ${res.output ? `<details class="fold small"><summary>${esc(t("mp.cliLog"))}</summary><pre class="code" style="margin-top:6px;max-height:220px;overflow:auto">${esc(res.output)}</pre></details>` : ""}`;
-          }
-        }
-        return `<article class="card stack" style="gap:12px" data-mp-card="${esc(m.id)}">
-          <div class="row" style="justify-content:space-between;align-items:flex-start">
-            <div class="row" style="gap:10px;align-items:center">
-              <span class="store-badge lg" style="background:${pm.color}">${esc(pm.short)}</span>
-              <div>
-                <div class="row" style="gap:8px;align-items:center">
-                  <strong style="font-size:15px">${esc(m.name)}</strong>
-                  <span class="muted small">${esc(pm.label)}</span>
-                  ${verBadge}
-                  ${keyBadge}
-                  ${m.mcp_upload ? `<span class="tag s-live">MCP · ${esc(t("mp.uploadBtn"))}</span>` : ""}
-                </div>
-                <div class="muted small mono" style="margin-top:2px">${esc(m.app_id || "—")} · ${esc(m.upload_dir || det.upload_dir || m.project_dir)}</div>
-              </div>
-            </div>
-            <div class="row" style="gap:6px">
-              ${m.platform==="wechat" ? `<a class="btn sm ext-link" data-open-url="${esc(m.versions_url)}" href="#">${esc(t("mp.goPublish"))} ↗</a>` : ""}
-              <a href="#" class="btn sm ext-link" data-open-url="${esc(m.console_url)}">${esc(t("mp.openConsole"))} ↗</a>
-              <button type="button" class="btn sm" data-mp-edit="${esc(m.id)}">${esc(t("apps.edit"))}</button>
-              <button type="button" class="btn sm" data-mp-del="${esc(m.id)}">${esc(t("cr.delete"))}</button>
-            </div>
-          </div>
-          ${!det.exists ? `<div class="alert warn small">${esc(t("mp.dirMissing"))}</div>` : ""}
-          ${blocked.length ? `<div class="notice small">${esc(blocked.join(" · "))}</div>` : ""}
-          <div class="row" style="gap:8px;align-items:center">
-            <input type="text" class="mono" style="width:130px" data-mp-ver="${esc(m.id)}" value="${esc(draft.version)}" placeholder="1.0.0" ${busy ? "disabled" : ""}>
-            <button type="button" class="btn sm" data-mp-bump="${esc(m.id)}" title="${esc(t("mp.bumpTitle"))}" ${busy ? "disabled" : ""}>+0.0.1</button>
-            <input type="text" style="flex:1;min-width:180px" data-mp-desc="${esc(m.id)}" value="${esc(draft.desc)}" placeholder="${esc(t("mp.descPlaceholder"))}" ${busy ? "disabled" : ""}>
-            <button type="button" class="btn primary" data-mp-upload="${esc(m.id)}" ${disabled}>${esc(busy ? t("mp.uploading") : t("mp.uploadBtn"))}</button>
-            ${m.platform === "wechat" ? `<button type="button" class="btn" data-mp-preview="${esc(m.id)}" ${disabled}>${esc(t("mp.previewBtn"))}</button>` : ""}
-          </div>
-          <div class="row muted small" style="justify-content:space-between">
-            <div>${det.modified_at ? esc(t("mp.dirUpdated", { time: fmtTime(det.modified_at) })) : ""}</div>
-            ${lastLine}
-          </div>
-          ${resBox}
-          ${miniHistory(m,fmtTime)}
-        </article>`;
-      })
-      .join("");
-
-    const empty = !state.mp.items.length && !ed
-      ? `<div class="empty"><div class="empty-ico">${ICON.plus}</div><h1>${esc(t("mp.emptyTitle"))}</h1><p class="muted">${esc(t("mp.emptySub"))}</p><button type="button" class="btn primary" id="mp-add-empty">${esc(t("mp.add"))}</button></div>`
-      : "";
-
-    return `<div class="head"><div><h1>${esc(t("mp.title"))}</h1><div class="muted">${esc(t("mp.sub"))}</div></div>
-        <div class="row">
-          <button type="button" class="btn" id="mp-refresh">${esc(t("mp.refresh"))}</button>
-          <button type="button" class="btn primary" id="mp-add">${ICON.plus}&nbsp;${esc(t("mp.add"))}</button>
-        </div></div>
-      ${envBar}
-      ${editor}
-      ${empty}
-      <div class="stack">${cards}</div>`;
-  },
-
   async ai() {
     const [cli, clients] = await Promise.all([invoke("cli_status"), invoke("mcp_clients")]);
     const configured = clients.filter(c => c.state === "added").map(c => c.name);
@@ -4963,7 +4766,7 @@ const pages = {
       )
       .join("");
     const prompts = [
-      "ai.verify", "ai.mini", "ai.history", "ai.upload", "ai.check", "ai.cached", "ai.live",
+      "ai.verify", "ai.check", "ai.cached", "ai.live",
     ].map((key, i) => `<article class="ai-prompt">
         <button type="button" data-copy="ask-${i}" class="btn sm" aria-describedby="snip-ask-${i}">${esc(t("set.copy"))}</button>
         <p id="snip-ask-${i}"><bdi class="mono small">${esc(t(key).split("\n")[0])}</bdi>
@@ -4997,7 +4800,6 @@ ${esc(t(key).split("\n").slice(1).join("\n"))}</p>
           <p>${esc(t("ai.start"))}</p>
           <div class="notice small">${esc(t("ai.privacy"))}</div>
           ${prompts}
-          <a class="small" href="#miniprogram">${esc(t("nav.miniprogram"))} →</a>
           <p class="muted small">${esc(t("ai.trouble"))}</p>
         </section>
       </div>
@@ -6061,231 +5863,6 @@ function wire(page) {
     });
   }
 
-  if (page === "miniprogram") {
-    const mp=state.mp, pageEpoch=clientEpoch;
-    const active=()=>mp===state.mp && pageEpoch===clientEpoch;
-    $$("[data-mp-mark]").forEach(select => {
-      select.onchange = async () => {
-        const {mpMark:id,index}=select.dataset, next=select.value;
-        const item=state.mp.items.find(m=>m.id===id), event=item?.history?.[Number(index)];
-        select.value="";
-        const epoch=clientEpoch;
-        if (!event || !next || !await askYes(`${item.name} · ${event.version}\n${t("act.markManual")} → ${t("status."+next)}\n${t("mp.manualNote")}`) || epoch!==clientEpoch) return;
-        select.disabled=true;
-        try {
-          mp.items=await invoke("mp_mark",{id,version:event.version,at:event.at,from:event.state,state:next});
-          if (active()) render();
-        } catch(e) { select.disabled=false; if (active()) toast(errText(e)); }
-      };
-    });
-    const openNew = () => {
-      state.mp.edit = { id: "", name: "", platform: "wechat", app_id: "", project_dir: "", upload_dir: "", robot: 1 };
-      state.mp.editInspect = null;
-      render();
-    };
-    const inspectAndFill = async (dir) => {
-      const editor=mp.edit, form=$("#mp-form");
-      if (!active() || !editor || !form || !dir) return;
-      const fields=form.elements, previous=mp.editInspect, platform=editor.platform;
-      fields.project_dir.value=dir;
-      editor.project_dir=dir;
-      const ins = await invoke("mp_inspect_dir", { dir }).catch(() => null);
-      if (!active() || editor!==mp.edit || form!==$("#mp-form") || fields.project_dir.value.trim()!==dir) return;
-      mp.editInspect = ins;
-      // Only replace auto-filled fields. A late scan must not clear a key,
-      // overwrite typed text or change an existing project's identity.
-      const hasKey=!!fields.private_key?.value;
-      if (ins?.exists) {
-        if (!editor.id && !hasKey && ins.platform) fields.platform.value=ins.platform;
-        if (!fields.namedItem("name").value && ins.name) fields.namedItem("name").value=ins.name;
-        if (!editor.id && (!fields.app_id.value || fields.app_id.value===previous?.app_id)) fields.app_id.value=ins.app_id || "";
-        if (!fields.upload_dir.value || fields.upload_dir.value===previous?.upload_dir) {
-          fields.upload_dir.value=ins.upload_dir && ins.upload_dir!==dir ? ins.upload_dir : "";
-        }
-      }
-      for (const k of ["name","platform","app_id","upload_dir","robot"]) {
-        if (fields.namedItem(k)) editor[k]=fields.namedItem(k).value;
-      }
-      editor.mcp_upload=!!fields.mcp_upload?.checked && editor.platform==="wechat";
-      if (!hasKey && (platform!==editor.platform || document.activeElement===$("#mp-pick-dir") || !form.contains(document.activeElement))) render();
-    };
-    $("#mp-add")?.addEventListener("click", openNew);
-    $("#mp-add-empty")?.addEventListener("click", openNew);
-    $("#mp-refresh")?.addEventListener("click", async () => {
-      state.mp.loaded = false;
-      await render();
-      toast(t("mp.refreshed"));
-    });
-    $("#mp-cancel")?.addEventListener("click", () => {
-      state.mp.edit = null;
-      state.mp.editInspect = null;
-      render();
-    });
-    $("#mp-plat-select")?.addEventListener("change", (e) => {
-      if (!state.mp.edit) return;
-      const f = $("#mp-form");
-      if (f) {
-        const d = new FormData(f);
-        state.mp.edit.name = String(d.get("name") || "");
-        state.mp.edit.app_id = String(d.get("app_id") || "");
-        state.mp.edit.project_dir = String(d.get("project_dir") || "");
-        state.mp.edit.upload_dir = String(d.get("upload_dir") || "");
-      }
-      state.mp.edit.platform = e.target.value;
-      render();
-    });
-    $("#mp-pick-dir")?.addEventListener("click", async () => {
-      const dlg = window.__TAURI__?.dialog;
-      if (!dlg?.open) return toast(t("need.tauri"));
-      const editor=mp.edit;
-      const picked = await dlg.open({ directory: true, multiple: false });
-      if (active() && editor===mp.edit && typeof picked === "string" && picked) await inspectAndFill(picked);
-    });
-    $("#mp-dir-input")?.addEventListener("change", (e) => inspectAndFill(e.target.value.trim()));
-    $("#mp-pick-key")?.addEventListener("click", async () => {
-      const dlg = window.__TAURI__?.dialog;
-      if (!dlg?.open) return toast(t("need.tauri"));
-      const editor=mp.edit;
-      const picked = await dlg.open({ directory: false, multiple: false });
-      if (active() && editor===mp.edit && typeof picked === "string" && picked && $("#mp-key-input")) {
-        $("#mp-key-input").value = picked;
-      }
-    });
-    $("#mp-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const d = new FormData(e.target);
-      const item = {
-        id: state.mp.edit?.id || "",
-        name: String(d.get("name") || "").trim(),
-        platform: String(d.get("platform") || "wechat"),
-        app_id: String(d.get("app_id") || "").trim(),
-        project_dir: String(d.get("project_dir") || "").trim(),
-        upload_dir: String(d.get("upload_dir") || "").trim(),
-        robot: Math.min(30, Math.max(1, parseInt(String(d.get("robot") || "1"), 10) || 1)),
-      };
-      const privateKey = String(d.get("private_key") || "").trim() || null;
-      if (!active() || mp.saving) return;
-      mp.saving=true;
-      try {
-        mp.items = await invoke("mp_save", { item, privateKey, mcpUpload:d.has("mcp_upload") });
-        if (!active()) return;
-        delete mp.results[item.id];
-        state.mp.edit = null;
-        state.mp.editInspect = null;
-        const b = $("#badge-mp");
-        if (b) { b.hidden = !state.mp.items.length; b.textContent = String(state.mp.items.length); }
-        toast(t("push.saved"));
-        render();
-      } catch (err) {
-        if (active()) toast(errText(err));
-      } finally { mp.saving=false; }
-    });
-    $$("[data-mp-edit]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const m = state.mp.items.find((x) => x.id === b.dataset.mpEdit);
-        if (!m) return;
-        state.mp.edit = { id: m.id, name: m.name, platform: m.platform, app_id: m.app_id, project_dir: m.project_dir, upload_dir: m.upload_dir || "", robot: m.robot || 1, mcp_upload:m.mcp_upload };
-        state.mp.editInspect = m.detected || null;
-        render();
-      })
-    );
-    $$("[data-mp-del]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const m = state.mp.items.find((x) => x.id === b.dataset.mpDel);
-        if (!m || !(await askYes(t("mp.delAsk", { name: m.name }))) || !active()) return;
-        try {
-          mp.items = await invoke("mp_delete", { id: m.id });
-          if (!active()) return;
-          if (mp.edit?.id===m.id) { mp.edit=null; mp.editInspect=null; }
-          delete mp.drafts[m.id];
-          delete state.mp.results[m.id];
-          const bEl = $("#badge-mp");
-          if (bEl) { bEl.hidden = !state.mp.items.length; bEl.textContent = String(state.mp.items.length); }
-          render();
-        } catch (err) {
-          toast(errText(err));
-        }
-      })
-    );
-    $$("[data-mp-ver]").forEach((inp) =>
-      inp.addEventListener("input", () => {
-        const id = inp.dataset.mpVer;
-        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), version: inp.value };
-      })
-    );
-    $$("[data-mp-desc]").forEach((inp) =>
-      inp.addEventListener("input", () => {
-        const id = inp.dataset.mpDesc;
-        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), desc: inp.value };
-      })
-    );
-    $$("[data-mp-bump]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const id = b.dataset.mpBump;
-        const inp = $(`[data-mp-ver="${id}"]`);
-        if (!inp) return;
-        const parts = (inp.value.trim() || "1.0.0").split(".");
-        if (parts.length < 3) parts.push("1");
-        else parts[parts.length - 1] = String((parseInt(parts[parts.length - 1], 10) || 0) + 1);
-        inp.value = parts.join(".");
-        state.mp.drafts[id] = { ...(state.mp.drafts[id] || {}), version: inp.value };
-      })
-    );
-    $$("[data-mp-clear-res]").forEach((b) =>
-      b.addEventListener("click", () => {
-        delete state.mp.results[b.dataset.mpClearRes];
-        render();
-      })
-    );
-    $$("[data-mp-upload]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const id = b.dataset.mpUpload;
-        const version = $(`[data-mp-ver="${id}"]`)?.value.trim() || "";
-        const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
-        if (!version) return toast(t("mp.needVersion"));
-        const epoch=clientEpoch, item=state.mp.items.find(m=>m.id===id);
-        if (!item || state.mp.busyId || !await askYes(`${t("mp.uploadBtn")} · ${t("mp.plat."+item.platform)}\n${item.name} · ${version}\n${item.upload_dir || item.detected.upload_dir || item.project_dir}\n${desc}`) || epoch!==clientEpoch || state.mp.busyId) return;
-        if (!active()) return;
-        delete mp.results[id];
-        mp.busyId = id;
-        render();
-        try {
-          const res = await invoke("mp_upload", { id, version, desc });
-          if (!active()) return;
-          mp.results[id] = res;
-          toast(res.ok ? t("mp.uploadOk", { v: res.version }) : t("mp.uploadFail"));
-        } catch (err) {
-          if (active()) toast(errText(err));
-        } finally {
-          mp.busyId=null;
-          mp.loaded=false;
-          if (active()) render();
-        }
-      })
-    );
-    $$("[data-mp-preview]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const id = b.dataset.mpPreview;
-        const desc = $(`[data-mp-desc="${id}"]`)?.value.trim() || "";
-        if (!active() || mp.busyId) return;
-        delete mp.results[id];
-        mp.busyId = id;
-        render();
-        try {
-          const res = await invoke("mp_preview", { id, desc });
-          if (!active()) return;
-          mp.results[id] = res;
-          toast(res.ok ? t("mp.previewReady") : t("mp.uploadFail"));
-        } catch (err) {
-          if (active()) toast(errText(err));
-        } finally {
-          mp.busyId=null;
-          if (active()) render();
-        }
-      })
-    );
-  }
-
   if (page === "push") {
     const app = currentApp();
     const reloadPush = async () => {
@@ -6477,37 +6054,6 @@ function wire(page) {
       })
     );
   }
-}
-
-// One control per distinct version. A manual note is never a store response.
-function miniHistory(m,fmtTime) {
-  const events=m.history || [];
-  if (!events.length) return "";
-  const seen=new Set();
-  const rows=events.map((e,i)=>{
-    const label=({uploaded:"mp.uploaded",failed:"mp.uploadFail"})[e.state] || "status."+e.state;
-    const via=e.via==="manual" ? t("act.markManual") : e.via==="mcp" ? "MCP" : "AppRecch";
-    const next=seen.has(e.version) ? [] : ({
-      uploaded:["in_review"],in_review:["pending","rejected","withdrawn"],pending:["live"]
-    })[e.state] || [];
-    if(e.via==="manual" || e.state==="uploaded") seen.add(e.version);
-    const color=({failed:"s-rejected",rejected:"s-rejected",unknown:"s-unknown",live:"s-live",uploaded:"s-live"})[e.state] || "s-pending";
-    return `<div class="mp-event">
-      <bdi class="mono">${esc(e.version)}</bdi>
-      <span class="tag ${color}">${esc(t(label))}</span>
-      <span class="muted">${esc(via)} · ${esc(fmtTime(e.at))}</span>
-      ${next.length ? `<select data-mp-mark="${esc(m.id)}" data-index="${i}" aria-label="${esc(t("act.markManual")+" "+e.version)}">
-        <option value="">${esc(t("act.markManual"))}</option>${next.map(s=>`<option value="${s}">${esc(t("status."+s))}</option>`).join("")}</select>` : ""}
-    </div>`;
-  });
-  return `<section class="mp-history small">
-    <div class="row"><strong>${esc(t("mp.history"))}</strong>
-      ${events[0].state==="uploaded" ? `<a href="#" class="btn sm ext-link" data-open-url="${esc(m.versions_url)}">${esc(t("mp.goAudit"))} ↗</a>` : ""}</div>
-    ${m.platform==="wechat" ? `<p class="muted">${esc(t("mp.route"))}</p>` : ""}
-    ${events[0].state==="unknown" ? `<p class="bad">${esc(t("mp.uncertain"))}</p>` : ""}
-    ${rows[0]}
-    ${rows.length>1 ? `<details><summary>${esc(t("mp.history"))} (${rows.length})</summary>${rows.slice(1).join("")}</details>` : ""}
-  </section>`;
 }
 
 // ---------- updater ----------
@@ -6817,16 +6363,7 @@ async function boot() {
     $("#main").innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;
     return;
   }
-  window.addEventListener("hashchange", () => {
-    if (location.hash==="#miniprogram") state.mp.loaded=false;
-    render();
-  });
-  window.addEventListener("focus", () => {
-    if (location.hash==="#miniprogram" && !state.mp.edit && !state.mp.busyId && !$("dialog[open]")) {
-      state.mp.loaded=false;
-      render();
-    }
-  });
+  window.addEventListener("hashchange", () => render());
   await render();
   showReleaseNotes(true);
   // Each launch shows the cached state at once, then asks the stores again.

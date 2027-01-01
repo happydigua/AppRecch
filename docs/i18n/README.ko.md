@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**Mac 없이 Windows / Linux에서 iOS `.ipa`를 App Store에 직접 업로드 — 14개 이상의 글로벌·중국 앱 스토어와 미니프로그램 원스톱 배포.**
+**Mac 없이 Windows / Linux에서 iOS `.ipa`를 App Store에 직접 업로드 — 14개 이상의 글로벌·중국 앱 스토어 원스톱 배포.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -35,7 +35,7 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 - **크로스 플랫폼 서명 및 인증서 보관함**: Android(`.jks`, `.keystore`, `.p12`), HarmonyOS(`.p12`, `.cer`, `.p7b`), Apple 인증서 · Bundle ID · 기기 · 프로비저닝 프로파일을 로컬 및 App Store Connect API로 통합 관리합니다.
 - **스토어 문구 및 미디어 동기화**: 라이브 스토어 문구와 스크린샷을 가져와 로컬 자산과 비교하고 규격 검사 및 자동 변환 후 함께 배포합니다.
 - **데스크톱 + CLI + MCP 단일 Rust 코어**: Tauri 2 앱, `--json` 지원 CLI(`apprecch`), AI 코딩 도구용 stdio MCP 서버를 하나의 코어로 제공합니다.
-- **로컬 암호화 내보내기 및 복원 (.age 파일)**  암호화 백업에는 앱, 미디어, 기록, 서명, 스토어, 푸시 및 미니 프로그램 자격 증명이 포함됩니다. 환경 변수, 클라우드 키와 설치 파일은 제외됩니다. [0.1.16](../upgrade-0.1.16.md#english)
+- **로컬 암호화 내보내기 및 복원 (.age 파일)**  암호화 백업에는 앱, 미디어, 기록, 서명, 스토어 및 푸시 자격 증명과 이전에 저장한 미니 프로그램 데이터가 포함됩니다. 환경 변수, 클라우드 키와 설치 파일은 제외됩니다. [0.1.16](../upgrade-0.1.16.md#english)
 - **다국어 UI 기본 지원**: English, 简体中文, 한국어, Português (Brasil) 4개 언어 완벽 동기화.
 
 ---

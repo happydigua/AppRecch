@@ -403,6 +403,8 @@ fn decode(data: &[u8], passphrase: &str) -> Result<Payload, String> {
     Ok(payload)
 }
 
+// Mini program management was removed. Its saved file and "mp:" keys still travel
+// with backups, so existing data is kept and older archives stay restorable.
 const PORTABLE: &[&str] = &["apps.json", "miniprograms.json", "releases.json"];
 const AUX: &[&str] = &["review.", "push.", "mp:"];
 
@@ -635,7 +637,7 @@ mod tests {
     use crate::creds::MemoryVault;
 
     #[test]
-    fn mini_program_access_requires_new_opt_in_after_restore() {
+    fn saved_mini_program_keys_survive_backup_without_upload_access() {
         let tmp = tempfile::tempdir().unwrap();
         let from = MemoryVault::default();
         let values = Values::from([("private_key".into(),"mock-only".into()),("mcp_upload".into(),"1".into())]);

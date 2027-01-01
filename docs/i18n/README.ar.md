@@ -2,7 +2,7 @@
 
 # AppRecch
 
-**ارفع ملفات iOS `.ipa` إلى App Store من Windows وLinux دون الحاجة إلى Mac — نشر موحّد لأكثر من 14 متجر تطبيقات عالميًا وصينيًا بالإضافة إلى البرامج المصغّرة.**
+**ارفع ملفات iOS `.ipa` إلى App Store من Windows وLinux دون الحاجة إلى Mac — نشر موحّد لأكثر من 14 متجر تطبيقات عالميًا وصينيًا.**
 
 [![CI](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml/badge.svg)](https://github.com/happydigua/AppRecch/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-blue)
@@ -21,7 +21,7 @@
 
 <br />
 
-AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% دون أي خوادم وسيطة**. اربط مجلد البناء الخاص بك وانشر حزم `.apk` و`.aab` و`.app` (HarmonyOS) و`.ipa` و`.msix` وبرامج WeChat وAlipay وDouyin المصغّرة إلى **App Store وMac App Store وGoogle Play وHuawei (Android / HarmonyOS / Global) وHonor وXiaomi وOPPO وvivo وSamsung Galaxy Store وMicrosoft Store وAmazon Appstore وRuStore** من مسار واحد.
+AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% دون أي خوادم وسيطة**. اربط مجلد البناء الخاص بك وانشر حزم `.apk` و`.aab` و`.app` (HarmonyOS) و`.ipa` و`.msix` إلى **App Store وMac App Store وGoogle Play وHuawei (Android / HarmonyOS / Global) وHonor وXiaomi وOPPO وvivo وSamsung Galaxy Store وMicrosoft Store وAmazon Appstore وRuStore** من مسار واحد.
 
 ---
 
@@ -29,10 +29,9 @@ AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% د
 
 - **رفع ملفات iOS `.ipa` من Windows وLinux دون Mac أو Apple Transporter**: رفع مباشر إلى App Store Connect مع متابعة المعالجة وتحديث الإصدار وإرسال المراجعة، بالإضافة إلى إدارة شهادات Apple وBundle IDs وملفات التعريف.
 - **أكثر من 14 متجرًا عالميًا وصينيًا في لوحة واحدة**: متابعة فورية للإصدارات المنشورة وحالة المراجعة وأسباب الرفض.
-- **دعم البرامج المصغّرة (WeChat / Alipay / Douyin)**: اكتشاف تلقائي للمنصة وAppID ورقم الإصدار (`manifest.json` / `package.json`) من المجلد المحلي والرفع بنقرة واحدة.
 - **مسار نشر من 3 خطوات وفحوصات محلية مسبقة**: فحص تلقائي للحزم الجديدة وتجنّب المتاجر قيد المراجعة والتحقق من التوقيعات والنصوص قبل الإرسال.
 - **إدارة موحّدة لبيانات المتجر ولقطات الشاشة والشهادات**: مزامنة النصوص والصور مع تكييف المقاسات تلقائيًا وخزينة محلية لشهادات Android وHarmonyOS وApple.
-- **تصدير واستعادة محلية مشفرة (ملف .age)**  يشمل الأرشيف المشفر التطبيقات والوسائط والسجل والتوقيعات وبيانات اعتماد المتاجر والإشعارات والبرامج الصغيرة. تُستثنى متغيرات البيئة ومفاتيح السحابة وحزم التثبيت. [0.1.16](../upgrade-0.1.16.md#english)
+- **تصدير واستعادة محلية مشفرة (ملف .age)**  يشمل الأرشيف المشفر التطبيقات والوسائط والسجل والتوقيعات وبيانات اعتماد المتاجر والإشعارات، وأي بيانات قديمة للبرامج الصغيرة. تُستثنى متغيرات البيئة ومفاتيح السحابة وحزم التثبيت. [0.1.16](../upgrade-0.1.16.md#english)
 - **تطبيق سطح مكتب + CLI (`--json`) + خادم MCP**: جاهز للتكامل مع Claude Code وCodex وGemini CLI وCursor.
 
 ---
@@ -41,7 +40,7 @@ AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% د
 
 توثيق واضح لقدرات واجهات API الرسمية:
 
-**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (قراءة فقط) · **برامج WeChat / Alipay / Douyin المصغّرة**
+**App Store** · **Mac App Store** · **Google Play** · **Huawei (Android / HarmonyOS / Global)** · **Honor** · **Xiaomi** · **OPPO** · **vivo** · **Samsung Galaxy Store** · **Microsoft Store** · **Amazon Appstore** · **RuStore** · **Tencent MyApp** (قراءة فقط)
 
 ---
 

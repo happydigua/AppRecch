@@ -2301,13 +2301,6 @@ dialog#regions-dialog { width:min(690px,calc(100vw - 48px)); }
 }
 
 
-.mp-history { border-top:1px solid var(--line); padding-top:12px; }
-.mp-history > .row { justify-content:space-between; }
-.mp-history p { margin:6px 0; }
-.mp-history summary { cursor:pointer; color:var(--muted); margin-top:6px; }
-.mp-event { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 0; overflow-wrap:anywhere; }
-.mp-event select { margin-inline-start:auto; font-size:inherit; width:auto; max-width:100%; padding-block:4px; }
-
 /* Settings */
 .settings { max-width: 860px; }
 .set-tabs { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
