@@ -49,9 +49,7 @@ Hiển thị minh bạch đúng khả năng API chính thức:
 
 Các thao tác trực tuyến kết nối trực tiếp với dịch vụ đã chọn. Nhóm AppRecch không lưu giữ thông tin đăng nhập của bạn.
 
-**v0.1.22** · Cài đặt được chia thành năm thẻ, từ tùy chọn chung đến mã hóa và thông tin phiên bản. Mỗi cài đặt nằm trên một dòng riêng, công tắc và tùy chọn được căn thẳng hàng. Công tắc quyền riêng tư và mạng được lưu ngay khi bật hoặc tắt.
-
-**v0.1.21** · Nút xuất trên trang Sao lưu & khôi phục đã hoạt động lại; trước đây nút này luôn bị vô hiệu hóa. Xuất và khôi phục được tách riêng, ghi rõ chỉ áp dụng cho khách hàng hiện tại và hiển thị kết quả bên dưới nút. Nếu bản sao lưu trùng với dữ liệu của khách hàng hiện tại nên không thể khôi phục, ứng dụng sẽ nhắc tạo khách hàng trống trước.
+**v0.1.22** · Nút xuất trên trang Sao lưu & khôi phục đã hoạt động lại; trước đây nút này luôn bị vô hiệu hóa. Xuất và khôi phục được tách riêng, ghi rõ chỉ áp dụng cho khách hàng hiện tại và hiển thị kết quả bên dưới nút. Cài đặt được chia thành năm thẻ, từ tùy chọn chung đến mã hóa và thông tin phiên bản. Công tắc quyền riêng tư và mạng được lưu ngay khi bật hoặc tắt.
 
 **v0.1.20** · Trang công cụ AI có các câu lệnh mẫu để xem trước và xác nhận cấu hình chương trình nhỏ. Bật tải bản phát triển WeChat theo từng dự án và xác nhận mỗi lần tải. Xem lịch sử cục bộ và mở WeChat để gửi duyệt và phát hành. Kiểm tra trạng thái phân phối trên App Store theo quốc gia hoặc vùng. Đã sửa liên kết đến bảng điều khiển thông báo. Nhấn số phiên bản để xem lại nội dung cập nhật.
 

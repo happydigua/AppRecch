@@ -2,8 +2,9 @@
 
 Windows、macOS 和 Linux 同步更新，支持 17 种界面语言。
 
+- 修复「备份与恢复」页导出按钮一直不可用的问题。
+- 导出备份和从备份恢复分开显示，注明只处理当前客户的数据，结果显示在按钮下方。
 - 设置页改为五个标签页：常规、通知和刷新、隐私与网络、凭据加密、关于。
-- 每项设置单独一行，开关和选项统一靠右对齐。
 - 隐私与网络的开关拨动后立即保存。
 
 升级前请分别备份每个客户。v0.1.20 的「备份与恢复」页无法导出，已保存商店账号时，可先从「商店账号」页右上角的「导出凭据」导出。
@@ -12,8 +13,9 @@ Windows、macOS 和 Linux 同步更新，支持 17 种界面语言。
 
 ## English
 
+- The export button on the Backup & restore page works again; it was always disabled.
+- Export and restore are now separate, state that they cover the current client only, and show results below the button.
 - Settings are now split into five tabs, from general options to credential encryption and version details.
-- Each setting has its own row, with switches and options aligned on one side.
 - Privacy and network switches save as soon as you flip them.
 
 Back up each client before upgrading. Export is unavailable on the Backup & restore page in v0.1.20; if you have saved store accounts, use Export credentials at the top of the store accounts page instead.

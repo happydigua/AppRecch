@@ -49,9 +49,7 @@ Supporto trasparente basato sulle API ufficiali:
 
 Le operazioni online si collegano direttamente al servizio scelto. Il team di AppRecch non custodisce le tue credenziali.
 
-**v0.1.22** · Le impostazioni sono ora divise in cinque schede, dalle opzioni generali alla crittografia e alla versione. Ogni impostazione ha una propria riga, con interruttori e opzioni allineati. Gli interruttori di privacy e rete vengono salvati subito.
-
-**v0.1.21** · Il pulsante di esportazione nella pagina Backup e ripristino funziona di nuovo; era sempre disattivato. Esportazione e ripristino sono separati, indicano che riguardano solo il cliente attuale e mostrano il risultato sotto il pulsante. Se un backup si sovrappone ai dati del cliente attuale e non può essere ripristinato, l’app invita a creare prima un cliente vuoto.
+**v0.1.22** · Il pulsante di esportazione nella pagina Backup e ripristino funziona di nuovo; era sempre disattivato. Esportazione e ripristino sono separati, indicano che riguardano solo il cliente attuale e mostrano il risultato sotto il pulsante. Le impostazioni sono ora divise in cinque schede, dalle opzioni generali alla crittografia e alla versione. Gli interruttori di privacy e rete vengono salvati subito.
 
 **v0.1.20** · La pagina degli strumenti IA include esempi da copiare per verificare e confermare le impostazioni dei mini programmi. Abilita i caricamenti di sviluppo WeChat per progetto e conferma ogni invio. Consulta la cronologia locale e apri WeChat per la revisione e la pubblicazione. Controlla la disponibilità su App Store per paese o area geografica. Ripristinati i link alle console push. Fai clic sulla versione per rileggere le novità.
 

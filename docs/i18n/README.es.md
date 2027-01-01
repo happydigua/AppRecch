@@ -49,9 +49,7 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
 
-**v0.1.22** · Los ajustes se dividen ahora en cinco pestañas, desde opciones generales hasta cifrado de credenciales y versión. Cada ajuste tiene su propia fila, con interruptores y opciones alineados. Los interruptores de privacidad y red se guardan al instante.
-
-**v0.1.21** · El botón de exportar de la página de copia y restauración vuelve a funcionar; estaba siempre desactivado. Exportar y restaurar aparecen por separado, indican que solo afectan al cliente actual y muestran el resultado bajo el botón. Si una copia coincide con datos del cliente actual y no se puede restaurar, la app indica que crees antes un cliente vacío.
+**v0.1.22** · El botón de exportar de la página de copia y restauración vuelve a funcionar; estaba siempre desactivado. Exportar y restaurar aparecen por separado, indican que solo afectan al cliente actual y muestran el resultado bajo el botón. Los ajustes se dividen ahora en cinco pestañas, desde opciones generales hasta cifrado de credenciales y versión. Los interruptores de privacidad y red se guardan al instante.
 
 **v0.1.20** · La sección de herramientas de IA incluye ejemplos para revisar y confirmar la configuración de miniprogramas. Activa las subidas de desarrollo de WeChat por proyecto y confirma cada una. Consulta el historial local y abre WeChat para solicitar la revisión y publicar. Consulta la disponibilidad en App Store por país o región. Se corrigieron los enlaces a consolas de notificaciones. Pulsa la versión para volver a leer las novedades.
 
