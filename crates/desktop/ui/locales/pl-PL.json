@@ -1229,6 +1229,7 @@
   "tls.invalidLine": "Pominięto błędny wiersz {n}.",
   "err.openBrowser": "Nie można otworzyć linku. Sprawdź domyślną przeglądarkę.",
   "upd.whatsNew": "Co nowego",
+  "upd.notes.0.1.21": "Przycisk eksportu na stronie kopii zapasowej znów działa; wcześniej był zawsze nieaktywny.\nEksport i przywracanie są rozdzielone, dotyczą wyraźnie tylko bieżącego klienta, a wynik pojawia się pod przyciskiem.\nJeśli kopia pokrywa się z danymi bieżącego klienta i nie można jej przywrócić, aplikacja poprosi o utworzenie najpierw pustego klienta.",
   "upd.notes.0.1.20": "Na stronie narzędzi AI znajdziesz przykłady poleceń do sprawdzenia i zatwierdzenia ustawień miniprogramów.\nWłącz wysyłanie wersji deweloperskich WeChat dla projektu i potwierdzaj każdą wysyłkę. Sprawdź lokalną historię i otwórz WeChat, aby zgłosić wersję do weryfikacji lub ją opublikować.\nSprawdź dostępność w App Store według kraju lub regionu. Poprawiono linki do konsol powiadomień. Kliknij numer wersji, aby ponownie przeczytać listę zmian.",
   "mp.moveKey": "Przenieś klucz poza wysyłany folder i wybierz go ponownie.",
   "mp.invalidProject": "Sprawdź, czy plik konfiguracji i AppID odpowiadają wybranemu projektowi.",

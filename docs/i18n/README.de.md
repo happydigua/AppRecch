@@ -49,6 +49,8 @@ Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 
 Onlineaktionen verbinden sich direkt mit dem gewählten Dienst. Das AppRecch-Team verwahrt keine Zugangsdaten.
 
+**v0.1.21** · Die Export-Schaltfläche unter „Backup & Wiederherstellung“ funktioniert wieder; sie war immer deaktiviert. Export und Wiederherstellung sind jetzt getrennt, gelten erkennbar nur für den aktuellen Mandanten und zeigen Ergebnisse unter der Schaltfläche. Überschneidet sich ein Backup mit vorhandenen Daten, weist die App darauf hin, zuerst einen leeren Mandanten anzulegen.
+
 **v0.1.20** · Die Seite für KI-Tools bietet kopierbare Beispiele zur Vorschau und Bestätigung der Mini-Programm-Einstellungen. WeChat-Entwicklungsversionen pro Projekt freischalten und jeden Upload bestätigen. Den lokalen Verlauf ansehen und WeChat für Prüfung und Veröffentlichung öffnen. App Store-Verfügbarkeit nach Land oder Region prüfen. Links zu Push-Konsolen funktionieren wieder. Ein Klick auf die Versionsnummer zeigt die Änderungen.
 
 **v0.1.19** · [Domains & Zertifikate](../domains.md) · [App Store · Diese Version freigeben](../apple-release.md) · [Datenschutz und Netzwerk](../privacy.md) · [Offline-Paketprüfung](../store-release-audit.md)

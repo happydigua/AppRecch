@@ -49,6 +49,8 @@ Prise en charge transparente basée sur les API officielles :
 
 Les opérations en ligne contactent directement le service choisi. L’équipe AppRecch n’héberge pas vos identifiants.
 
+**v0.1.21** · Le bouton d’export de la page Sauvegarde et restauration fonctionne à nouveau ; il était toujours désactivé. L’export et la restauration sont séparés, précisent qu’ils concernent uniquement le client actuel et affichent le résultat sous le bouton. Si une sauvegarde recoupe les données du client actuel et ne peut pas être restaurée, l’app invite à créer d’abord un client vide.
+
 **v0.1.20** · La page des outils d’IA propose des exemples à copier pour vérifier et confirmer les réglages des mini-programmes. Activez les envois de développement WeChat par projet et confirmez chaque envoi. Consultez l’historique local et ouvrez WeChat pour la validation et la publication. Vérifiez la disponibilité sur l’App Store par pays ou région. Les liens des consoles de notifications ont été corrigés. Cliquez sur la version pour relire les nouveautés.
 
 **v0.1.19** · [Domaines et certificats](../domains.md) · [App Store · Publier cette version](../apple-release.md) · [Confidentialité et réseau](../privacy.md) · [Contrôle de paquet hors ligne](../store-release-audit.md)

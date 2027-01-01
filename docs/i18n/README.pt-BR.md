@@ -68,6 +68,8 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
 
+**v0.1.21** · O botão de exportar da página Backup e restauração voltou a funcionar; ele estava sempre desativado. Exportar e restaurar agora ficam separados, informam que valem só para o cliente atual e mostram o resultado abaixo do botão. Se um backup coincidir com dados do cliente atual e não puder ser restaurado, o app orienta a criar antes um cliente vazio.
+
 **v0.1.20** · A página de ferramentas de IA traz exemplos para copiar, revisar e confirmar as configurações de miniprogramas. Ative os envios de desenvolvimento do WeChat por projeto e confirme cada envio. Consulte o histórico local e abra o WeChat para revisão e publicação. Consulte a disponibilidade na App Store por país ou região. Corrigimos os links dos consoles de notificações. Clique na versão para rever as novidades.
 
 **v0.1.19** · [Domínios e certificados](../domains.md) · [App Store · Liberar esta versão](../apple-release.md) · [Privacidade e rede](../privacy.md) · [Verificação offline do pacote](../store-release-audit.md)

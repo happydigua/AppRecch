@@ -49,6 +49,8 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 
 Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
 
+**v0.1.21** · Przycisk eksportu na stronie kopii zapasowej znów działa; wcześniej był zawsze nieaktywny. Eksport i przywracanie są rozdzielone, dotyczą wyraźnie tylko bieżącego klienta, a wynik pojawia się pod przyciskiem. Jeśli kopia pokrywa się z danymi bieżącego klienta i nie można jej przywrócić, aplikacja poprosi o utworzenie najpierw pustego klienta.
+
 **v0.1.20** · Na stronie narzędzi AI znajdziesz przykłady poleceń do sprawdzenia i zatwierdzenia ustawień miniprogramów. Włącz wysyłanie wersji deweloperskich WeChat dla projektu i potwierdzaj każdą wysyłkę. Sprawdź lokalną historię i otwórz WeChat, aby zgłosić wersję do weryfikacji lub ją opublikować. Sprawdź dostępność w App Store według kraju lub regionu. Poprawiono linki do konsol powiadomień. Kliknij numer wersji, aby ponownie przeczytać listę zmian.
 
 **v0.1.19** · [Domeny i certyfikaty](../domains.md) · [App Store · Opublikuj tę wersję](../apple-release.md) · [Prywatność i sieć](../privacy.md) · [Sprawdzanie pakietu offline](../store-release-audit.md)

@@ -1229,6 +1229,7 @@
   "tls.invalidLine": "Skipped invalid line {n}.",
   "err.openBrowser": "Could not open the link. Check your default browser.",
   "upd.whatsNew": "What’s new",
+  "upd.notes.0.1.21": "The export button on the Backup & restore page works again; it was always disabled.\nExport and restore are now separate, state that they cover the current client only, and show results below the button.\nIf a backup overlaps with the current client's data and can't be restored, the app tells you to create an empty client first.",
   "upd.notes.0.1.20": "The AI tools page has sample prompts to preview and confirm mini program settings.\nEnable WeChat development uploads per project and confirm each upload. View local history and open WeChat for review and publication.\nCheck App Store availability by country or region. Push console links work again. Click the version number to revisit release notes.",
   "mp.moveKey": "Move the key outside the upload folder and select it again.",
   "mp.invalidProject": "Check that the project manifest and AppID match the selected project.",

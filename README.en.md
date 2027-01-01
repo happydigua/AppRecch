@@ -78,6 +78,8 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 
 ## Security & Privacy Model
 
+**v0.1.21** · The export button on the Backup & restore page works again; it was always disabled. Export and restore are now separate, state that they cover the current client only, and show results below the button. If a backup overlaps with the current client's data and can't be restored, the app tells you to create an empty client first.
+
 **v0.1.20** · The AI tools page has sample prompts to preview and confirm mini program settings. Enable WeChat development uploads per project and confirm each upload. View local history and open WeChat for review and publication. Check App Store availability by country or region. Push console links work again. Click the version number to revisit release notes.
 
 **v0.1.19** adds [Domains & TLS](docs/domains.md#english-guide) for direct TLS checks, CDN and origin comparisons, offline certificates and local reminders. The dashboard can [release an approved iOS or macOS version](docs/apple-release.md#english) after individual confirmation.

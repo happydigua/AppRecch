@@ -1229,6 +1229,7 @@
   "tls.invalidLine": "Baris {n} tidak valid dilewati.",
   "err.openBrowser": "Tautan tidak dapat dibuka. Periksa peramban bawaan.",
   "upd.whatsNew": "Yang baru",
+  "upd.notes.0.1.21": "Tombol ekspor di halaman Cadangkan & pulihkan berfungsi lagi; sebelumnya selalu nonaktif.\nEkspor dan pemulihan kini terpisah, menyebutkan bahwa hanya klien saat ini yang tercakup, dan menampilkan hasil di bawah tombol.\nJika cadangan tumpang tindih dengan data klien saat ini sehingga tidak dapat dipulihkan, aplikasi meminta Anda membuat klien kosong dulu.",
   "upd.notes.0.1.20": "Halaman alat AI berisi contoh perintah untuk meninjau dan mengonfirmasi pengaturan program mini.\nAktifkan unggahan versi pengembangan WeChat per proyek dan konfirmasikan setiap unggahan. Lihat riwayat lokal dan buka WeChat untuk peninjauan dan penerbitan.\nPeriksa ketersediaan App Store berdasarkan negara atau wilayah. Tautan konsol notifikasi telah diperbaiki. Klik nomor versi untuk melihat kembali catatan rilis.",
   "mp.moveKey": "Pindahkan kunci ke luar folder unggahan lalu pilih kembali.",
   "mp.invalidProject": "Pastikan berkas konfigurasi dan AppID sesuai dengan proyek yang dipilih.",
