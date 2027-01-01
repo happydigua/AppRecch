@@ -78,6 +78,8 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 
 ## Security & Privacy Model
 
+**v0.1.23** · The dashboard and the pre-submission check now list new App Store and Google Play rules that affect each app, with the days left, what to do and the official page. While AppRecch is open, system notifications arrive 30, 14, 7, 3 and 1 days ahead and on the day. You can turn them off. Reminders never block a release. Mark each one done or not applicable.
+
 **v0.1.22** · The export button on the Backup & restore page works again; it was always disabled. Export and restore are now separate, state that they cover the current client only, and show results below the button. Settings are now split into five tabs, from general options to credential encryption and version details. Privacy and network switches save as soon as you flip them.
 
 **v0.1.20** · The AI tools page has sample prompts to preview and confirm mini program settings. Enable WeChat development uploads per project and confirm each upload. View local history and open WeChat for review and publication. Check App Store availability by country or region. Push console links work again. Click the version number to revisit release notes.

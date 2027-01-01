@@ -49,6 +49,8 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
 
+**v0.1.23** · Gösterge paneli ve gönderim öncesi kontrol, uygulamanızı etkileyen yeni App Store ve Google Play kurallarını kalan gün, yapılacaklar ve resmî sayfayla birlikte gösterir. AppRecch açıkken 30, 14, 7, 3 ve 1 gün önce ve son gün sistem bildirimi gelir. Bildirimleri kapatabilirsiniz. Hatırlatmalar yayını engellemez. Her birini tamamlandı veya geçerli değil olarak işaretleyin.
+
 **v0.1.22** · Yedekleme ve geri yükleme sayfasında hep devre dışı olan dışa aktarma düğmesi artık çalışıyor. Dışa aktarma ve geri yükleme ayrıldı; yalnızca geçerli müşteriyi kapsadıkları belirtiliyor ve sonuç düğmenin altında gösteriliyor. Ayarlar artık genel seçeneklerden şifreleme ve sürüm bilgilerine kadar beş sekmeye ayrıldı. Gizlilik ve ağ anahtarları değiştirildiği anda kaydedilir.
 
 **v0.1.20** · Yapay zekâ araçları sayfasında mini program ayarlarını önizleyip onaylamak için örnek komutlar bulabilirsiniz. WeChat geliştirme sürümü yüklemelerini proje bazında açın ve her yüklemeyi onaylayın. Yerel geçmişi görüntüleyin, inceleme ve yayın için WeChat’i açın. Ülke veya bölgeye göre App Store durumunu kontrol edin. Bildirim konsolu bağlantıları düzeltildi. Yenilikleri tekrar görmek için sürüm numarasına tıklayın.

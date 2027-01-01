@@ -1230,6 +1230,7 @@
   "tls.invalidLine": "Pominięto błędny wiersz {n}.",
   "err.openBrowser": "Nie można otworzyć linku. Sprawdź domyślną przeglądarkę.",
   "upd.whatsNew": "Co nowego",
+  "upd.notes.0.1.23": "Pulpit i kontrola przed wysłaniem pokazują nowe zasady App Store i Google Play dotyczące aplikacji, wraz z liczbą pozostałych dni, instrukcją i oficjalną stroną.\nGdy AppRecch jest otwarty, powiadomienia systemowe pojawiają się 30, 14, 7, 3 i 1 dzień wcześniej oraz w dniu terminu. Można je wyłączyć.\nPrzypomnienia nie blokują publikacji. Oznacz je jako gotowe lub nie dotyczy.",
   "upd.notes.0.1.22": "Przycisk eksportu na stronie kopii zapasowej znów działa; wcześniej był zawsze nieaktywny.\nEksport i przywracanie są rozdzielone, dotyczą wyraźnie tylko bieżącego klienta, a wynik pojawia się pod przyciskiem.\nUstawienia podzielono na pięć kart: od opcji ogólnych po szyfrowanie i informacje o wersji.\nPrzełączniki prywatności i sieci zapisują się od razu.",
   "upd.notes.0.1.20": "Na stronie narzędzi AI znajdziesz przykłady poleceń do sprawdzenia i zatwierdzenia ustawień miniprogramów.\nWłącz wysyłanie wersji deweloperskich WeChat dla projektu i potwierdzaj każdą wysyłkę. Sprawdź lokalną historię i otwórz WeChat, aby zgłosić wersję do weryfikacji lub ją opublikować.\nSprawdź dostępność w App Store według kraju lub regionu. Poprawiono linki do konsol powiadomień. Kliknij numer wersji, aby ponownie przeczytać listę zmian.",
   "mp.moveKey": "Przenieś klucz poza wysyłany folder i wybierz go ponownie.",

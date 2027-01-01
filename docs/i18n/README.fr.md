@@ -49,6 +49,8 @@ Prise en charge transparente basée sur les API officielles :
 
 Les opérations en ligne contactent directement le service choisi. L’équipe AppRecch n’héberge pas vos identifiants.
 
+**v0.1.23** · Le tableau de bord et le contrôle avant soumission affichent les nouvelles règles de l’App Store et de Google Play qui concernent chaque app, avec les jours restants, la marche à suivre et la page officielle. Quand AppRecch est ouvert, des notifications système arrivent 30, 14, 7, 3 et 1 jours avant, puis le jour même. Vous pouvez les désactiver. Les rappels ne bloquent jamais une publication. Marquez-les comme traités ou non concernés.
+
 **v0.1.22** · Le bouton d’export de la page Sauvegarde et restauration fonctionne à nouveau ; il était toujours désactivé. L’export et la restauration sont séparés, précisent qu’ils concernent uniquement le client actuel et affichent le résultat sous le bouton. Les réglages sont désormais répartis en cinq onglets, des options générales au chiffrement et à la version. Les interrupteurs de confidentialité et de réseau sont enregistrés immédiatement.
 
 **v0.1.20** · La page des outils d’IA propose des exemples à copier pour vérifier et confirmer les réglages des mini-programmes. Activez les envois de développement WeChat par projet et confirmez chaque envoi. Consultez l’historique local et ouvrez WeChat pour la validation et la publication. Vérifiez la disponibilité sur l’App Store par pays ou région. Les liens des consoles de notifications ont été corrigés. Cliquez sur la version pour relire les nouveautés.

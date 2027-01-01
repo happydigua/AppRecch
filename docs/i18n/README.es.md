@@ -49,6 +49,8 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
 
+**v0.1.23** · El panel y la comprobación previa muestran las nuevas normas de App Store y Google Play que afectan a cada app, con los días restantes, qué hacer y la página oficial. Con AppRecch abierto, llegan notificaciones del sistema 30, 14, 7, 3 y 1 días antes y el mismo día. Puedes desactivarlas. Los recordatorios nunca bloquean una publicación. Márcalos como hechos o no aplicables.
+
 **v0.1.22** · El botón de exportar de la página de copia y restauración vuelve a funcionar; estaba siempre desactivado. Exportar y restaurar aparecen por separado, indican que solo afectan al cliente actual y muestran el resultado bajo el botón. Los ajustes se dividen ahora en cinco pestañas, desde opciones generales hasta cifrado de credenciales y versión. Los interruptores de privacidad y red se guardan al instante.
 
 **v0.1.20** · La sección de herramientas de IA incluye ejemplos para revisar y confirmar la configuración de miniprogramas. Activa las subidas de desarrollo de WeChat por proyecto y confirma cada una. Consulta el historial local y abre WeChat para solicitar la revisión y publicar. Consulta la disponibilidad en App Store por país o región. Se corrigieron los enlaces a consolas de notificaciones. Pulsa la versión para volver a leer las novedades.

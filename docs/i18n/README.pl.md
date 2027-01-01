@@ -49,6 +49,8 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 
 Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
 
+**v0.1.23** · Pulpit i kontrola przed wysłaniem pokazują nowe zasady App Store i Google Play dotyczące aplikacji, wraz z liczbą pozostałych dni, instrukcją i oficjalną stroną. Gdy AppRecch jest otwarty, powiadomienia systemowe pojawiają się 30, 14, 7, 3 i 1 dzień wcześniej oraz w dniu terminu. Można je wyłączyć. Przypomnienia nie blokują publikacji. Oznacz je jako gotowe lub nie dotyczy.
+
 **v0.1.22** · Przycisk eksportu na stronie kopii zapasowej znów działa; wcześniej był zawsze nieaktywny. Eksport i przywracanie są rozdzielone, dotyczą wyraźnie tylko bieżącego klienta, a wynik pojawia się pod przyciskiem. Ustawienia podzielono na pięć kart: od opcji ogólnych po szyfrowanie i informacje o wersji. Przełączniki prywatności i sieci zapisują się od razu.
 
 **v0.1.20** · Na stronie narzędzi AI znajdziesz przykłady poleceń do sprawdzenia i zatwierdzenia ustawień miniprogramów. Włącz wysyłanie wersji deweloperskich WeChat dla projektu i potwierdzaj każdą wysyłkę. Sprawdź lokalną historię i otwórz WeChat, aby zgłosić wersję do weryfikacji lub ją opublikować. Sprawdź dostępność w App Store według kraju lub regionu. Poprawiono linki do konsol powiadomień. Kliknij numer wersji, aby ponownie przeczytać listę zmian.

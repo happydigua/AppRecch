@@ -1230,6 +1230,7 @@
   "tls.invalidLine": "Baris {n} tidak valid dilewati.",
   "err.openBrowser": "Tautan tidak dapat dibuka. Periksa peramban bawaan.",
   "upd.whatsNew": "Yang baru",
+  "upd.notes.0.1.23": "Dasbor dan pemeriksaan sebelum pengiriman menampilkan aturan baru App Store dan Google Play yang memengaruhi tiap aplikasi, lengkap dengan sisa hari, yang harus dilakukan, dan halaman resmi.\nSaat AppRecch terbuka, notifikasi sistem muncul 30, 14, 7, 3, dan 1 hari sebelumnya serta pada hari itu. Anda dapat mematikannya.\nPengingat tidak pernah memblokir rilis. Tandai sebagai selesai atau tidak berlaku.",
   "upd.notes.0.1.22": "Tombol ekspor di halaman Cadangkan & pulihkan berfungsi lagi; sebelumnya selalu nonaktif.\nEkspor dan pemulihan kini terpisah, menyebutkan bahwa hanya klien saat ini yang tercakup, dan menampilkan hasil di bawah tombol.\nPengaturan kini dibagi menjadi lima tab, dari opsi umum hingga enkripsi dan informasi versi.\nSakelar privasi dan jaringan langsung disimpan saat diubah.",
   "upd.notes.0.1.20": "Halaman alat AI berisi contoh perintah untuk meninjau dan mengonfirmasi pengaturan program mini.\nAktifkan unggahan versi pengembangan WeChat per proyek dan konfirmasikan setiap unggahan. Lihat riwayat lokal dan buka WeChat untuk peninjauan dan penerbitan.\nPeriksa ketersediaan App Store berdasarkan negara atau wilayah. Tautan konsol notifikasi telah diperbaiki. Klik nomor versi untuk melihat kembali catatan rilis.",
   "mp.moveKey": "Pindahkan kunci ke luar folder unggahan lalu pilih kembali.",

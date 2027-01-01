@@ -68,6 +68,8 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
 
+**v0.1.23** · O painel e a verificação antes do envio mostram as novas regras da App Store e do Google Play que afetam cada app, com os dias restantes, o que fazer e a página oficial. Com o AppRecch aberto, as notificações do sistema chegam 30, 14, 7, 3 e 1 dias antes e no próprio dia. Você pode desativá-las. Os lembretes nunca bloqueiam um lançamento. Marque cada um como feito ou não aplicável.
+
 **v0.1.22** · O botão de exportar da página Backup e restauração voltou a funcionar; ele estava sempre desativado. Exportar e restaurar agora ficam separados, informam que valem só para o cliente atual e mostram o resultado abaixo do botão. As configurações agora estão divididas em cinco abas, das opções gerais à criptografia e à versão. As chaves de privacidade e rede são salvas na hora.
 
 **v0.1.20** · A página de ferramentas de IA traz exemplos para copiar, revisar e confirmar as configurações de miniprogramas. Ative os envios de desenvolvimento do WeChat por projeto e confirme cada envio. Consulte o histórico local e abra o WeChat para revisão e publicação. Consulte a disponibilidade na App Store por país ou região. Corrigimos os links dos consoles de notificações. Clique na versão para rever as novidades.
