@@ -1315,6 +1315,31 @@ async fn metadata_push(app: String, store: String, confirm: String, allow_google
     .await
 }
 
+/// What changing only the listing of a live app would do. Google Play needs
+/// `request.allow_google_edit`; nothing is submitted.
+#[tauri::command]
+async fn listing_update_plan(app: String, store: String, request: apprecch_core::listing_update::Request) -> Result<apprecch_core::listing_update::Plan, String> {
+    use apprecch_core::{listing_update, metadata};
+    blocking(move || {
+        let app = find_app(&app)?;
+        let v = app_vault(&app, &store, &Keychain);
+        listing_update::plan(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id), &request).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Sends the previewed listing update for review, once.
+#[tauri::command]
+async fn listing_update_submit(app: String, store: String, request: apprecch_core::listing_update::Request, confirm: String) -> Result<apprecch_core::listing_update::Outcome, String> {
+    use apprecch_core::{listing_update, metadata};
+    blocking(move || {
+        let app = find_app(&app)?;
+        let v = app_vault(&app, &store, &Keychain);
+        listing_update::execute(v.as_ref(), &UreqTransport::default(), &app, &store, &metadata::app_dir(&app.id), &request, &confirm).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// Opens the app's listing folder in Finder / Explorer.
 #[tauri::command]
 fn metadata_open(app: String) -> Result<(), String> {
@@ -2140,6 +2165,8 @@ fn main() {
             metadata_save,
             metadata_plan,
             metadata_push,
+            listing_update_plan,
+            listing_update_submit,
             metadata_open,
             open_url,
             scan_package_dir,

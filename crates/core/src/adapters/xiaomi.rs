@@ -155,7 +155,123 @@ fn push_data(email: &str, app_name: &str, info: &PackageInfo, input: &ReleaseInp
     json!({"userName": email, "synchroType": 1, "appInfo": app})
 }
 
+impl Xiaomi {
+    /// `/dev/push` with synchroType 2: changes the listing and goes straight
+    /// into review. There is no draft and no second call.
+    fn push_info(
+        &self,
+        t: &dyn Transport,
+        app_info: Value,
+        icon: Option<&crate::metadata::MediaFile>,
+        screenshots: &[crate::metadata::MediaFile],
+    ) -> Result<()> {
+        let data = json!({"userName": self.v["email"], "synchroType": 2, "appInfo": app_info}).to_string();
+        let local = |e: String| StoreError::new(ErrorKind::Local, e);
+        let mut items: Vec<(String, String)> = vec![("RequestData".into(), md5_hex(&data))];
+        let mut parts = vec![Part::text("RequestData", data)];
+        if let Some(ic) = icon {
+            let p = std::path::Path::new(&ic.path);
+            items.push(("icon".into(), md5_file(p).map_err(local)?));
+            parts.push(Part::file("icon", p, mime_for(p)));
+        }
+        for (idx, sc) in screenshots.iter().take(5).enumerate() {
+            let p = std::path::Path::new(&sc.path);
+            let field = format!("screenshot_{}", idx + 1);
+            items.push((field.clone(), md5_file(p).map_err(local)?));
+            parts.push(Part::file(&field, p, mime_for(p)));
+        }
+        let sig_refs: Vec<(&str, String)> = items.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+        let sig = encrypt_sig(&sig_refs, &self.v["private_key"], &self.key).map_err(local)?;
+        parts.insert(1, Part::text("SIG", sig));
+        let req = Request::post(format!("{API}/dev/push")).multipart(parts);
+        let r = send(t, &req)?;
+        let j = json_of(&r, "dev/push")?;
+        if r.status != 200 || j["result"].as_i64() != Some(0) {
+            let msg = j["message"].as_str().unwrap_or("");
+            let code = str_of(&j["result"]).unwrap_or_else(|| r.status.to_string());
+            if j["result"].as_i64() == Some(-20008) {
+                return Err(StoreError::api(
+                    code,
+                    "小米当前不允许接口单独修改应用信息（updateInfo=false）。可在发版页随新包一并上传图标和截图，或在小米开发者站后台更新。",
+                ));
+            }
+            return Err(StoreError::api(code, format!("dev/push (synchroType=2): {msg}")));
+        }
+        Ok(())
+    }
+
+    fn fetch(&self, t: &dyn Transport, package: &str) -> Result<Value> {
+        let request_data = json!({"packageName": package, "userName": self.v["email"]}).to_string();
+        let sig = encrypt_sig(
+            &[("RequestData", md5_hex(&request_data))],
+            &self.v["private_key"],
+            &self.key,
+        )
+        .map_err(|e| StoreError::new(ErrorKind::Local, e))?;
+        let req = Request::post(format!("{API}/dev/query")).form(vec![
+            ("RequestData".into(), request_data),
+            ("SIG".into(), sig),
+        ]);
+        let r = send(t, &req)?;
+        let j = json_of(&r, "dev/query")?;
+        if r.status != 200 || j["result"].as_i64() != Some(0) {
+            let msg = j["message"].as_str().unwrap_or("");
+            let code = str_of(&j["result"]).unwrap_or_else(|| r.status.to_string());
+            return Err(StoreError::api(code, format!("dev/query: {msg}")));
+        }
+        if j["packageInfo"].is_null() {
+            return Err(StoreError::new(ErrorKind::AppNotFound, package));
+        }
+        Ok(j)
+    }
+}
+
 impl Adapter for Xiaomi {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let j = self.fetch(t, package)?;
+        let info = &j["packageInfo"];
+        let allowed = j["updateInfo"].as_bool();
+        Ok(Current {
+            listing: None,
+            version: str_of(&info["versionName"]),
+            snapshot: format!("{allowed:?} {:?} {:?}", str_of(&info["appName"]), str_of(&info["versionCode"])),
+            blocked: (allowed != Some(true)).then(|| {
+                Msg::new(
+                    "小米现在不允许修改资料（updateInfo 不为 true），通常是有内容正在审核，请到小米开放平台查看",
+                    "Xiaomi doesn't allow listing changes now (updateInfo isn't true), usually because something is in review; check its console",
+                )
+            }),
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = self.media_calls(&up.lang, up.icon.as_ref(), &up.screenshots)?;
+        for call in &mut c {
+            call.step = "submit".into();
+            for (k, v) in [("appName", &up.changed.name), ("brief", &up.changed.short_description), ("desc", &up.changed.description), ("updateDesc", &up.changed.release_notes)] {
+                if let Some(v) = v {
+                    call.params.push((k.into(), v.clone()));
+                }
+            }
+            call.params.push(("privacyUrl".into(), up.privacy_url.clone()));
+        }
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let cur = self.fetch(t, package).map_err(at("check"))?;
+        let name = up.changed.name.clone().or_else(|| str_of(&cur["packageInfo"]["appName"])).ok_or_else(|| ("check".to_string(), StoreError::api("no_name", "dev/query: no appName")))?;
+        let mut info = json!({"appName": name, "packageName": package, "privacyUrl": up.privacy_url});
+        for (k, v) in [("brief", &up.changed.short_description), ("desc", &up.changed.description), ("updateDesc", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                info[k] = json!(v);
+            }
+        }
+        self.push_info(t, info, up.icon.as_ref(), &up.screenshots).map_err(at("submit"))?;
+        done.complete("submit")?;
+        Ok(None)
+    }
+
     /// No call checks credentials alone; the certificate was parsed in `new`.
     fn verify(&self, _t: &dyn Transport) -> Result<Verified> {
         Ok(Verified::LocalOnly)
@@ -280,47 +396,7 @@ impl Adapter for Xiaomi {
             ));
         }
         let app_name = cur.app_name.unwrap_or_else(|| package.to_string());
-        let data = json!({
-            "userName": self.v["email"],
-            "synchroType": 2,
-            "appInfo": {
-                "appName": app_name,
-                "packageName": package,
-            }
-        })
-        .to_string();
-        let local = |e: String| StoreError::new(ErrorKind::Local, e);
-        let mut items: Vec<(String, String)> = vec![("RequestData".into(), md5_hex(&data))];
-        let mut parts = vec![Part::text("RequestData", data)];
-        if let Some(ic) = icon {
-            let p = std::path::Path::new(&ic.path);
-            items.push(("icon".into(), md5_file(p).map_err(local)?));
-            parts.push(Part::file("icon", p, mime_for(p)));
-        }
-        for (idx, sc) in screenshots.iter().take(5).enumerate() {
-            let p = std::path::Path::new(&sc.path);
-            let field = format!("screenshot_{}", idx + 1);
-            items.push((field.clone(), md5_file(p).map_err(local)?));
-            parts.push(Part::file(&field, p, mime_for(p)));
-        }
-        let sig_refs: Vec<(&str, String)> = items.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-        let sig = encrypt_sig(&sig_refs, &self.v["private_key"], &self.key).map_err(local)?;
-        parts.insert(1, Part::text("SIG", sig));
-        let req = Request::post(format!("{API}/dev/push")).multipart(parts);
-        let r = send(t, &req)?;
-        let j = json_of(&r, "dev/push")?;
-        if r.status != 200 || j["result"].as_i64() != Some(0) {
-            let msg = j["message"].as_str().unwrap_or("");
-            let code = str_of(&j["result"]).unwrap_or_else(|| r.status.to_string());
-            if j["result"].as_i64() == Some(-20008) {
-                return Err(StoreError::api(
-                    code,
-                    "小米当前不允许接口单独修改应用信息（updateInfo=false）。可在发版页随新包一并上传图标和截图，或在小米开发者站后台更新。",
-                ));
-            }
-            return Err(StoreError::api(code, format!("dev/push (synchroType=2): {msg}")));
-        }
-        Ok(())
+        self.push_info(t, json!({"appName": app_name, "packageName": package}), icon, screenshots)
     }
 
     fn query(
@@ -329,28 +405,8 @@ impl Adapter for Xiaomi {
         package: &str,
         _store_app_id: Option<&str>,
     ) -> Result<RemoteState> {
-        let request_data = json!({"packageName": package, "userName": self.v["email"]}).to_string();
-        let sig = encrypt_sig(
-            &[("RequestData", md5_hex(&request_data))],
-            &self.v["private_key"],
-            &self.key,
-        )
-        .map_err(|e| StoreError::new(ErrorKind::Local, e))?;
-        let req = Request::post(format!("{API}/dev/query")).form(vec![
-            ("RequestData".into(), request_data),
-            ("SIG".into(), sig),
-        ]);
-        let r = send(t, &req)?;
-        let j = json_of(&r, "dev/query")?;
-        if r.status != 200 || j["result"].as_i64() != Some(0) {
-            let msg = j["message"].as_str().unwrap_or("");
-            let code = str_of(&j["result"]).unwrap_or_else(|| r.status.to_string());
-            return Err(StoreError::api(code, format!("dev/query: {msg}")));
-        }
+        let j = self.fetch(t, package)?;
         let info = &j["packageInfo"];
-        if info.is_null() {
-            return Err(StoreError::new(ErrorKind::AppNotFound, package));
-        }
         let (raw, status) = match j["updateVersion"].as_bool() {
             Some(false) => ("UPDATE_BLOCKED".to_string(), Some(Status::Unknown)),
             Some(true) => ("允许提交更新".to_string(), None),

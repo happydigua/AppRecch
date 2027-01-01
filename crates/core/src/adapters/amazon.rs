@@ -147,6 +147,79 @@ impl Amazon {
 }
 
 impl Adapter for Amazon {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let edit = self.get(t, format!("{API}/applications/{package}/edits"), "edits")?;
+        let open = str_of(&edit["id"]);
+        Ok(Current {
+            blocked: open.is_some().then(|| {
+                Msg::new(
+                    "亚马逊后台已有一个打开的编辑（可能含新版本）。请先在后台提交或删除它",
+                    "Amazon already has an open edit, which may hold a new version. Submit or delete it in the console first",
+                )
+            }),
+            snapshot: format!("{open:?}"),
+            ..Default::default()
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = PlannedCall::new("listing", "PUT", format!("{API}/applications/{{appId}}/edits/{{editId}}/listings/{}", up.lang));
+        for (k, v) in [("title", &up.changed.name), ("shortDescription", &up.changed.short_description), ("fullDescription", &up.changed.description), ("recentChanges", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                c = c.param(k, v);
+            }
+        }
+        Ok(vec![
+            PlannedCall::new("edit", "POST", format!("{API}/applications/{{appId}}/edits")),
+            c,
+            PlannedCall::new("submit", "POST", format!("{API}/applications/{{appId}}/edits/{{editId}}/commit")),
+        ])
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let tok = self.auth(t).map_err(at("check"))?;
+        let bearer = format!("Bearer {tok}");
+        let base = format!("{API}/applications/{package}/edits");
+        let open = self.get(t, base.clone(), "edits").map_err(at("check"))?;
+        if str_of(&open["id"]).is_some() {
+            return Err(("check".into(), StoreError::api("edit_open", "Amazon already has an open edit; submit or delete it in the console first")));
+        }
+        let j = ok(&send(t, &Request::post(base.clone()).header("Authorization", &bearer)).map_err(at("edit"))?, "create edit").map_err(at("edit"))?;
+        let edit_id = str_of(&j["id"]).ok_or_else(|| ("edit".to_string(), StoreError::api("no_edit", "create edit: missing edit id")))?;
+        // Writes change the edit's ETag, so commit and delete read it again.
+        let etag = || self.get_with_etag(t, base.clone(), "edits").map(|(_, tag)| tag);
+        let r = (|| {
+            done.complete("edit")?;
+            let have = self.get(t, format!("{base}/{edit_id}/listings"), "listings").map_err(at("listing"))?;
+            let have = have["listings"].as_object().or_else(|| have.as_object()).cloned().unwrap_or_default();
+            let Some(lang) = have.keys().find(|k| k.eq_ignore_ascii_case(&up.lang)) else {
+                return Err(("listing".into(), StoreError::api("no_language", format!("Amazon has no {} listing (available: {})", up.lang, have.keys().cloned().collect::<Vec<_>>().join(", ")))));
+            };
+            let listing = crate::metadata::Listing::from([(lang.clone(), up.changed.clone())]);
+            self.write_listing(t, package, &edit_id, &listing).map_err(at("listing"))?;
+            done.complete("listing")?;
+            let mut req = Request::post(format!("{base}/{edit_id}/commit")).header("Authorization", &bearer);
+            if let Some(tag) = etag().map_err(at("check"))? {
+                req = req.header("If-Match", &tag);
+            }
+            ok(&send(t, &req).map_err(at("submit"))?, "commit edit").map_err(at("submit"))?;
+            done.complete("submit")
+        })();
+        if let Err((step, mut e)) = r {
+            if step != "submit" {
+                let mut del = Request::with_method(crate::http::Method::Delete, format!("{base}/{edit_id}")).header("Authorization", &bearer);
+                if let Ok(Some(tag)) = etag() {
+                    del = del.header("If-Match", &tag);
+                }
+                if !send(t, &del).is_ok_and(|r| (200..300).contains(&r.status)) {
+                    e.detail.push_str(" (the new Amazon edit could not be removed; delete it in the console)");
+                }
+            }
+            return Err((step, e));
+        }
+        Ok(Some(edit_id))
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.auth(t)?;
         Ok(Verified::Online)

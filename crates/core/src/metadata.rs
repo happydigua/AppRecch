@@ -104,7 +104,7 @@ impl Text {
             _ => None,
         }
     }
-    fn slot(&mut self, field: &str) -> Option<&mut Option<String>> {
+    pub(crate) fn slot(&mut self, field: &str) -> Option<&mut Option<String>> {
         match field {
             "name" => Some(&mut self.name),
             "short_description" => Some(&mut self.short_description),
@@ -961,11 +961,11 @@ pub fn check_media(assets: &MediaAssets, stores: &[String]) -> Vec<MediaCheck> {
                         ie.push(format!("3–5 screenshots expected (got {n})"));
                     }
                     if id == "oppo" {
-                        nz.push("OPPO 素材将在提交新版本时自动适配并随安装包一并上传".into());
-                        ne.push("OPPO media auto-adapts and uploads together during release submission".into());
+                        nz.push("OPPO 素材可随新版本一起提交，也可以在「只更新资料」里单独更新".into());
+                        ne.push("OPPO media goes with a new version, or on its own from the listing-only update".into());
                     } else if id == "meizu" {
-                        nz.push("魅族素材将在提交新版本时自动适配并随安装包一并上传".into());
-                        ne.push("Meizu media auto-adapts and uploads together during release submission".into());
+                        nz.push("魅族素材可随新版本一起提交，也可以在「只更新资料」里单独更新".into());
+                        ne.push("Meizu media goes with a new version, or on its own from the listing-only update".into());
                     }
                 }
                 "google_play" => {
@@ -1040,6 +1040,24 @@ fn media_confirm_code(
     Ok(hex::encode(&h.finalize()[..16]))
 }
 
+/// Adds a data URL to a file that is small enough to show.
+pub(crate) fn attach_preview(m: &mut MediaFile) {
+    if m.data_url.is_some() {
+        return;
+    }
+    if let Ok(bytes) = std::fs::read(&m.path) {
+        if bytes.len() <= 10 * 1024 * 1024 {
+            use base64::Engine;
+            let mime = match m.format.as_str() {
+                "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                _ => "image/png",
+            };
+            m.data_url = Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)));
+        }
+    }
+}
+
 pub fn plan_media_push(
     vault: &dyn Vault,
     app: &App,
@@ -1082,25 +1100,6 @@ pub fn plan_media_push(
         media_confirm_code(vault, app, store, lang, icon, screenshots)?
     } else {
         String::new()
-    };
-    let attach_preview = |m: &mut MediaFile| {
-        if m.data_url.is_some() {
-            return;
-        }
-        if let Ok(bytes) = std::fs::read(&m.path) {
-            if bytes.len() <= 10 * 1024 * 1024 {
-                use base64::Engine;
-                let mime = match m.format.as_str() {
-                    "jpeg" => "image/jpeg",
-                    "webp" => "image/webp",
-                    _ => "image/png",
-                };
-                m.data_url = Some(format!(
-                    "data:{mime};base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(&bytes)
-                ));
-            }
-        }
     };
     let (preview_icon, preview_screenshots) = if problems.is_empty() {
         let icon_for_store = if matches!(store, "app_store" | "mac_app_store") {

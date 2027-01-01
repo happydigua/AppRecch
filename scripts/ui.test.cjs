@@ -726,3 +726,62 @@ test("store rule reminders follow the app and its stores, escape text and can be
   assert.ok(ctx.policyCard(app,["google_play"]).includes('data-pol="play"'));
   assert.equal(ctx.policyCard(app,["oppo"]),"");
 });
+
+function updateContext(answers) {
+  const calls=[], els={}, app={id:"demo",stores:["honor","google_play","vivo"]};
+  const el=(key,extra={})=>els[key] ??= {...extra, on:{}, innerHTML:"shown", addEventListener(ev,fn){ this.on[ev]=fn; }};
+  const live={honor:1,google_play:1};
+  const ctx={
+    state:{lang:"en-US",listingUpdate:null,media:{view:{assets:{icon:null,screenshots:[]}}}}, currentApp:()=>app, clientEpoch:1,
+    META_FIELDS:["name","short_description","description","release_notes"],
+    findStore:id=>({publishing:{listing_update:!!live[id],listing_read:true}}), storeName:()=>"", zh:()=>false,
+    $:sel=>el(sel), $$:sel=>sel==="[data-upd-text]"?[el("text",{dataset:{updText:"description"}})]:[],
+    render:async()=>{}, toast:k=>calls.push(["toast",k]), t:k=>k, errText:String, refreshStatus(){},
+    askYes:async k=>{ calls.push(["ask",k]); return answers.ask(k); },
+    invoke:async(cmd,args)=>{ calls.push([cmd,args]); return answers[cmd](args); },
+  };
+  vm.runInNewContext(part("const canUpdateListing", "function updateCard(")+part("function wireUpdate(", "// ---------- submit to stores"),ctx);
+  const u=ctx.ensureUpdateState(app);
+  ctx.wireUpdate();
+  const submit=()=>els["#upd-results"].on.click({target:{closest:()=>true}});
+  return {ctx,u,els,calls,submit,sent:name=>calls.filter(c=>c[0]===name)};
+}
+
+test("listing updates preview first, submit only what was previewed, and only once", async()=>{
+  const c=updateContext({ask:()=>true,listing_update_plan:a=>({confirm:"c-"+a.store}),listing_update_submit:a=>a.store==="honor"?{ok:true}:{ok:false,uncertain:true}});
+  await c.els["#upd-preview"].on.click();
+  assert.deepEqual(c.calls,[["toast","lu.empty"]]);
+  c.u.selected.add("honor").add("google_play").add("vivo");
+  c.els.text.value="new text";
+  c.els.text.on.input();
+  await c.submit();
+  assert.equal(c.sent("listing_update_submit").length,0);
+  await c.els["#upd-preview"].on.click();
+  assert.deepEqual(c.sent("listing_update_plan").map(x=>x[1].store),["honor","google_play"]);
+  await c.submit();
+  await c.submit();
+  const sent=c.sent("listing_update_submit").map(x=>x[1]);
+  assert.deepEqual(sent.map(x=>[x.store,x.confirm,x.request.text.description]),[["honor","c-honor","new text"],["google_play","c-google_play","new text"]]);
+});
+
+test("editing after the preview, or declining, sends nothing", async()=>{
+  const c=updateContext({ask:k=>k!=="lu.confirm",listing_update_plan:()=>({confirm:"c"})});
+  c.u.selected.add("honor");
+  c.els.text.value="one"; c.els.text.on.input();
+  await c.els["#upd-preview"].on.click();
+  await c.submit();
+  c.els.text.value="two"; c.els.text.on.input();
+  assert.equal(c.els["#upd-results"].innerHTML,"");
+  await c.submit();
+  assert.equal(c.sent("ask").length,1);
+  assert.equal(c.sent("listing_update_submit").length,0);
+});
+
+test("without consent Google Play is never read for a listing update", async()=>{
+  const c=updateContext({ask:()=>false});
+  c.u.selected.add("google_play");
+  c.els.text.value="x"; c.els.text.on.input();
+  await c.els["#upd-preview"].on.click();
+  await c.els["#upd-fill"].on.click();
+  assert.deepEqual(c.calls.map(x=>x[1]),["meta.googleEdit","meta.googleEdit"]);
+});

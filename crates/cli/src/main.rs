@@ -313,6 +313,43 @@ enum MetaWhat {
         #[arg(long)]
         confirm: Option<String>,
     },
+    /// Update the listing of a live app and submit it for review, without a
+    /// new version. Previews; with --confirm CODE, submits once
+    Update(UpdateArgs),
+}
+
+#[derive(clap::Args)]
+struct UpdateArgs {
+    #[arg(long)]
+    store: String,
+    /// App name or id; default: the current app
+    #[arg(long)]
+    app: Option<String>,
+    #[arg(long, default_value = "zh-CN")]
+    lang: String,
+    /// New app name. Text you don't pass stays as it is
+    #[arg(long)]
+    name: Option<String>,
+    #[arg(long)]
+    short_description: Option<String>,
+    #[arg(long, conflicts_with = "description_file")]
+    description: Option<String>,
+    /// Read the new description from a UTF-8 text file
+    #[arg(long)]
+    description_file: Option<std::path::PathBuf>,
+    #[arg(long)]
+    release_notes: Option<String>,
+    /// Send the local icon
+    #[arg(long)]
+    icon: bool,
+    /// Send the local screenshots, replacing the store's
+    #[arg(long)]
+    screenshots: bool,
+    /// Allow Google Play to open a temporary edit, which can invalidate an existing edit
+    #[arg(long)]
+    allow_google_edit: bool,
+    #[arg(long)]
+    confirm: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -451,11 +488,98 @@ fn find_app(name: Option<&str>) -> Option<apprecch_core::apps::App> {
     }
 }
 
+fn listing_update_cmd(a: UpdateArgs, json: bool, zh: bool) -> ExitCode {
+    use apprecch_core::{listing_update, metadata};
+    let Some(app) = find_app(a.app.as_deref()) else {
+        eprintln!("{}", if zh { "找不到这个应用；用 --app 指定" } else { "No such app; pass --app" });
+        return ExitCode::from(2);
+    };
+    let description = match &a.description_file {
+        Some(p) => match std::fs::read_to_string(p) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                eprintln!("✗ {}: {e}", p.display());
+                return ExitCode::from(2);
+            }
+        },
+        None => a.description,
+    };
+    let req = listing_update::Request {
+        lang: a.lang,
+        text: metadata::Text { name: a.name, short_description: a.short_description, description, release_notes: a.release_notes },
+        icon: a.icon,
+        screenshots: a.screenshots,
+        allow_google_edit: a.allow_google_edit,
+    };
+    let vault = apprecch_core::clients::app_vault(&app, &a.store, &Keychain);
+    let (t, dir) = (UreqTransport::default(), metadata::app_dir(&app.id));
+    if let Some(code) = a.confirm {
+        return match listing_update::execute(vault.as_ref(), &t, &app, &a.store, &dir, &req, code.trim()) {
+            Err(e) => {
+                eprintln!("✗ {e}");
+                ExitCode::from(1)
+            }
+            Ok(o) => {
+                if json {
+                    print_json(&o);
+                } else {
+                    o.done.iter().for_each(|s| println!("✓ {s}"));
+                    if let (Some(step), Some(e)) = (&o.failed_step, &o.error) {
+                        eprintln!("✗ {step}: {e}");
+                    }
+                    if o.uncertain {
+                        eprintln!("{}", if zh { "没有收到商店的明确回复，可能已经提交。请先到商店后台确认，不要重复提交" } else { "The store gave no clear answer and may have received it. Check its console before sending again" });
+                    }
+                    if o.ok {
+                        println!("{}", if zh { "已提交审核" } else { "Submitted for review" });
+                    }
+                }
+                if o.ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+            }
+        };
+    }
+    match listing_update::plan(vault.as_ref(), &t, &app, &a.store, &dir, &req) {
+        Err(e) => {
+            eprintln!("✗ {e}");
+            ExitCode::from(1)
+        }
+        Ok(p) => {
+            if json {
+                print_json(&p);
+                return ExitCode::SUCCESS;
+            }
+            for c in &p.changes {
+                println!("~ {} {}", c.lang, c.field);
+                println!("    {}: {}", if zh { "现在" } else { "now" }, c.remote.as_deref().unwrap_or("—"));
+                println!("    {}: {}", if zh { "改为" } else { "new" }, c.local.as_deref().unwrap_or("—"));
+            }
+            for f in p.preview_icon.iter().chain(&p.preview_screenshots) {
+                println!("~ {} {}×{}", f.name, f.width, f.height);
+            }
+            let pick = |m: &listing_update::Msg| if zh { m.zh.clone() } else { m.en.clone() };
+            p.problems.iter().for_each(|m| println!("✗ {}", pick(m)));
+            p.notes.iter().for_each(|m| println!("! {}", pick(m)));
+            p.calls.iter().for_each(|c| println!("  {} {}", c.method, c.endpoint));
+            if !p.confirm.is_empty() {
+                println!("{} --confirm {}", if zh { "这只是预览，什么都没提交。确认无误后加上" } else { "Preview only; nothing was submitted. To submit, run again with" }, p.confirm);
+            } else if p.problems.is_empty() {
+                println!("{}", if zh { "没有要更新的内容" } else { "Nothing to update" });
+            }
+            ExitCode::SUCCESS
+        }
+    }
+}
+
 fn meta_cmd(what: MetaWhat, json: bool, zh: bool) -> ExitCode {
     use apprecch_core::metadata;
+    let what = match what {
+        MetaWhat::Update(a) => return listing_update_cmd(a, json, zh),
+        other => other,
+    };
     let (store, app_name, allow_google_edit) = match &what {
         MetaWhat::Pull { store, app, allow_google_edit, .. }
         | MetaWhat::Push { store, app, allow_google_edit, .. } => (store.clone(), app.clone(), *allow_google_edit),
+        MetaWhat::Update(_) => unreachable!("handled above"),
     };
     let Some(app) = find_app(app_name.as_deref()) else {
         eprintln!("{}", if zh { "找不到这个应用；用 --app 指定" } else { "No such app; pass --app" });
@@ -563,6 +687,7 @@ fn meta_cmd(what: MetaWhat, json: bool, zh: bool) -> ExitCode {
                 ExitCode::SUCCESS
             }
         },
+        MetaWhat::Update(_) => unreachable!("handled above"),
     }
 }
 

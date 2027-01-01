@@ -43,6 +43,8 @@ async function main() {
   assert.equal(stores.filter(s => s.publishing.listing_read).length, 13);
   assert.equal(stores.filter(s => s.publishing.listing_write).length, 10);
   assert.equal(stores.filter(s => s.publishing.media_write).length, 9);
+  assert.equal(stores.filter(s => s.publishing.listing_update).length, 11);
+  assert.equal(stores.filter(s => s.publishing.listing_update_media).length, 9);
   state.languages = locales;
   state.accounts = [];
   for (const { code } of locales) {
@@ -65,6 +67,11 @@ async function main() {
     assert.doesNotMatch(editor, /name="section" value="push" checked/);
     assert.doesNotMatch(editor + controls + ctx.inspectionCard(), />(?:priv|inspect|apps|nav)\.[a-z]+</);
     state.privacy = {network:{}, temporary:[]};
+    state.listingsTab = "update";
+    state.listingUpdate = null;
+    const listing = await ctx.pages.listings();
+    assert.equal(listing.match(/data-upd-store=/g).length, 11);
+    assert.doesNotMatch(listing, /data-upd-store="(?:vivo|rustore|app_store|mac_app_store|tencent)"|>(?:lu|li)\.[a-zA-Z.]+</);
     const first = await ctx.pages.publish();
     assert.match(first, /data-store="tencent"[^>]*disabled/);
     assert.deepEqual([...state.selected.set], supported.map(s => s.id));
@@ -92,7 +99,7 @@ async function main() {
     state.rel.stale = true;
     assert.doesNotMatch(await ctx.pages.publish(), /id="rel-send-all"/);
   }
-  const allowed = new Set(["signing_list", "media_diffs", "check_packages", "list_policies", "check_short_description"]);
+  const allowed = new Set(["signing_list", "media_diffs", "check_packages", "list_policies", "check_short_description", "media_load"]);
   for (const cmd of requests) assert.ok(allowed.has(cmd), cmd);
   console.log("Publish flow passed for %d locales and %d channels", locales.length, stores.length);
 }

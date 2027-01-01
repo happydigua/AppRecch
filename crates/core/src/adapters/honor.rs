@@ -115,6 +115,62 @@ fn honor_entry(lang: &str, t: &crate::metadata::Text) -> Value {
 }
 
 impl Adapter for Honor {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let h = self.auth(t)?;
+        let app_id = self.app_id(t, &h, package)?;
+        let d = ok(&send(t, &Request::get(format!("{API}/get-app-detail")).headers(&h).query("appId", &app_id))?, "get-app-detail")?;
+        let rel = ok(&send(t, &Request::get(format!("{API}/get-app-current-release")).headers(&h).query("appId", &app_id))?, "get-app-current-release")?;
+        let rel = if rel.is_array() { rel[0].clone() } else { rel };
+        let live = int_of(&d["releaseInfo"]["versionCode"]);
+        let audit = int_of(&rel["auditResult"]);
+        // Empty while a listing-only change has no package bound.
+        let code = int_of(&rel["versionCode"]).filter(|c| *c > 0);
+        let blocked = if audit == Some(0) {
+            in_review()
+        } else if live.is_none() {
+            not_on_sale()
+        } else if code.is_some_and(|c| Some(c) != live) {
+            other_version()
+        } else {
+            None
+        };
+        Ok(Current {
+            listing: Some(d["languageInfo"].as_array().into_iter().flatten().filter_map(|l| Some((str_of(&l["languageId"])?, honor_text(l)))).collect()),
+            version: str_of(&d["releaseInfo"]["versionName"]),
+            snapshot: format!("{audit:?} {code:?} {live:?}"),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = vec![];
+        if up.has_text() {
+            c.extend(self.listing_calls(&up.listing())?);
+        }
+        if up.has_media() {
+            c.extend(self.media_calls(&up.lang, up.icon.as_ref(), &up.screenshots)?);
+        }
+        c.push(PlannedCall::new("submit", "POST", format!("{API}/submit-audit")).param("releaseType", "1 (everyone, once approved)"));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let h = self.auth(t).map_err(at("check"))?;
+        let app_id = self.app_id(t, &h, package).map_err(at("check"))?;
+        if up.has_text() {
+            self.put_listing(t, package, &up.listing()).map_err(at("listing"))?;
+            done.complete("listing")?;
+        }
+        if up.has_media() {
+            self.put_media(t, package, &up.lang, up.icon.as_ref(), &up.screenshots).map_err(at("sync_media"))?;
+            done.complete("sync_media")?;
+        }
+        let req = Request::post(format!("{API}/submit-audit")).headers(&h).query("appId", &app_id).json(serde_json::json!({"releaseType": 1}));
+        let d = ok(&send(t, &req).map_err(at("submit"))?, "submit-audit").map_err(at("submit"))?;
+        done.complete("submit")?;
+        Ok(str_of(&d))
+    }
+
     fn get_listing(&self, t: &dyn Transport, package: &str) -> Result<crate::metadata::Listing> {
         let h = self.auth(t)?;
         let app_id = self.app_id(t, &h, package)?;

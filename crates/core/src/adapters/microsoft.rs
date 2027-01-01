@@ -160,6 +160,81 @@ fn package_archive(info: &PackageInfo, path: &std::path::Path) -> std::result::R
 }
 
 impl Adapter for Microsoft {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let app = self.find_app(t, package)?;
+        let pending = str_of(&app["pendingApplicationSubmission"]["id"]);
+        let last = str_of(&app["lastPublishedApplicationSubmission"]["id"]);
+        let blocked = if last.is_none() {
+            not_on_sale()
+        } else if pending.is_some() {
+            Some(Msg::new(
+                "微软合作伙伴中心已有一个未完成的提交（可能含新版本）。请先在后台完成或删除它",
+                "Partner Center already has a pending submission, which may hold a new version. Finish or delete it there first",
+            ))
+        } else {
+            None
+        };
+        let listing = if last.is_some() { self.get_listing(t, package)? } else { Default::default() };
+        Ok(Current { listing: Some(listing), version: None, snapshot: format!("{pending:?} {last:?}"), blocked })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = PlannedCall::new("listing", "PUT", format!("{API}/applications/{{appId}}/submissions/{{subId}}")).param("language", &up.lang);
+        for (k, v) in [("title", &up.changed.name), ("shortDescription", &up.changed.short_description), ("description", &up.changed.description), ("releaseNotes", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                c = c.param(k, v);
+            }
+        }
+        Ok(vec![
+            PlannedCall::new("edit", "POST", format!("{API}/applications/{{appId}}/submissions")),
+            c,
+            PlannedCall::new("submit", "POST", format!("{API}/applications/{{appId}}/submissions/{{subId}}/commit")),
+        ])
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let app = self.find_app(t, package).map_err(at("check"))?;
+        if str_of(&app["pendingApplicationSubmission"]["id"]).is_some() {
+            return Err(("check".into(), StoreError::api("submission_pending", "Partner Center already has a pending submission; finish or delete it first")));
+        }
+        let app_id = str_of(&app["id"]).unwrap_or_default();
+        let bearer = format!("Bearer {}", self.auth(t).map_err(at("check"))?);
+        // Starts as a copy of the last published submission.
+        let sub_id = self.ensure_pending_submission(t, &app_id, &app).map_err(at("edit"))?;
+        let url = format!("{API}/applications/{app_id}/submissions/{sub_id}");
+        let r = (|| {
+            done.complete("edit")?;
+            let mut sub = self.get(t, url.clone(), "submission detail").map_err(at("listing"))?;
+            let base = sub["listings"]
+                .as_object_mut()
+                .and_then(|m| m.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(&up.lang)))
+                .map(|(_, v)| &mut v["baseListing"])
+                .filter(|b| b.is_object())
+                .ok_or_else(|| ("listing".to_string(), StoreError::api("no_language", format!("the submission has no {} listing", up.lang))))?;
+            for (k, v) in [("title", &up.changed.name), ("shortDescription", &up.changed.short_description), ("description", &up.changed.description), ("releaseNotes", &up.changed.release_notes)] {
+                if let Some(v) = v {
+                    base[k] = json!(v);
+                }
+            }
+            let req = Request::with_method(crate::http::Method::Put, url.clone()).header("Authorization", &bearer).header("Content-Type", "application/json").json(sub);
+            ok(&send(t, &req).map_err(at("listing"))?, "update submission").map_err(at("listing"))?;
+            done.complete("listing")?;
+            let req = Request::post(format!("{url}/commit")).header("Authorization", &bearer);
+            ok(&send(t, &req).map_err(at("submit"))?, "commit submission").map_err(at("submit"))?;
+            done.complete("submit")
+        })();
+        if let Err((step, mut e)) = r {
+            if step != "submit" {
+                let del = Request::with_method(crate::http::Method::Delete, url).header("Authorization", &bearer);
+                if !send(t, &del).is_ok_and(|r| (200..300).contains(&r.status)) {
+                    e.detail.push_str(" (the new submission could not be removed; delete it in Partner Center)");
+                }
+            }
+            return Err((step, e));
+        }
+        Ok(Some(sub_id))
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.auth(t)?;
         Ok(Verified::Online)

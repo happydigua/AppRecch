@@ -60,16 +60,18 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 | **华为 鸿蒙** | HarmonyOS | 支持 | 支持（`.app`） | 支持 | 与华为安卓共用 AGC 凭据 |
 | **华为应用市场（海外）** | Android | 支持 | 支持（`.apk` / `.aab`） | 支持 | 与华为共用 AGC 凭据 |
 | **荣耀** | Android | 支持 | 支持（`.apk`） | 支持 | 荣耀开放平台发布接口 |
-| **小米** | Android | 在架版本和更新限制 | 支持（`.apk`） | 图标和截图 | 须到后台核实审核结果，版本差异不足以判断驳回 |
-| **OPPO** | Android | 支持 | 支持（`.apk`） | 图标与截图 | OPPO 开放平台发布接口 |
+| **小米** | Android | 在架版本和更新限制 | 支持（`.apk`） | 文案、图标和截图 | 须到后台核实审核结果，版本差异不足以判断驳回 |
+| **OPPO** | Android | 支持 | 支持（`.apk`） | 文案、图标和截图 | OPPO 开放平台发布接口 |
 | **vivo** | Android | 状态，原因待核实 | 支持（`.apk`） | 需在后台维护素材 | vivo 开放平台发布接口 |
-| **魅族应用商店** | Android | 仅状态 | 更新 64 位 `.apk` | 素材随版本提交 | 首发需先在后台创建 |
+| **魅族应用商店** | Android | 仅状态 | 更新 64 位 `.apk` | 文案、图标和截图 | 首发需先在后台创建 |
 | **Samsung Galaxy Store** | Android | 状态，原因待核实 | 支持（`.apk`） | 文案和素材 | Seller Portal API |
 | **Amazon Appstore** | Android | 商店原文 | 支持（`.apk`） | 文案 | App Submission API |
 | **Microsoft Store** | Windows | 支持 | 支持（`.msix` / `.msixbundle` / `.appx`） | 文案 | Store Submission API |
 | **RuStore** | Android | 状态，原因需到后台查看 | 支持（`.apk`） | — | RuStore Public API |
 | **腾讯应用宝** | Android | 仅查询，待核实 | — | — | 已写好适配器，待真实账号核实 |
 | **ONE store / 小米海外** | Android | — | — | — | 已列入能力表，官方暂未开放公开提审接口 |
+
+在架应用可以只更新资料，不发新版本：在「资料 → 只更新资料」选好商店、文案和图片，预览后提交审核。支持华为（鸿蒙、国内、海外）、荣耀、小米、OPPO、魅族、Google Play、Samsung，以及只改文案的 Amazon 和 Microsoft。vivo 和 RuStore 的官方接口要求带安装包，App Store 需要新版本。
 
 ---
 

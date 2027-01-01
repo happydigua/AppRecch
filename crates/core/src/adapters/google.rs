@@ -141,6 +141,55 @@ impl Google {
     }
 }
 
+impl Google {
+    /// Replaces the icon and/or phone screenshots inside an open edit.
+    #[allow(clippy::too_many_arguments)]
+    fn edit_media(
+        &self,
+        t: &dyn Transport,
+        tok: &str,
+        package: &str,
+        edit_id: &str,
+        lang: &str,
+        icon: Option<&crate::metadata::MediaFile>,
+        screenshots: &[crate::metadata::MediaFile],
+    ) -> Result<()> {
+        if let Some(ic) = icon {
+            let mut req = Request::post(format!(
+                "{UPLOAD_API}/applications/{package}/edits/{edit_id}/listings/{lang}/icon"
+            ))
+            .query("uploadType", "media")
+            .header("Authorization", &format!("Bearer {tok}"))
+            .header("Content-Type", "image/png");
+            req.body = crate::http::Body::File(ic.path.clone().into());
+            ok(&send(t, &req)?, "images.upload (icon)")?;
+        }
+        if !screenshots.is_empty() {
+            let del = Request::with_method(
+                crate::http::Method::Delete,
+                format!("{API}/applications/{package}/edits/{edit_id}/listings/{lang}/phoneScreenshots"),
+            )
+            .header("Authorization", &format!("Bearer {tok}"));
+            let response = send(t, &del)?;
+            if !(200..300).contains(&response.status) {
+                return Err(StoreError::api(response.status, "Google Play refused to clear existing screenshots"));
+            }
+            for sc in screenshots.iter().take(8) {
+                let mime = if sc.format == "jpeg" { "image/jpeg" } else { "image/png" };
+                let mut req = Request::post(format!(
+                    "{UPLOAD_API}/applications/{package}/edits/{edit_id}/listings/{lang}/phoneScreenshots"
+                ))
+                .query("uploadType", "media")
+                .header("Authorization", &format!("Bearer {tok}"))
+                .header("Content-Type", mime);
+                req.body = crate::http::Body::File(sc.path.clone().into());
+                ok(&send(t, &req)?, "images.upload (screenshot)")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Rank releases: work in flight first, then the newest published one.
 fn rank(r: &Value) -> (u8, i64) {
     let state = r["releaseLifecycleState"].as_str().unwrap_or("");
@@ -162,6 +211,70 @@ fn max_code(r: &Value) -> Option<i64> {
 }
 
 impl Adapter for Google {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let s = self.query(t, package, None)?;
+        let blocked = if s.status.is_none() || s.status == Some(Status::Draft) { not_on_sale() } else { None };
+        Ok(Current {
+            listing: Some(self.get_listing(t, package)?),
+            version: s.version_name,
+            snapshot: format!("{} {:?}", s.raw_status, s.version_code),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        // One edit holds the text and the images.
+        let mut c = vec![PlannedCall::new("edit", "POST", format!("{API}/applications/{{pkg}}/edits"))];
+        if up.has_text() {
+            let changed = crate::metadata::Listing::from([(up.lang.clone(), up.changed.clone())]);
+            c.extend(self.listing_calls(&changed)?.into_iter().filter(|x| x.step == "listing").map(|mut x| {
+                x.method = "PATCH".into();
+                x
+            }));
+        }
+        if up.has_media() {
+            c.extend(self.media_calls(&up.lang, up.icon.as_ref(), &up.screenshots)?.into_iter().filter(|x| x.step == "sync_media"));
+        }
+        c.push(PlannedCall::new("submit", "POST", format!("{API}/applications/{{pkg}}/edits/{{editId}}:commit")));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let tok = self.auth(t).map_err(at("check"))?;
+        let edit_id = self.open_edit(t, &tok, package).map_err(at("edit"))?;
+        let r = (|| {
+            done.complete("edit")?;
+            if up.has_text() {
+                let mut body = json!({"language": up.lang});
+                for (k, v) in [("title", &up.changed.name), ("shortDescription", &up.changed.short_description), ("fullDescription", &up.changed.description)] {
+                    if let Some(v) = v {
+                        body[k] = json!(v);
+                    }
+                }
+                // PATCH keeps what isn't sent, such as the promo video.
+                let req = Request::with_method(crate::http::Method::Patch, format!("{API}/applications/{package}/edits/{edit_id}/listings/{}", up.lang))
+                    .header("Authorization", &format!("Bearer {tok}"))
+                    .json(body);
+                ok(&send(t, &req).map_err(at("listing"))?, "listings.patch").map_err(at("listing"))?;
+                done.complete("listing")?;
+            }
+            if up.has_media() {
+                self.edit_media(t, &tok, package, &edit_id, &up.lang, up.icon.as_ref(), &up.screenshots).map_err(at("sync_media"))?;
+                done.complete("sync_media")?;
+            }
+            self.commit_edit(t, &tok, package, &edit_id).map_err(at("submit"))?;
+            done.complete("submit")
+        })();
+        if let Err((step, e)) = r {
+            // An unanswered commit may have gone through; leave it alone.
+            if step != "submit" || e.kind != ErrorKind::Network {
+                self.delete_edit(t, &tok, package, &edit_id).map_err(|e| (step.clone(), e))?;
+            }
+            return Err((step, e));
+        }
+        Ok(Some(edit_id))
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.auth(t)?;
         Ok(Verified::Online)
@@ -342,38 +455,7 @@ impl Adapter for Google {
         let tok = self.auth(t)?;
         let edit_id = self.open_edit(t, &tok, package)?;
         let res: Result<()> = (|| {
-            if let Some(ic) = icon {
-                let mut req = Request::post(format!(
-                    "{UPLOAD_API}/applications/{package}/edits/{edit_id}/listings/{lang}/icon"
-                ))
-                .query("uploadType", "media")
-                .header("Authorization", &format!("Bearer {tok}"))
-                .header("Content-Type", "image/png");
-                req.body = crate::http::Body::File(ic.path.clone().into());
-                ok(&send(t, &req)?, "images.upload (icon)")?;
-            }
-            if !screenshots.is_empty() {
-                let del = Request::with_method(
-                    crate::http::Method::Delete,
-                    format!("{API}/applications/{package}/edits/{edit_id}/listings/{lang}/phoneScreenshots"),
-                )
-                .header("Authorization", &format!("Bearer {tok}"));
-                let response = send(t, &del)?;
-                if !(200..300).contains(&response.status) {
-                    return Err(StoreError::api(response.status, "Google Play refused to clear existing screenshots"));
-                }
-                for sc in screenshots.iter().take(8) {
-                    let mime = if sc.format == "jpeg" { "image/jpeg" } else { "image/png" };
-                    let mut req = Request::post(format!(
-                        "{UPLOAD_API}/applications/{package}/edits/{edit_id}/listings/{lang}/phoneScreenshots"
-                    ))
-                    .query("uploadType", "media")
-                    .header("Authorization", &format!("Bearer {tok}"))
-                    .header("Content-Type", mime);
-                    req.body = crate::http::Body::File(sc.path.clone().into());
-                    ok(&send(t, &req)?, "images.upload (screenshot)")?;
-                }
-            }
+            self.edit_media(t, &tok, package, &edit_id, lang, icon, screenshots)?;
             self.commit_edit(t, &tok, package, &edit_id)
         })();
         if res.is_err() {

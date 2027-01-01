@@ -27,6 +27,8 @@ pub struct Huawei {
     v: Values,
     api: String,
     headers: Mutex<Option<Vec<(String, String)>>>,
+    /// HarmonyOS listings are updated through the v3 calls.
+    harmony: bool,
 }
 
 /// HarmonyOS sometimes returns `auditOpinion` as a JSON object string like
@@ -106,7 +108,12 @@ impl Huawei {
             v,
             api: API.to_string(),
             headers: Mutex::new(None),
+            harmony: false,
         }
+    }
+
+    pub fn harmony(v: Values) -> Self {
+        Huawei { harmony: true, ..Self::new(v) }
     }
 
     /// An overseas AppGallery account; `site` picks the data site.
@@ -117,6 +124,7 @@ impl Huawei {
             v,
             api,
             headers: Mutex::new(None),
+            harmony: false,
         })
     }
 
@@ -160,6 +168,108 @@ impl Huawei {
     }
 }
 
+impl Huawei {
+    fn info(&self, t: &dyn Transport, h: &[(String, String)], app_id: &str) -> Result<Value> {
+        let v = if self.harmony { "v3" } else { "v2" };
+        let req = Request::get(format!("{}/publish/{v}/app-info", self.api)).headers(h).query("appId", app_id);
+        ok(&send(t, &req)?, "app-info")
+    }
+
+    /// Uploads one image and returns its object id.
+    fn upload_media(&self, t: &dyn Transport, h: &[(String, String)], app_id: &str, mf: &crate::metadata::MediaFile) -> Result<String> {
+        let req = Request::get(format!("{}/publish/v2/upload-url/for-obs", self.api))
+            .headers(h)
+            .query("appId", app_id)
+            .query("fileName", &mf.name)
+            .query("contentLength", &mf.size.to_string())
+            .query("sha256", &mf.sha256)
+            .query("releaseType", "1");
+        let j = ok(&send(t, &req)?, "upload-url")?;
+        let u = &j["urlInfo"];
+        let (Some(url), Some(object_id)) = (u["url"].as_str(), str_of(&u["objectId"])) else {
+            return Err(StoreError::api("no_url", "upload-url: no urlInfo"));
+        };
+        let mut put = Request::with_method(crate::http::Method::Put, url);
+        if let Some(hs) = u["headers"].as_object() {
+            for (k, val) in hs {
+                put = put.header(k, val.as_str().unwrap_or_default());
+            }
+        }
+        put.body = crate::http::Body::File(mf.path.clone().into());
+        let r = send(t, &put)?;
+        if r.status != 200 {
+            return Err(StoreError::api(r.status, format!("upload {} to OBS failed", mf.name)));
+        }
+        Ok(object_id)
+    }
+
+    /// A v3 write; every one names the full release.
+    fn put_v3(&self, t: &dyn Transport, h: &[(String, String)], app_id: &str, path: &str, body: Value) -> Result<()> {
+        let req = Request::with_method(crate::http::Method::Put, format!("{}/publish/v3/{path}", self.api))
+            .headers(h)
+            .query("appId", app_id)
+            .query("releaseType", "1")
+            .query("releasePhase", "0")
+            .json(body);
+        ok(&send(t, &req)?, path).map(|_| ())
+    }
+
+    /// Icon and screenshots of a HarmonyOS listing.
+    fn put_media_v3(&self, t: &dyn Transport, h: &[(String, String)], app_id: &str, up: &Update) -> Result<()> {
+        let j = self.info(t, h, app_id)?;
+        let mut devices: Vec<i64> = j["appInfo"]["deviceTypes"].as_array().into_iter().flatten().filter_map(|d| int_of(&d["deviceType"])).collect();
+        if devices.is_empty() {
+            devices.push(4);
+        }
+        let mut body = json!({});
+        if let Some(ic) = &up.icon {
+            let id = self.upload_media(t, h, app_id, ic)?;
+            let files: Vec<Value> = devices.iter().map(|d| json!({"deviceType": d, "objectIdList": [id]})).collect();
+            body["appIconList"] = json!([{"lang": up.lang, "fileInfoList": files}]);
+        }
+        if let Some(first) = up.screenshots.first() {
+            let mut ids = vec![];
+            for sc in &up.screenshots {
+                ids.push(self.upload_media(t, h, app_id, sc)?);
+            }
+            // 4 is a phone; 0 is portrait, 1 landscape.
+            let device = if devices.contains(&4) { 4 } else { devices[0] };
+            let show = i32::from(first.orientation == "landscape");
+            body["screenShotList"] = json!([{"lang": up.lang, "fileInfoList": [{"deviceType": device, "objectIdList": ids, "showType": show}]}]);
+        }
+        self.put_v3(t, h, app_id, "app-file-info", body)
+    }
+}
+
+fn languages(j: &Value) -> crate::metadata::Listing {
+    j["languages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|l| {
+            Some((
+                str_of(&l["lang"])?,
+                crate::metadata::Text {
+                    name: str_of(&l["appName"]),
+                    short_description: str_of(&l["briefInfo"]),
+                    description: str_of(&l["appDesc"]),
+                    release_notes: str_of(&l["newFeatures"]),
+                },
+            ))
+        })
+        .collect()
+}
+
+fn language_body(lang: &str, x: &crate::metadata::Text) -> Value {
+    let mut body = json!({"lang": lang});
+    for (k, v) in [("appName", &x.name), ("briefInfo", &x.short_description), ("appDesc", &x.description), ("newFeatures", &x.release_notes)] {
+        if let Some(v) = v {
+            body[k] = json!(v);
+        }
+    }
+    body
+}
+
 fn harmony(info: &PackageInfo) -> bool {
     matches!(info.kind, crate::package::Kind::App)
 }
@@ -194,27 +304,92 @@ impl Huawei {
 }
 
 impl Adapter for Huawei {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let h = self.auth(t)?;
+        let app_id = self.app_id(t, &h, package)?;
+        let j = self.info(t, &h, &app_id)?;
+        let info = &j["appInfo"];
+        let state = int_of(&info["releaseState"]);
+        let (code, live) = (int_of(&info["versionCode"]), int_of(&info["onShelfVersionCode"]));
+        let blocked = match state.map(release_state) {
+            Some((_, Status::InReview | Status::Pending)) => in_review(),
+            // Live, a draft, or a rejected update of a live app.
+            _ if matches!(state, Some(0 | 7 | 8 | 13)) => {
+                if state == Some(0) && live.is_none() && str_of(&info["onShelfVersionNumber"]).is_none() {
+                    None
+                } else if live.is_none() {
+                    not_on_sale()
+                } else if code.is_some_and(|c| Some(c) != live) {
+                    other_version()
+                } else {
+                    None
+                }
+            }
+            _ => not_on_sale(),
+        };
+        Ok(Current {
+            listing: Some(languages(&j)),
+            version: str_of(&info["onShelfVersionNumber"]).or_else(|| str_of(&info["versionNumber"])),
+            snapshot: format!("{state:?} {code:?} {live:?} {:?}", str_of(&info["versionId"])),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let v = if self.harmony { "v3" } else { "v2" };
+        let mut c = vec![];
+        if up.has_text() {
+            c.extend(self.listing_calls(&up.listing())?);
+        }
+        if up.has_media() {
+            c.extend(self.media_calls(&up.lang, up.icon.as_ref(), &up.screenshots)?);
+        }
+        for call in &mut c {
+            for path in ["app-language-info", "app-file-info"] {
+                call.endpoint = call.endpoint.replace(&format!("/publish/v2/{path}"), &format!("/publish/{v}/{path}"));
+            }
+        }
+        c.push(PlannedCall::new("submit", "POST", format!("{}/publish/{v}/app-submit", self.api)).param("releaseType", "1"));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let h = self.auth(t).map_err(at("check"))?;
+        let app_id = self.app_id(t, &h, package).map_err(at("check"))?;
+        if up.has_text() {
+            if self.harmony {
+                self.put_v3(t, &h, &app_id, "app-language-info", language_body(&up.lang, &up.full))
+            } else {
+                self.put_listing(t, package, &up.listing())
+            }
+            .map_err(at("listing"))?;
+            done.complete("listing")?;
+        }
+        if up.has_media() {
+            if self.harmony {
+                self.put_media_v3(t, &h, &app_id, up)
+            } else {
+                self.put_media(t, package, &up.lang, up.icon.as_ref(), &up.screenshots)
+            }
+            .map_err(at("sync_media"))?;
+            done.complete("sync_media")?;
+        }
+        let req = if self.harmony {
+            Request::post(format!("{}/publish/v3/app-submit", self.api)).headers(&h).header("appId", &app_id).query("appId", &app_id).json(json!({"releaseType": 1, "releasePhase": 0}))
+        } else {
+            Request::post(format!("{}/publish/v2/app-submit", self.api)).headers(&h).query("appId", &app_id).query("releaseType", "1")
+        };
+        ok(&send(t, &req).map_err(at("submit"))?, "app-submit").map_err(at("submit"))?;
+        done.complete("submit")?;
+        Ok(Some(app_id))
+    }
+
     fn get_listing(&self, t: &dyn Transport, package: &str) -> Result<crate::metadata::Listing> {
         let h = self.auth(t)?;
         let app_id = self.app_id(t, &h, package)?;
         let req = Request::get(format!("{}/publish/v2/app-info", self.api)).headers(&h).query("appId", &app_id);
         let j = ok(&send(t, &req)?, "app-info")?;
-        Ok(j["languages"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|l| {
-                Some((
-                    str_of(&l["lang"])?,
-                    crate::metadata::Text {
-                        name: str_of(&l["appName"]),
-                        short_description: str_of(&l["briefInfo"]),
-                        description: str_of(&l["appDesc"]),
-                        release_notes: str_of(&l["newFeatures"]),
-                    },
-                ))
-            })
-            .collect())
+        Ok(languages(&j))
     }
 
     fn listing_calls(&self, listing: &crate::metadata::Listing) -> Result<Vec<PlannedCall>> {
@@ -236,16 +411,10 @@ impl Adapter for Huawei {
         let h = self.auth(t)?;
         let app_id = self.app_id(t, &h, package)?;
         for (lang, x) in listing {
-            let mut body = json!({"lang": lang});
-            for (k, v) in [("appName", &x.name), ("briefInfo", &x.short_description), ("appDesc", &x.description), ("newFeatures", &x.release_notes)] {
-                if let Some(v) = v {
-                    body[k] = json!(v);
-                }
-            }
             let req = Request::with_method(crate::http::Method::Put, format!("{}/publish/v2/app-language-info", self.api))
                 .headers(&h)
                 .query("appId", &app_id)
-                .json(body);
+                .json(language_body(lang, x));
             ok(&send(t, &req)?, "app-language-info")?;
         }
         Ok(())
@@ -300,35 +469,8 @@ impl Adapter for Huawei {
     ) -> Result<()> {
         let h = self.auth(t)?;
         let app_id = self.app_id(t, &h, package)?;
-        let upload_one = |mf: &crate::metadata::MediaFile| -> Result<String> {
-            let req = Request::get(format!("{}/publish/v2/upload-url/for-obs", self.api))
-                .headers(&h)
-                .query("appId", &app_id)
-                .query("fileName", &mf.name)
-                .query("contentLength", &mf.size.to_string())
-                .query("sha256", &mf.sha256)
-                .query("releaseType", "1");
-            let j = ok(&send(t, &req)?, "upload-url")?;
-            let u = &j["urlInfo"];
-            let (Some(url), Some(object_id)) = (u["url"].as_str(), str_of(&u["objectId"])) else {
-                return Err(StoreError::api("no_url", "upload-url: no urlInfo"));
-            };
-            let mut put = Request::with_method(crate::http::Method::Put, url);
-            if let Some(hs) = u["headers"].as_object() {
-                for (k, val) in hs {
-                    put = put.header(k, val.as_str().unwrap_or_default());
-                }
-            }
-            put.body = crate::http::Body::File(mf.path.clone().into());
-            let r = send(t, &put)?;
-            if r.status != 200 {
-                return Err(StoreError::api(r.status, format!("upload {} to OBS failed", mf.name)));
-            }
-            Ok(object_id)
-        };
-
         if let Some(ic) = icon {
-            let oid = upload_one(ic)?;
+            let oid = self.upload_media(t, &h, &app_id, ic)?;
             let req = Request::with_method(crate::http::Method::Put, format!("{}/publish/v2/app-file-info", self.api))
                 .headers(&h)
                 .query("appId", &app_id)
@@ -343,7 +485,7 @@ impl Adapter for Huawei {
         if !screenshots.is_empty() {
             let mut files = vec![];
             for sc in screenshots {
-                let oid = upload_one(sc)?;
+                let oid = self.upload_media(t, &h, &app_id, sc)?;
                 files.push(json!({"fileName": sc.name, "fileDestUrl": oid}));
             }
             let img_show_type = if screenshots[0].orientation == "landscape" { 1 } else { 0 };

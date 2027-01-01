@@ -62,16 +62,18 @@ The table describes the 15 publishing channels implemented in AppRecch. Some sup
 | **Huawei HarmonyOS** | HarmonyOS | Yes | Yes (`.app`) | Yes | Same AGC credentials |
 | **Huawei AppGallery (Global)** | Android | Yes | Yes (`.apk` / `.aab`) | Yes | Same AGC credentials |
 | **Honor** | Android | Yes | Yes (`.apk`) | Yes | Honor Developer Publishing API |
-| **Xiaomi** | Android | Live version and update eligibility | Yes (`.apk`) | Icon and screenshots | Check the review result in the console. A version gap alone cannot establish rejection. |
-| **OPPO** | Android | Yes | Yes (`.apk`) | Icon & screenshots | OPPO Open Platform Publishing API |
+| **Xiaomi** | Android | Live version and update eligibility | Yes (`.apk`) | Text, icon and screenshots | Check the review result in the console. A version gap alone cannot establish rejection. |
+| **OPPO** | Android | Yes | Yes (`.apk`) | Text, icon and screenshots | OPPO Open Platform Publishing API |
 | **vivo** | Android | Status, reason unverified | Yes (`.apk`) | Console-only media | vivo Open Platform Publishing API |
-| **Meizu App Store** | Android | Status only | Update a 64-bit `.apk` | Media with release | Create the app in the console first |
+| **Meizu App Store** | Android | Status only | Update a 64-bit `.apk` | Text, icon and screenshots | Create the app in the console first |
 | **Samsung Galaxy Store** | Android | Status, reason unverified | Yes (`.apk`) | Text and media | Seller Portal API |
 | **Amazon Appstore** | Android | Raw store response | Yes (`.apk`) | Text | App Submission API |
 | **Microsoft Store** | Windows | Yes | Yes (`.msix` / `.msixbundle` / `.appx`) | Text | Store Submission API |
 | **RuStore** | Android | Status only | Yes (`.apk`) | — | RuStore Public API |
 | **Tencent MyApp** | Android | Query only, unverified | — | — | Adapter ready; pending real-account verification |
 | **ONE store / GetApps Global** | Android | — | — | — | Listed in capability matrix; no public publishing API |
+
+You can update the listing of a live app without a new version: open **Listings → Update listing only**, choose stores, text and images, preview, then submit for review. It covers Huawei (HarmonyOS, China, global), Honor, Xiaomi, OPPO, Meizu, Google Play and Samsung, plus text only on Amazon and Microsoft. The vivo and RuStore APIs require a package, and the App Store needs a new version.
 
 ---
 

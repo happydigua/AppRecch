@@ -114,6 +114,14 @@ fn ok(r: &Response, what: &str) -> Result<Value> {
     })
 }
 
+/// `contentSubmit` answers 204 with no body when it worked.
+fn ok_submit(r: &Response) -> Result<Value> {
+    if (200..300).contains(&r.status) && r.text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    ok(r, "contentSubmit")
+}
+
 /// Samsung `POST /seller/contentUpdate` strictly requires `contentId`,
 /// `defaultLanguageCode`, `paid`, and `publicationType`.
 fn base_update_payload(id: &str, info: &Value) -> Value {
@@ -264,6 +272,101 @@ impl Samsung {
 }
 
 impl Adapter for Samsung {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let h = self.headers(t)?;
+        let (id, live, blocking) = self.find_content_with_lock(t, &h, package)?;
+        let max = |e: &Value| {
+            e["binaryList"].as_array().into_iter().flatten().filter(|b| b["packageName"].as_str() == Some(package)).filter_map(|b| int_of(&b["versionCode"])).max()
+        };
+        let code = max(&live);
+        let mut drafts = vec![];
+        if blocking.is_none() {
+            let j = ok(&send(t, &Request::get(format!("{API}/seller/contentInfo")).headers(&h).query("contentId", &id))?, "contentInfo")?;
+            let entries = j.as_array().cloned().unwrap_or_else(|| vec![j.clone()]);
+            drafts = entries.iter().filter(|e| map_status(&str_of(&e["contentStatus"]).unwrap_or_default()) != Status::Live).map(max).collect();
+        }
+        let blocked = if blocking.is_some() {
+            in_review()
+        } else if map_status(&str_of(&live["contentStatus"]).unwrap_or_default()) != Status::Live {
+            not_on_sale()
+        } else if drafts.iter().any(|d| d.is_some() && *d != code) {
+            other_version()
+        } else {
+            None
+        };
+        // Only the default language can be changed without resending the others.
+        let def = str_of(&live["defaultLanguageCode"]).unwrap_or_else(|| "ENG".into());
+        let lang = match def.as_str() {
+            "ZHO" | "CHS" => "zh-CN",
+            "ENG" => "en-US",
+            "KOR" => "ko-KR",
+            "POR" => "pt-BR",
+            other => other,
+        };
+        let text = crate::metadata::Text {
+            name: str_of(&live["appTitle"]),
+            short_description: str_of(&live["shortDescription"]),
+            description: str_of(&live["longDescription"]),
+            release_notes: str_of(&live["newFeature"]),
+        };
+        Ok(Current {
+            listing: Some([(lang.to_string(), text)].into()),
+            version: live["binaryList"].as_array().into_iter().flatten().max_by_key(|b| int_of(&b["versionCode"])).and_then(|b| str_of(&b["versionName"])),
+            snapshot: format!("{id} {code:?} {drafts:?} {blocking:?}"),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = vec![];
+        if up.has_media() {
+            c.push(PlannedCall::new("sync_media", "POST", format!("{API}/seller/createUploadSessionId")).param("count", usize::from(up.icon.is_some()) + up.screenshots.len()));
+        }
+        let mut u = PlannedCall::new("listing", "POST", format!("{API}/seller/contentUpdate"));
+        for (k, v) in [("appTitle", &up.changed.name), ("shortDescription", &up.changed.short_description), ("longDescription", &up.changed.description), ("newFeature", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                u = u.param(k, v);
+            }
+        }
+        c.push(u);
+        c.push(PlannedCall::new("submit", "POST", format!("{API}/seller/contentSubmit")));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let h = self.headers(t).map_err(at("check"))?;
+        let (id, live) = self.find_content(t, &h, package).map_err(at("check"))?;
+        let mut body = base_update_payload(&id, &live);
+        for (k, v) in [("appTitle", &up.changed.name), ("shortDescription", &up.changed.short_description), ("longDescription", &up.changed.description), ("newFeature", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                body[k] = json!(v);
+            }
+        }
+        if up.has_media() {
+            let key = |mf: &crate::metadata::MediaFile| {
+                let mime = if mf.format == "jpeg" { "image/jpeg" } else { "image/png" };
+                self.upload_file(t, &h, std::path::Path::new(&mf.path), mime).map_err(at("sync_media"))
+            };
+            if let Some(ic) = &up.icon {
+                body["iconKey"] = json!(key(ic)?);
+            }
+            let mut shots = vec![];
+            for sc in up.screenshots.iter().take(8) {
+                shots.push(json!({"screenshotKey": key(sc)?, "reuseYn": false}));
+            }
+            if !shots.is_empty() {
+                body["screenshots"] = json!(shots);
+            }
+            done.complete("sync_media")?;
+        }
+        let post = |path: &str, body: Value| Request::post(format!("{API}/seller/{path}")).headers(&h).header("Content-Type", "application/json").json(body);
+        ok(&send(t, &post("contentUpdate", body)).map_err(at("listing"))?, "contentUpdate").map_err(at("listing"))?;
+        done.complete("listing")?;
+        ok_submit(&send(t, &post("contentSubmit", json!({"contentId": id}))).map_err(at("submit"))?).map_err(at("submit"))?;
+        done.complete("submit")?;
+        Ok(Some(id))
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.headers(t)?;
         Ok(Verified::Online)
@@ -719,7 +822,7 @@ impl Adapter for Samsung {
             .headers(&h)
             .header("Content-Type", "application/json")
             .json(json!({ "contentId": id }));
-        ok(&send(t, &sreq).map_err(|e| ("submit".into(), e))?, "contentSubmit")
+        ok_submit(&send(t, &sreq).map_err(|e| ("submit".into(), e))?)
             .map_err(|e| ("submit".into(), e))?;
         done.complete("submit")?;
         Ok(Some(id))

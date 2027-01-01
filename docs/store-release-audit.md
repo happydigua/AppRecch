@@ -35,7 +35,7 @@
 | 小米 GetApps 海外 | 手动 | 否 | 未接入 | 不套用中国区小米适配器 |
 | ONE store | 手动 | 否 | 未接入 | 不自动匹配 APK，不计入支持发布数 |
 
-文案可读取 13 个渠道、独立写入 10 个、独立素材更新 9 个，见[按操作定义的清单](../crates/core/src/metadata.rs)。随版本带图与单独改图分开统计。商店 API 能力记录在 `capabilities`，当前工具实际支持的包类型及定时能力在 `publishing.package_kinds` 和 `publishing.scheduled`。空格式列表表示没有可用的发布路径。
+文案可读取 13 个渠道、独立写入 10 个、独立素材更新 9 个，不带新版本更新资料并提交审核 11 个（`publishing.listing_update`），见[按操作定义的清单](../crates/core/src/metadata.rs)。随版本带图与单独改图分开统计。商店 API 能力记录在 `capabilities`，当前工具实际支持的包类型及定时能力在 `publishing.package_kinds` 和 `publishing.scheduled`。空格式列表表示没有可用的发布路径。
 
 ## v0.1.18 修复记录
 

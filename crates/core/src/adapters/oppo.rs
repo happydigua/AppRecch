@@ -158,12 +158,140 @@ const RESEND: [&str; 15] = [
     "business_mobile", "age_level", "adaptive_equipment",
 ];
 
+/// `app/updm` fields: every required one must be sent, the rest are sent
+/// back as the store has them. It has no name field.
+const UPDM_REQUIRED: [&str; 13] = [
+    "version_code", "summary", "detail_desc", "update_desc", "privacy_source_url", "icon_url", "pic_url",
+    "test_desc", "copyright_url", "business_username", "business_email", "business_mobile", "pkg_name",
+];
+const UPDM_OPTIONAL: [&str; 10] = [
+    "landscape_pic_url", "electronic_cert_url", "icp_url", "special_url", "special_file_url", "video_url",
+    "video_pic_url", "cover_url", "customer_contact", "business_qq",
+];
+
+impl Oppo {
+    fn info(&self, t: &dyn Transport, package: &str) -> Result<Value> {
+        let p = self.signed(t, vec![("pkg_name".into(), package.into())])?;
+        let d = ok(&send(t, &Request::get(format!("{API}/resource/v1/app/info")).query_all(p))?, "app/info")?;
+        if d.is_null() || d.as_object().is_some_and(|o| o.is_empty()) {
+            return Err(StoreError::new(ErrorKind::AppNotFound, package));
+        }
+        Ok(d)
+    }
+
+    fn upload_photo(&self, t: &dyn Transport, mf: &crate::metadata::MediaFile) -> Result<String> {
+        let p = self.signed(t, vec![])?;
+        let u = ok(&send(t, &Request::get(format!("{API}/resource/v1/upload/get-upload-url")).query_all(p))?, "get-upload-url")?;
+        let (Some(url), Some(sign)) = (str_of(&u["upload_url"]), str_of(&u["sign"])) else {
+            return Err(StoreError::api("no_url", "get-upload-url: no upload_url"));
+        };
+        let mime = if mf.format == "jpeg" { "image/jpeg" } else { "image/png" };
+        let req = Request::post(url).multipart(vec![Part::text("type", "photo"), Part::text("sign", sign), Part::file("file", std::path::Path::new(&mf.path), mime)]);
+        let f = ok(&send(t, &req)?, "upload photo")?;
+        str_of(&f["url"]).ok_or_else(|| StoreError::api("no_file", "upload photo: no url"))
+    }
+}
+
+/// The store's own value of an `app/updm` field.
+fn updm_value(cur: &Value, key: &str) -> Option<String> {
+    let get = |k: &str| str_of(&cur[k]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    match key {
+        "copyright_url" => get(key).or_else(|| get("electronic_cert_url")),
+        _ => get(key),
+    }
+}
+
 #[cfg(not(test))]
 const POLL: (u64, u32) = (15, 40);
 #[cfg(test)]
 const POLL: (u64, u32) = (0, 3);
 
 impl Adapter for Oppo {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let d = self.info(t, package)?;
+        let raw = str_of(&d["audit_status_name"]).unwrap_or_default();
+        let blocked = match status_from_name(&raw) {
+            Status::Live => None,
+            Status::InReview | Status::Pending => in_review(),
+            _ => Some(Msg::new(
+                format!("OPPO 当前状态是「{raw}」，只有已上架时才能单独更新资料，请先在 OPPO 开放平台处理"),
+                format!("OPPO reports \"{raw}\"; the listing can only be updated while the app is live. Check its console first"),
+            )),
+        };
+        Ok(Current {
+            listing: Some([("zh-CN".to_string(), crate::metadata::Text {
+                name: str_of(&d["app_name"]),
+                short_description: str_of(&d["summary"]),
+                description: str_of(&d["detail_desc"]),
+                release_notes: str_of(&d["update_desc"]),
+            })].into()),
+            version: str_of(&d["version_name"]),
+            snapshot: format!("{raw} {:?}", str_of(&d["version_code"])),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = vec![];
+        if up.has_media() {
+            c.push(PlannedCall::new("sync_media", "POST", "OPPO upload URL").param("type", "photo").param("count", usize::from(up.icon.is_some()) + up.screenshots.len()));
+        }
+        let mut s = PlannedCall::new("submit", "POST", format!("{API}/resource/v1/app/updm"));
+        for (k, v) in [("summary", &up.changed.short_description), ("detail_desc", &up.changed.description), ("update_desc", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                s = s.param(k, v);
+            }
+        }
+        c.push(s.param("other fields", "sent again as the store has them"));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let cur = self.info(t, package).map_err(at("check"))?;
+        let mut new: Vec<(&str, String)> = vec![("pkg_name", package.into())];
+        for (k, v) in [("summary", &up.changed.short_description), ("detail_desc", &up.changed.description), ("update_desc", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                new.push((k, v.clone()));
+            }
+        }
+        // Know that the form can be filled before uploading anything.
+        let missing: Vec<&str> = UPDM_REQUIRED
+            .into_iter()
+            .filter(|k| {
+                let replaced = new.iter().any(|(n, _)| n == k) || (*k == "icon_url" && up.icon.is_some()) || (*k == "pic_url" && !up.screenshots.is_empty());
+                !replaced && updm_value(&cur, k).is_none()
+            })
+            .collect();
+        if !missing.is_empty() {
+            return Err(("check".into(), StoreError::api("missing_fields", format!("OPPO needs fields its app info doesn't have: {}. Fill them in on OPPO's console first", missing.join(", ")))));
+        }
+        if up.has_media() {
+            if let Some(ic) = &up.icon {
+                new.push(("icon_url", self.upload_photo(t, ic).map_err(at("sync_media"))?));
+            }
+            let mut pics = vec![];
+            for sc in up.screenshots.iter().take(5) {
+                pics.push(self.upload_photo(t, sc).map_err(at("sync_media"))?);
+            }
+            if !pics.is_empty() {
+                new.push(("pic_url", pics.join(",")));
+            }
+            done.complete("sync_media")?;
+        }
+        let fields = UPDM_REQUIRED
+            .into_iter()
+            .chain(UPDM_OPTIONAL)
+            .filter_map(|k| Some((k.to_string(), new.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()).or_else(|| updm_value(&cur, k))?)))
+            .collect();
+        let p = self.signed(t, fields).map_err(at("submit"))?;
+        let d = ok(&send(t, &Request::post(format!("{API}/resource/v1/app/updm")).form(p)).map_err(at("submit"))?, "app/updm").map_err(at("submit"))?;
+        if d["success"].as_bool() == Some(false) {
+            return Err(("submit".into(), StoreError::api("updm_failed", format!("app/updm: {}", str_of(&d["message"]).unwrap_or_default()))));
+        }
+        done.complete("submit")?;
+        Ok(None)
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.token(t)?;
         Ok(Verified::Online)

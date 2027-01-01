@@ -43,7 +43,7 @@ AppRecch is a local-first desktop companion for developers who manage and releas
 | [版本发布](../crates/core/src/release.rs) | 发布预览、确认、执行前重新核对、按账号分组、提交记录和防重复机制。可从 Windows/Linux 上传已正确签名的 IPA | 不包含完整的 iOS 编译、签名环境。7 个渠道支持当前定时流程，桌面输入按 UTC+8 解释。P0-03、P0-04、P0-06 |
 | [看板与提醒](../crates/desktop/src/main.rs) | 逐商店缓存状态。启用监控后，桌面进程运行时定期查询当前客户应用并通知状态变化 | 关闭程序或关机后不再查询。界面可选最短间隔为 15 分钟。没有跨设备实时通知承诺。P0-04、P1-01 |
 | [证书管理](../crates/core/src/apple_signing.rs) | Apple 证书、Bundle ID、设备、描述文件管理，另有 Android 与鸿蒙等签名资产，已有临期提示 | 需关联受影响应用，支持多级提醒与日历导出。P1-02 |
-| [商店资料](../crates/core/src/metadata.rs) | 按应用、商店、语言保存文案，支持差异预览和部分素材同步。代码分别列出 13 个文案读取、10 个独立文案写入、9 个独立素材同步入口 | 三项能力按入口分别计算，不能互相推断。需提供缺失、过期和批量变更预览。P0-04、P1-04 |
+| [商店资料](../crates/core/src/metadata.rs) | 按应用、商店、语言保存文案，支持差异预览和部分素材同步。代码分别列出 13 个文案读取、10 个独立文案写入、9 个独立素材同步入口。[只更新资料](../crates/core/src/listing_update.rs)可在 11 个入口不带新版本提交审核 | 各项能力按入口分别计算，不能互相推断。需提供缺失、过期和批量变更预览。P0-04、P1-04 |
 | [厂商推送](../crates/core/src/push.rs) | 开发者自有应用的推送配置、导出与测试 | 厂商推送测试与 AppRecch 自身接收审核通知是两种用途。P0-01、P1-06 |
 | [桌面端](../crates/desktop/ui/app.js)、[CLI](../crates/cli/src/main.rs) 与 [MCP](../crates/mcp/src/lib.rs) | [17 种界面语言](../crates/desktop/ui/locales/index.json)、跟随系统语言、阿拉伯语 RTL、随包 CLI、9 个只读 MCP 工具 | 需检验长文本、时间、路径和辅助功能。在线只读查询仍会访问商店，返回的业务数据可能进入 AI 上下文。P0-01、P0-06、P1-08 |
 

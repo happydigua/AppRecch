@@ -554,6 +554,7 @@ async function switchClient(id) {
   state.mediaDiffs = null;
   state.meta = null;
   state.media = null;
+  state.listingUpdate = null;
   state.sigPwEdit = null;
   state.appleSign = { loaded:false,busy:false,error:null,tab:"certs",data:null };
   state.rel = null;
@@ -1505,7 +1506,7 @@ function mediaCard(app) {
   const checks = v?.checks || [];
   const checkByStore = Object.fromEntries(checks.map((c) => [c.store, c]));
   const syncStores = app.stores.filter((s) => mediaWritable(s));
-  const otherStores = app.stores.filter((s) => !mediaWritable(s));
+  const otherStores = app.stores.filter((s) => !mediaWritable(s) && !findStore(s)?.publishing?.listing_update_media);
   const sname = (id) => storeName(findStore(id)) || id;
   const hasAnyMedia = !!(assets.icon || assets.screenshots.length);
 
@@ -1820,6 +1821,196 @@ function wireMedia() {
       await render();
     }
     if (active()) refreshStatus(app, targets);
+  });
+}
+
+// ---------- update the live listing without a new version ----------
+const canUpdateListing = (s) => !!findStore(s)?.publishing?.listing_update;
+
+function ensureUpdateState(app) {
+  if (!state.listingUpdate || state.listingUpdate.app !== app.id) {
+    state.listingUpdate = { app: app.id, selected: new Set(), lang: state.lang, text: {}, icon: false, shots: false, request: null, plans: {}, out: {}, busy: false };
+  }
+  return state.listingUpdate;
+}
+
+// Stores whose current text can be copied into the form.
+function updateFillStore(app, u) {
+  return app.stores.find((s) => u.selected.has(s) && s !== "amazon" && canUpdateListing(s) && findStore(s)?.publishing?.listing_read);
+}
+
+function updateCard(app) {
+  const u = ensureUpdateState(app);
+  const stores = app.stores.filter(canUpdateListing);
+  const others = app.stores.filter((s) => !canUpdateListing(s));
+  const sname = (id) => storeName(findStore(id)) || id;
+  const join = (list) => list.map(sname).join(zh() ? "、" : ", ");
+  const assets = ensureMediaState(app).view?.assets || { icon: null, screenshots: [] };
+  const otherNote = others.length ? `<div class="muted small">${esc(t("lu.cannot", { list: join(others) }))}</div>` : "";
+  const head = `<div><h2 style="margin:0">${esc(t("lu.title"))}</h2><div class="muted small">${esc(t("lu.sub"))}</div></div>`;
+  if (!stores.length) return `<section class="card stack">${head}<div class="muted">${esc(t("lu.none"))}</div>${otherNote}</section>`;
+  const off = u.busy ? "disabled" : "";
+  const from = updateFillStore(app, u);
+  const field = (f) => {
+    const v = esc(u.text[f] || "");
+    const long = f === "description" || f === "release_notes";
+    return `<label class="field" style="max-width:none"><span>${esc(t("meta.f." + f))}</span>${long
+      ? `<textarea data-upd-text="${f}" rows="${f === "description" ? 6 : 3}" ${off}>${v}</textarea>`
+      : `<input type="text" data-upd-text="${f}" value="${v}" autocomplete="off" ${off}>`}</label>`;
+  };
+  const check = (id, on, usable, label) => `<label class="row small" style="gap:6px"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${usable && !u.busy ? "" : "disabled"}><span>${esc(label)}</span></label>`;
+  return `<section class="card stack" id="upd-card">
+    ${head}
+    <div class="small" style="font-weight:600">${esc(t("lu.stores"))}</div>
+    <div class="checks">${stores.map((s) => `<label class="check"><input type="checkbox" data-upd-store="${esc(s)}" ${u.selected.has(s) ? "checked" : ""} ${off}><span>${esc(sname(s))}</span></label>`).join("")}</div>
+    ${otherNote}
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <span class="small" style="font-weight:600">${esc(t("lu.text"))}</span>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label class="row small" style="gap:6px"><span class="muted">${esc(t("media.lang"))}</span><select id="upd-lang" style="height:30px;font-size:12.5px" ${off}>${languageOptions(u.lang)}</select></label>
+        ${from ? `<button type="button" class="btn sm" id="upd-fill" ${off}>${esc(t("lu.fill", { store: sname(from) }))}</button>` : ""}
+      </div>
+    </div>
+    ${META_FIELDS.map(field).join("")}
+    <div class="row" style="gap:14px;flex-wrap:wrap">
+      ${check("upd-icon", u.icon && assets.icon, !!assets.icon, t("lu.icon"))}
+      ${check("upd-shots", u.shots && assets.screenshots.length, assets.screenshots.length > 0, t("lu.shots", { n: assets.screenshots.length }))}
+      <span class="muted small">${esc(t("lu.mediaFrom"))}</span>
+    </div>
+    <div class="row"><button type="button" class="btn ${u.request ? "" : "primary"}" id="upd-preview" ${off}>${esc(t("lu.preview"))}</button></div>
+    <div id="upd-results" class="stack">${updateResults(app, u)}</div>
+  </section>`;
+}
+
+function updateResults(app, u) {
+  const sname = (id) => storeName(findStore(id)) || id;
+  const say = (m) => esc(zh() ? m.zh : m.en);
+  const step = (s) => (t("rel.step." + s) === "rel.step." + s ? s : t("rel.step." + s));
+  const list = app.stores.filter((s) => u.plans[s] || u.out[s]);
+  if (!list.length) return u.busy ? `<div class="row small"><span class="spin"></span>${esc(t("lu.working"))}</div>` : "";
+  const blocks = list.map((s) => {
+    const p = u.plans[s];
+    const o = u.out[s];
+    let body = "";
+    if (o?.busy) body = `<div class="row small"><span class="spin"></span>${esc(t("lu.working"))}</div>`;
+    else if (o?.ok) body = `<div class="alert ok small">${esc(t("lu.sent"))}</div>`;
+    else if (o?.uncertain) body = `<div class="alert warn small">${esc(t("lu.uncertain"))}</div>`;
+    else if (o) body = `<div class="alert warn small">${esc(o.failed_step ? t("lu.failed", { step: step(o.failed_step), error: o.error?.detail || "" }) : o.msg)}${o.done?.length ? `<div>${esc(t("lu.partial", { steps: o.done.map(step).join(zh() ? "、" : ", ") }))}</div>` : ""}</div>`;
+    else {
+      const rows = p.changes.map((c) => `<tr><td class="small"><strong>${esc(t("meta.f." + c.field))}</strong></td>
+        <td>${p.remote_known ? `<div class="meta-text">${esc(c.remote || "—")}</div>` : `<span class="muted small">${esc(t("lu.unknown"))}</span>`}</td>
+        <td><div class="meta-text">${esc(c.local || "")}</div></td></tr>`).join("");
+      const imgs = [p.preview_icon, ...(p.preview_screenshots || [])].filter((f) => f?.data_url)
+        .map((f) => `<div class="media-prev-card"><img class="media-prev-img" src="${esc(f.data_url)}" alt="" data-zoom-img="${esc(f.data_url)}" data-zoom-cap="${esc(`${sname(s)} · ${f.width}×${f.height}`)}"><div class="media-prev-meta mono">${f.width}×${f.height}</div></div>`).join("");
+      body = `${p.problems.map((m) => `<div class="bad small">✗ ${say(m)}</div>`).join("")}
+        ${rows ? `<div class="tablewrap"><table class="t meta-table"><thead><tr><th style="width:110px">${esc(t("meta.field"))}</th><th>${esc(t("lu.before"))}</th><th>${esc(t("lu.after"))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+        ${imgs ? `<div class="media-preview-strip">${imgs}</div>` : ""}
+        ${!p.confirm && !p.problems.length ? `<div class="muted small">${esc(t("lu.same"))}</div>` : ""}
+        ${p.notes.map((m) => `<div class="muted small">${say(m)}</div>`).join("")}`;
+    }
+    return `<div class="rel-store"><div class="rel-h"><span class="store-cell">${storeBadge(s, "sm")}<b>${esc(sname(s))}</b></span>${p?.version ? `<span class="muted small">${esc(t("lu.version", { v: p.version }))}</span>` : ""}</div>${body}</div>`;
+  }).join("");
+  const ready = list.filter((s) => u.plans[s]?.confirm && !u.out[s]);
+  return blocks + (ready.length ? `<div class="row"><button type="button" class="btn primary" id="upd-submit" ${u.busy ? "disabled" : ""}>${esc(t("lu.submit", { n: ready.length }))}</button></div>` : "");
+}
+
+function wireUpdate() {
+  const app = currentApp();
+  const u = state.listingUpdate;
+  if (!app || !u) return;
+  const epoch = clientEpoch;
+  const active = () => epoch === clientEpoch && state.listingUpdate === u && currentApp()?.id === app.id;
+  // Any edit makes the previews stale, so they and the submit button go away.
+  const reset = () => { u.request = null; u.plans = {}; u.out = {}; };
+  const change = (fn) => (e) => { if (!u.busy) { fn(e.target); reset(); render(); } };
+  $$("[data-upd-store]").forEach((b) => b.addEventListener("change", change((el) => (el.checked ? u.selected.add(el.dataset.updStore) : u.selected.delete(el.dataset.updStore)))));
+  $("#upd-lang")?.addEventListener("change", change((el) => { u.lang = el.value; }));
+  $("#upd-icon")?.addEventListener("change", change((el) => { u.icon = el.checked; }));
+  $("#upd-shots")?.addEventListener("change", change((el) => { u.shots = el.checked; }));
+  $$("[data-upd-text]").forEach((el) => el.addEventListener("input", () => {
+    u.text[el.dataset.updText] = el.value;
+    if (!u.request) return;
+    reset();
+    $("#upd-results").innerHTML = ""; // keep the cursor where it is
+  }));
+  const work = async (fn) => {
+    if (u.busy || !active()) return;
+    u.busy = true;
+    try {
+      await render();
+      await fn();
+    } catch (err) {
+      if (active()) toast(errText(err));
+    } finally {
+      u.busy = false;
+      if (active()) render();
+    }
+  };
+  const targets = () => app.stores.filter((s) => canUpdateListing(s) && u.selected.has(s));
+  $("#upd-fill")?.addEventListener("click", async () => {
+    const store = updateFillStore(app, u);
+    if (!store || u.busy) return;
+    const google = store === "google_play";
+    if (google && !(await askYes(t("meta.googleEdit")))) return;
+    await work(async () => {
+      const { remote } = await invoke("metadata_pull", { app: app.id, store, allowGoogleEdit: google });
+      if (!active()) return;
+      const lang = Object.keys(remote).find((l) => l.toLowerCase() === u.lang.toLowerCase());
+      if (!lang) return toast(t("lu.noLang", { lang: u.lang, list: Object.keys(remote).join(", ") }));
+      u.text = Object.fromEntries(META_FIELDS.map((f) => [f, remote[lang][f] || ""]));
+      reset();
+    });
+  });
+  $("#upd-preview")?.addEventListener("click", async () => {
+    const list = targets();
+    const assets = state.media?.view?.assets;
+    const request = {
+      lang: u.lang,
+      text: Object.fromEntries(META_FIELDS.filter((f) => (u.text[f] || "").trim()).map((f) => [f, u.text[f]])),
+      icon: !!(u.icon && assets?.icon),
+      screenshots: !!(u.shots && assets?.screenshots.length),
+      allow_google_edit: false,
+    };
+    if (!list.length || (!Object.keys(request.text).length && !request.icon && !request.screenshots)) return toast(t("lu.empty"));
+    if (list.includes("google_play")) {
+      if (!(await askYes(t("meta.googleEdit")))) return;
+      request.allow_google_edit = true;
+    }
+    await work(async () => {
+      reset();
+      u.request = request;
+      await render();
+      await Promise.all(list.map(async (store) => {
+        try {
+          const plan = await invoke("listing_update_plan", { app: app.id, store, request });
+          if (u.request === request) u.plans[store] = plan;
+        } catch (err) {
+          if (u.request === request) u.out[store] = { ok: false, msg: errText(err) };
+        }
+      }));
+    });
+  });
+  $("#upd-results")?.addEventListener("click", async (e) => {
+    if (!e.target.closest("#upd-submit") || u.busy) return;
+    const request = u.request;
+    const list = targets().filter((s) => u.plans[s]?.confirm && !u.out[s]);
+    if (!request || !list.length) return;
+    const names = list.map((s) => storeName(findStore(s)) || s).join(zh() ? "、" : ", ");
+    if (!(await askYes(t("lu.confirm", { stores: names }))) || u.request !== request) return;
+    await work(async () => {
+      for (const store of list) {
+        if (!active()) return;
+        u.out[store] = { busy: true };
+        await render();
+        try {
+          u.out[store] = await invoke("listing_update_submit", { app: app.id, store, request, confirm: u.plans[store].confirm });
+        } catch (err) {
+          u.out[store] = { ok: false, msg: errText(err) };
+        }
+        await render();
+      }
+      if (active()) refreshStatus(app, list);
+    });
   });
 }
 
@@ -3131,7 +3322,7 @@ window.__TAURI__?.event?.listen("tauri://drag-drop", async (e) => {
     return;
   }
   // Image files dropped while on the Listings media tab go straight to local icon/screenshots.
-  const onListingsMedia = (location.hash || "").startsWith("#listings") && state.listingsTab !== "copy";
+  const onListingsMedia = (location.hash || "").startsWith("#listings") && state.listingsTab === "media";
   const imgPaths = paths.filter((p) => /\.(png|jpe?g)$/i.test(p));
   if (onListingsMedia && imgPaths.length && currentApp()) {
     const app = currentApp();
@@ -3187,7 +3378,7 @@ document.addEventListener("paste", async (e) => {
   }
   if (!imgs.length) return;
   const hash = location.hash || "#dashboard";
-  if (hash.startsWith("#listings") && state.listingsTab !== "copy" && currentApp()) {
+  if (hash.startsWith("#listings") && state.listingsTab === "media" && currentApp()) {
     e.preventDefault();
     const mm = ensureMediaState(currentApp());
     await applyMediaImageFiles(mm.pasteTarget || "shots", imgs);
@@ -4679,12 +4870,16 @@ const pages = {
   async listings() {
     const app = currentApp();
     if (!app) return noAppCard();
-    const tab = state.listingsTab === "copy" ? "copy" : "media";
+    const tab = ["copy", "update"].includes(state.listingsTab) ? state.listingsTab : "media";
     let body = "";
     if (tab === "media") {
       const mm = ensureMediaState(app);
       if (!mm.view) mm.view = await invoke("media_load", { app: app.id }).catch(() => null);
       body = mediaCard(app);
+    } else if (tab === "update") {
+      const mm = ensureMediaState(app);
+      if (!mm.view) mm.view = await invoke("media_load", { app: app.id }).catch(() => null);
+      body = updateCard(app);
     } else {
       const desc = getDesc();
       const results = desc ? await invoke("check_short_description", { text: desc, stores: app.stores.length ? app.stores : null }) : [];
@@ -4712,6 +4907,7 @@ const pages = {
         <div class="seg" role="tablist" id="listings-tabs">
           <button type="button" role="tab" class="${tab === "media" ? "on" : ""}" aria-selected="${tab === "media"}" data-li-tab="media">${esc(t("li.tab.media"))}</button>
           <button type="button" role="tab" class="${tab === "copy" ? "on" : ""}" aria-selected="${tab === "copy"}" data-li-tab="copy">${esc(t("li.tab.copy"))}</button>
+          <button type="button" role="tab" class="${tab === "update" ? "on" : ""}" aria-selected="${tab === "update"}" data-li-tab="update">${esc(t("li.tab.update"))}</button>
         </div>
       </div>
       ${body}`;
@@ -5801,6 +5997,8 @@ function wire(page) {
           if ($("#li-rows") && $("#li-rows", tmp)) $("#li-rows").innerHTML = $("#li-rows", tmp).innerHTML;
         }, 120);
       });
+    } else if (state.listingsTab === "update") {
+      wireUpdate();
     } else {
       wireMedia();
     }

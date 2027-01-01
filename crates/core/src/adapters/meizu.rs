@@ -150,6 +150,70 @@ fn copy_int(dst: &mut Map<String, Value>, src: &Value, src_key: &str, dst_key: &
     }
 }
 
+/// The `app/publish`, `failapp/update` and `saleapp/update` payload: what the
+/// store has now, with `text` and the uploaded images replaced.
+fn publish_body(
+    cur: &Value,
+    item: &Value,
+    package: &str,
+    package_url: String,
+    (icon, shots): (Option<String>, Vec<String>),
+    text: &Text,
+    privacy_url: Option<&str>,
+) -> Map<String, Value> {
+    let mut body = Map::new();
+    let app_name = str_of(&cur["name"]).or_else(|| str_of(&item["name"])).unwrap_or_else(|| package.to_string());
+    body.insert("appName".into(), Value::String(app_name));
+    copy_str(&mut body, cur, "appDescription", "appDesc");
+    copy_str(&mut body, cur, "verDescription", "verDesc");
+    body.insert("catid".into(), json!(int_of(&cur["categoryId"]).unwrap_or(1)));
+    copy_int(&mut body, cur, "category2Id", "cat2id");
+    copy_int(&mut body, cur, "tagId", "tagId");
+    copy_str(&mut body, cur, "authorName", "authorName");
+    body.insert("packageUrl".into(), Value::String(package_url));
+    if let Some(ic) = icon.or_else(|| str_of(&cur["icon"])) {
+        body.insert("icon".into(), Value::String(ic));
+    }
+    let shots = if shots.is_empty() { split_csv_or_array(&cur["screenShots"]) } else { shots };
+    if !shots.is_empty() {
+        body.insert("screenShots".into(), json!(shots));
+    }
+    // `/app/detail` returns `certificates` as a comma-separated String, while
+    // the write calls expect `List<String>`.
+    let certs = split_csv_or_array(&cur["certificates"]);
+    if !certs.is_empty() {
+        body.insert("certificates".into(), json!(certs));
+    }
+    if let Some(url) = str_of(&cur["privacyPolicyUrl"]).or_else(|| privacy_url.map(str::to_string).filter(|s| !s.trim().is_empty())) {
+        body.insert("privacyPolicyUrl".into(), Value::String(url));
+    }
+    for key in [
+        "keyword",
+        "recommendDesc",
+        "softwareAuthorNum",
+        "devContact",
+        "ageBracket",
+        "qualifcation", // exact Meizu API field spelling
+        "dwmc",
+        "zjlx",
+        "zjhm",
+        "yyzzjlx",
+        "yyzmc",
+        "yyzzjhm",
+        "yyzlxrlxfs",
+        "yylb",
+        "zbzShengId",
+    ] {
+        copy_str(&mut body, cur, key, key);
+    }
+    for (key, v) in [("appName", &text.name), ("recommendDesc", &text.short_description), ("appDesc", &text.description), ("verDesc", &text.release_notes)] {
+        if let Some(v) = v {
+            body.insert(key.into(), Value::String(v.clone()));
+        }
+    }
+    body
+}
+
 impl Meizu {
     pub fn new(v: Values) -> Self {
         Meizu {
@@ -287,6 +351,72 @@ impl Meizu {
 }
 
 impl Adapter for Meizu {
+    fn update_state(&self, t: &dyn Transport, package: &str) -> Result<Current> {
+        let item = self.find_app(t, package)?;
+        let ver_id = int_of(&item["verId"]).ok_or_else(|| StoreError::new(ErrorKind::AppNotFound, package))?;
+        let d = self.fetch_detail(t, ver_id)?;
+        let status = int_of(&item["status"]).or_else(|| int_of(&d["status"]));
+        // Set while an earlier change of the live app waits for review.
+        let pending = int_of(&item["replaceStatus"]);
+        let blocked = if pending.is_some() || matches!(status, Some(20 | 100)) {
+            in_review()
+        } else if status == Some(50) {
+            None
+        } else {
+            not_on_sale()
+        };
+        Ok(Current {
+            listing: Some([("zh-CN".to_string(), Text {
+                name: str_of(&d["name"]),
+                short_description: str_of(&d["recommendDesc"]),
+                description: str_of(&d["appDescription"]),
+                release_notes: str_of(&d["verDescription"]),
+            })].into()),
+            version: str_of(&d["versionName"]),
+            snapshot: format!("{ver_id} {status:?} {pending:?}"),
+            blocked,
+        })
+    }
+
+    fn update_calls(&self, up: &Update) -> Result<Vec<PlannedCall>> {
+        let mut c = vec![];
+        if up.has_media() {
+            c.push(PlannedCall::new("sync_media", "POST", format!("{API}/open/api/v1/app/image/upload")).param("count", usize::from(up.icon.is_some()) + up.screenshots.len()));
+        }
+        let mut s = PlannedCall::new("submit", "POST", format!("{API}/open/api/v1/app/saleapp/update"));
+        for (k, v) in [("appName", &up.changed.name), ("recommendDesc", &up.changed.short_description), ("appDesc", &up.changed.description), ("verDesc", &up.changed.release_notes)] {
+            if let Some(v) = v {
+                s = s.param(k, v);
+            }
+        }
+        c.push(s.param("packageUrl", "unchanged"));
+        Ok(c)
+    }
+
+    fn update_listing(&self, t: &dyn Transport, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+        let item = self.find_app(t, package).map_err(at("check"))?;
+        let ver_id = int_of(&item["verId"]).ok_or_else(|| ("check".to_string(), StoreError::new(ErrorKind::AppNotFound, package)))?;
+        let cur = self.fetch_detail(t, ver_id).map_err(at("check"))?;
+        let pkg_url = str_of(&cur["packageUrl"]).ok_or_else(|| ("check".to_string(), StoreError::api("no_package_url", "app/detail: no packageUrl")))?;
+        let image = |mf: &crate::metadata::MediaFile| {
+            let p = Path::new(&mf.path);
+            self.upload_file(t, "/open/api/v1/app/image/upload", p, mime_for(p), "image/upload").map_err(at("sync_media"))
+        };
+        let icon = up.icon.as_ref().map(image).transpose()?;
+        let shots = up.screenshots.iter().take(5).map(image).collect::<std::result::Result<Vec<_>, _>>()?;
+        if up.has_media() {
+            done.complete("sync_media")?;
+        }
+        let mut body = publish_body(&cur, &item, package, pkg_url, (icon, shots), &up.changed, Some(&up.privacy_url));
+        // Exact Meizu API field spelling (`verisonId`, not `versionId`).
+        body.insert("verisonId".into(), json!(ver_id));
+        let uri = "/open/api/v1/app/saleapp/update";
+        let req = self.signed(t, Request::post(format!("{API}{uri}")).json(Value::Object(body)), uri).map_err(at("submit"))?;
+        let res = ok(&send(t, &req).map_err(at("submit"))?, "saleapp/update").map_err(at("submit"))?;
+        done.complete("submit")?;
+        Ok(str_of(&res["verId"]))
+    }
+
     fn verify(&self, t: &dyn Transport) -> Result<Verified> {
         self.token(t)?;
         Ok(Verified::Online)
@@ -464,71 +594,10 @@ impl Adapter for Meizu {
             .map_err(at("upload"))?;
         done.complete("upload")?;
 
-        // Build publish / failapp-update payload preserving existing listing metadata.
-        let mut body = Map::new();
-        let app_name = str_of(&cur["name"])
-            .or_else(|| str_of(&item["name"]))
-            .unwrap_or_else(|| info.package.clone());
-        body.insert("appName".into(), Value::String(app_name));
-        copy_str(&mut body, &cur, "appDescription", "appDesc");
-        let ver_desc = if !input.notes.trim().is_empty() {
-            input.notes.trim().to_string()
-        } else {
-            str_of(&cur["verDescription"]).unwrap_or_default()
-        };
-        if !ver_desc.is_empty() {
-            body.insert("verDesc".into(), Value::String(ver_desc));
-        }
-        body.insert(
-            "catid".into(),
-            json!(int_of(&cur["categoryId"]).unwrap_or(1)),
-        );
-        copy_int(&mut body, &cur, "category2Id", "cat2id");
-        copy_int(&mut body, &cur, "tagId", "tagId");
-        copy_str(&mut body, &cur, "authorName", "authorName");
-        body.insert("packageUrl".into(), Value::String(pkg_url));
-
-        if let Some(ic) = new_icon.or_else(|| str_of(&cur["icon"])) {
-            body.insert("icon".into(), Value::String(ic));
-        }
-        let shots = if !new_shots.is_empty() {
-            new_shots
-        } else {
-            split_csv_or_array(&cur["screenShots"])
-        };
-        if !shots.is_empty() {
-            body.insert("screenShots".into(), json!(shots));
-        }
-        // Meizu `/app/detail` returns `certificates` as a comma-separated String,
-        // while `/app/publish` and `/app/failapp/update` expect `List<String>`.
-        let certs = split_csv_or_array(&cur["certificates"]);
-        if !certs.is_empty() {
-            body.insert("certificates".into(), json!(certs));
-        }
-        if let Some(priv_url) = str_of(&cur["privacyPolicyUrl"])
-            .or_else(|| input.privacy_url.clone().filter(|s| !s.trim().is_empty()))
-        {
-            body.insert("privacyPolicyUrl".into(), Value::String(priv_url));
-        }
-        for key in [
-            "keyword",
-            "recommendDesc",
-            "softwareAuthorNum",
-            "devContact",
-            "ageBracket",
-            "qualifcation", // exact Meizu API field spelling
-            "dwmc",
-            "zjlx",
-            "zjhm",
-            "yyzzjlx",
-            "yyzmc",
-            "yyzzjhm",
-            "yyzlxrlxfs",
-            "yylb",
-            "zbzShengId",
-        ] {
-            copy_str(&mut body, &cur, key, key);
-        }
+        let media = (new_icon, new_shots);
+        let notes = Some(input.notes.trim().to_string()).filter(|s| !s.is_empty());
+        let text = Text { release_notes: notes, ..Default::default() };
+        let mut body = publish_body(&cur, &item, &info.package, pkg_url, media, &text, input.privacy_url.as_deref());
 
         let is_rejected =
             int_of(&cur["status"]).or_else(|| int_of(&item["status"])) == Some(30);

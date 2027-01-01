@@ -20,6 +20,7 @@ mod tencent;
 mod vivo;
 mod xiaomi;
 
+use crate::listing_update::{Current, Msg, Update};
 use crate::package::PackageInfo;
 use crate::release::{PlannedCall, ReleaseInput};
 use serde::{Deserialize, Serialize};
@@ -257,6 +258,49 @@ pub(crate) trait Adapter {
     ) -> Result<()> {
         Err(StoreError::new(ErrorKind::Unsupported, "this store's icon and screenshots can't be synced standalone via API"))
     }
+    /// What `listing_update` needs to know before changing a live listing.
+    fn update_state(&self, _t: &dyn Transport, _package: &str) -> Result<Current> {
+        Err(StoreError::new(ErrorKind::Unsupported, "this store can't update its listing without a new version"))
+    }
+    /// The write calls of a listing-only update (nothing is sent).
+    fn update_calls(&self, _up: &Update) -> Result<Vec<PlannedCall>> {
+        Err(StoreError::new(ErrorKind::Unsupported, "this store can't update its listing without a new version"))
+    }
+    /// Writes the listing and submits it for review without a package. Same
+    /// rules as `release`: steps go onto `done`, nothing is retried.
+    fn update_listing(&self, _t: &dyn Transport, _package: &str, _up: &Update, _done: &mut dyn crate::release::Progress) -> Submitted {
+        Err(("start".into(), StoreError::new(ErrorKind::Unsupported, "not supported")))
+    }
+}
+
+/// The store's reference for a submission, or the failed step and why.
+pub(crate) type Submitted = std::result::Result<Option<String>, (String, StoreError)>;
+
+pub(crate) fn update_state(vault: &dyn Vault, t: &dyn Transport, store_id: &str, package: &str) -> Result<Current> {
+    let (a, v) = adapter_for(vault, store_id)?;
+    a.update_state(t, package).map_err(|e| scrub(e, &v))
+}
+
+pub(crate) fn update_calls(vault: &dyn Vault, store_id: &str, up: &Update) -> Result<Vec<PlannedCall>> {
+    let (a, v) = adapter_for(vault, store_id)?;
+    a.update_calls(up).map_err(|e| scrub(e, &v))
+}
+
+/// Submits a listing-only update; see `listing_update::execute`, the only caller.
+pub(crate) fn update_listing(vault: &dyn Vault, t: &dyn Transport, store_id: &str, package: &str, up: &Update, done: &mut dyn crate::release::Progress) -> Submitted {
+    let (a, v) = adapter_for(vault, store_id).map_err(at("start"))?;
+    a.update_listing(t, package, up, done).map_err(|(s, e)| (s, scrub(e, &v)))
+}
+
+/// Why a listing-only update must wait.
+pub(crate) fn in_review() -> Option<Msg> {
+    Some(Msg::new("商店里有正在审核或等待上架的内容，审核结束后才能更新资料", "Something is in review or waiting to go live; update the listing once that is done"))
+}
+pub(crate) fn not_on_sale() -> Option<Msg> {
+    Some(Msg::new("应用还没有上架（或已下架），只能更新在架应用的资料", "The app isn't on sale; only live apps can have their listing updated"))
+}
+pub(crate) fn other_version() -> Option<Msg> {
+    Some(Msg::new("商店里有一个还没发布的新版本草稿，现在提交会把新版本一起送审。请先在商店后台处理它", "The store holds an unpublished new version that would be submitted too. Deal with it in the store console first"))
 }
 
 fn adapter_for(vault: &dyn Vault, store_id: &str) -> Result<(Box<dyn Adapter>, Values)> {
@@ -407,7 +451,8 @@ pub enum Verified {
 
 fn build(store_id: &str, v: Values) -> Result<Box<dyn Adapter>> {
     Ok(match store_id {
-        "huawei_android" | "huawei_harmony" => Box::new(huawei::Huawei::new(v)),
+        "huawei_android" => Box::new(huawei::Huawei::new(v)),
+        "huawei_harmony" => Box::new(huawei::Huawei::harmony(v)),
         "honor" => Box::new(honor::Honor::new(v)),
         "oppo" => Box::new(oppo::Oppo::new(v)),
         "vivo" => Box::new(vivo::Vivo::new(v)),

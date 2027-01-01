@@ -58,6 +58,10 @@ pub struct Publishing {
     pub listing_read: bool,
     pub listing_write: bool,
     pub media_write: bool,
+    /// Can change a live listing and submit it without a new version.
+    pub listing_update: bool,
+    /// ...including its icon and screenshots.
+    pub listing_update_media: bool,
 }
 
 fn publishing(id: &str) -> Publishing {
@@ -71,6 +75,8 @@ fn publishing(id: &str) -> Publishing {
         listing_read: crate::metadata::READABLE.contains(&id),
         listing_write: crate::metadata::SUPPORTED.contains(&id),
         media_write: crate::metadata::MEDIA_SUPPORTED.contains(&id),
+        listing_update: crate::listing_update::supports(id),
+        listing_update_media: crate::listing_update::supports_media(id),
     }
 }
 

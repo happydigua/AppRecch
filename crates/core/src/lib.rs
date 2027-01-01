@@ -19,6 +19,7 @@ pub mod creds;
 pub mod drafts;
 pub mod http;
 pub mod import;
+pub mod listing_update;
 pub mod metadata;
 pub mod mcp_install;
 pub mod package;
