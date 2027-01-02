@@ -474,6 +474,7 @@ function vaultSettings() {
 function aboutSettings(license) {
   const u = state.upd;
   return setCard(t("set.about"), setRow(t("set.version"), `<bdi>AppRecch ${esc(state.info.version)}</bdi>`) + setRow(t("set.rules"), `<bdi>${esc(state.info.rules_version)}</bdi>`)
+    + setRow("GitHub", `<a href="#" data-open-url="https://github.com/happydigua/AppRecch"><bdi>happydigua/AppRecch</bdi> ↗</a>`)
     + `<div class="stack set-form"><div class="row">
         <button type="button" class="btn" id="upd-check" ${u.busy || u.installing ? "disabled" : ""}>${esc(t(u.busy ? "upd.checking" : "upd.check"))}</button>
         <button type="button" class="btn" id="upd-notes" aria-haspopup="dialog">${esc(t("upd.whatsNew"))}</button>
