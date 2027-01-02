@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](docs/downloads.md)
+[![Mac: Users so far](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](docs/privacy.md#anonymous-user-count)
+[![Windows: Users so far](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](docs/privacy.md#anonymous-user-count)
+[![Linux: Users so far](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](docs/privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](LICENSE)
 
 [🇨🇳 简体中文](README.md) · **🇺🇸 English** · [繁體中文](docs/i18n/README.zh-TW.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇮🇹 Italiano](docs/i18n/README.it.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇧🇷 Português](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇹🇷 Türkçe](docs/i18n/README.tr.md) · [🇵🇱 Polski](docs/i18n/README.pl.md) · [🇨🇿 Čeština](docs/i18n/README.cs.md) · [🇸🇦 العربية](docs/i18n/README.ar.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
@@ -79,6 +82,8 @@ You can update the listing of a live app without a new version: open **Listings 
 
 ## Security & Privacy Model
 
+**v0.1.25** · Release from your AI tool by asking: “Use AppRecch to release the new version to all stores.” The AI first lists each store’s version, release notes and problems, and uploads only after you agree. If you connected a tool before, update the command line tool on the AI tools page, then restart the AI tool. New public, anonymous user count: each computer is counted once, on first use, as Mac, Windows or Linux. See the totals in Settings → About. It is on by default, and you can turn it off in Settings → Privacy and network before you are counted. Store rule reminders moved to a bell at the top with their own list. The sidebar and About link to the GitHub project.
+
 **v0.1.24** · Listings has a new “Update listing only” tab: change the text, icon and screenshots of a live app and submit them for store review without a new version. It works for Huawei (HarmonyOS, Android and global), Honor, Xiaomi, OPPO, Meizu, Google Play and Samsung. Amazon and Microsoft take text only. You preview and confirm before anything is sent. It stops when something is in review or an unpublished new version exists. Mini program management is removed. Saved mini program data stays on this computer.
 
 **v0.1.23** · The dashboard and the pre-submission check now list new App Store and Google Play rules that affect each app, with the days left, what to do and the official page. While AppRecch is open, system notifications arrive 30, 14, 7, 3 and 1 days ahead and on the day. You can turn them off. Reminders never block a release. Mark each one done or not applicable.
@@ -92,6 +97,7 @@ You can update the listing of a live app without a new version: open **Listings 
 AppRecch includes offline package checks without an account, session-only store access, optional local vault encryption and network controls. See [privacy and recovery](docs/privacy.md) and the [store-by-store audit](docs/store-release-audit.md).
 
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
+- **Anonymous user count (from v0.1.25)**. On first use, this computer is counted as one Mac, Windows or Linux user, and never again. The totals are public in Settings → About and on GitHub. The app makes one request to GitHub, which does the counting. It saves no file and sends no device ID, account, app or store details. This is on by default. You can turn it off in Settings → Privacy and network before you are counted. A count already made cannot be undone. [Details](docs/privacy.md#anonymous-user-count)
 - **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
 - **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
 - **MCP** lets AI tools check status, run pre-checks and release new versions. Only `submit_release` writes, and it needs a preview first. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.

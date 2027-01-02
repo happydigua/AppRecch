@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Toplam kullanıcı](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Toplam kullanıcı](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Toplam kullanıcı](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · **🇹🇷 Türkçe** · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 ## Gizlilik ve ağ
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
+
+**Anonim kullanıcı sayımı (v0.1.25+)** · İlk kullanımda bu bilgisayar bir Mac, Windows veya Linux kullanıcısı olarak yalnızca bir kez sayılır. Toplamlar Ayarlar → Hakkında bölümünde ve GitHub’da herkese açıktır. Uygulama GitHub’a tek bir istek gönderir ve sayımı GitHub yapar. Dosya kaydedilmez, cihaz kimliği, hesap, uygulama veya mağaza bilgisi gönderilmez. Varsayılan olarak açıktır. Sayılmadan önce Ayarlar → Gizlilik ve ağ bölümünden kapatabilirsiniz. Yapılmış sayım geri alınamaz. [Gizlilik ve ağ](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Yapay zekâ aracınızdan isteyerek yayımlayın: “AppRecch ile yeni sürümü tüm mağazalarda yayımla.” Yapay zekâ önce her mağazanın sürümünü, sürüm notlarını ve sorunlarını gösterir, yalnızca siz onayladıktan sonra yükler. Daha önce bağladıysanız, yapay zekâ araçları sayfasında komut satırı aracını güncelleyip aracı yeniden başlatın. Yeni herkese açık, anonim kullanıcı sayımı: her bilgisayar ilk kullanımda bir kez Mac, Windows veya Linux olarak sayılır. Toplamlar Ayarlar → Hakkında bölümündedir. Varsayılan olarak açıktır, sayılmadan önce Ayarlar → Gizlilik ve ağ bölümünden kapatılabilir. Mağaza kuralı hatırlatmaları üstteki zile taşındı ve kendi listesi var. Kenar çubuğu ve Hakkında GitHub projesine bağlantı içerir.
 
 **v0.1.24** · “Mağaza kayıtları” bölümünde yeni “Yalnızca sayfayı güncelle” sekmesi var: yayındaki uygulamanın metnini, simgesini ve ekran görüntülerini değiştirip yeni sürüm olmadan incelemeye gönderin. Huawei (HarmonyOS, Android ve küresel), Honor, Xiaomi, OPPO, Meizu, Google Play ve Samsung desteklenir. Amazon ve Microsoft’ta yalnızca metin değişir. Göndermeden önce önizleme ve onay vardır. İncelemede içerik veya yayımlanmamış yeni sürüm varsa işlem durur. Mini program yönetimi kaldırıldı. Kayıtlı mini program verileri bu bilgisayarda kalır.
 

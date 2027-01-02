@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Tổng số người dùng](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Tổng số người dùng](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Tổng số người dùng](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · **🇻🇳 Tiếng Việt** · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Hiển thị minh bạch đúng khả năng API chính thức:
 ## Quyền riêng tư và mạng
 
 Các thao tác trực tuyến kết nối trực tiếp với dịch vụ đã chọn. Nhóm AppRecch không lưu giữ thông tin đăng nhập của bạn.
+
+**Đếm người dùng ẩn danh (v0.1.25+)** · Ở lần dùng đầu tiên, máy tính này được tính đúng một lần là một người dùng Mac, Windows hoặc Linux. Tổng số được công khai trong Cài đặt → Giới thiệu và trên GitHub. Ứng dụng chỉ gửi một yêu cầu tới GitHub và GitHub thực hiện việc đếm. Ứng dụng không lưu tệp nào, không gửi mã thiết bị hay thông tin tài khoản, ứng dụng, cửa hàng. Tính năng này bật sẵn. Bạn có thể tắt trong Cài đặt → Quyền riêng tư và mạng trước khi được tính. Lượt đã tính không thể hoàn tác. [Quyền riêng tư và mạng](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Phát hành ngay từ công cụ AI chỉ bằng một câu: “Dùng AppRecch phát hành phiên bản mới lên tất cả cửa hàng.” AI sẽ liệt kê phiên bản, ghi chú phát hành và vấn đề của từng cửa hàng trước, và chỉ tải lên sau khi bạn đồng ý. Nếu đã kết nối từ trước, hãy cập nhật công cụ dòng lệnh ở trang công cụ AI rồi khởi động lại công cụ AI. Mới có thống kê số người dùng ẩn danh, công khai: mỗi máy tính được tính một lần ở lần dùng đầu tiên, theo Mac, Windows hoặc Linux. Xem tổng số trong Cài đặt → Giới thiệu. Tính năng bật sẵn và có thể tắt trong Cài đặt → Quyền riêng tư và mạng trước khi được tính. Nhắc nhở quy định cửa hàng chuyển vào biểu tượng chuông ở trên cùng, có danh sách riêng. Thanh bên và Giới thiệu có liên kết tới dự án GitHub.
 
 **v0.1.24** · “Hồ sơ cửa hàng” có thẻ mới “Chỉ cập nhật thông tin”: thay đổi văn bản, biểu tượng và ảnh chụp màn hình của ứng dụng đang phát hành rồi gửi duyệt mà không cần phiên bản mới. Hỗ trợ Huawei (HarmonyOS, Android và toàn cầu), Honor, Xiaomi, OPPO, Meizu, Google Play và Samsung. Amazon và Microsoft chỉ hỗ trợ văn bản. Bạn xem trước và xác nhận trước khi gửi. Thao tác dừng lại nếu có nội dung đang được duyệt hoặc có phiên bản mới chưa phát hành. Đã gỡ bỏ phần quản lý chương trình mini. Dữ liệu đã lưu vẫn nằm trên máy tính này.
 

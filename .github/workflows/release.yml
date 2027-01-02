@@ -317,6 +317,11 @@ jobs:
           if set(platforms) != set(required_platforms) or len(list(pub_dir.iterdir())) != 13:
               raise SystemExit("Unexpected release contents")
 
+          # GitHub's download counter on these three files is the public user count.
+          # See docs/privacy.md. Never download them to check a release.
+          for system in ("mac", "windows", "linux"):
+              (pub_dir / f"users-{system}.txt").write_text("AppRecch user counter. Nothing to install.\n", encoding="utf-8")
+
           pub_date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           # Use the same versioned notes as the offline desktop dialog.
           def release_notes(locale):
@@ -336,7 +341,7 @@ jobs:
           import hashlib
           with open("release-notes.md", "w", encoding="utf-8") as notes:
               notes.write(Path(".github/release.md").read_text(encoding="utf-8"))
-              notes.write("\n<details><summary>SHA-256 · 14 files / 14 个文件</summary>\n\n```text\n")
+              notes.write("\n<details><summary>SHA-256 · 17 files / 17 个文件</summary>\n\n```text\n")
               for file in sorted(pub_dir.iterdir()):
                   notes.write(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n")
               notes.write("```\n\n</details>\n")

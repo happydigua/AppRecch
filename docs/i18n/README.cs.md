@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Uživatelů celkem](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Uživatelů celkem](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Uživatelů celkem](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · **🇨🇿 Čeština** · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Transparentní podpora podle oficiálních API:
 ## Soukromí a síť
 
 Online operace se připojují přímo ke zvolené službě. Tým AppRecch vaše přihlašovací údaje neuchovává.
+
+**Anonymní počítání uživatelů (v0.1.25+)** · Při prvním použití se tento počítač jednou započítá jako uživatel systému Mac, Windows nebo Linux. Součty jsou veřejné v Nastavení → O aplikaci a na GitHubu. Aplikace odešle na GitHub jediný požadavek a počítá GitHub. Neukládá žádný soubor a neodesílá identifikátor zařízení ani údaje o účtech, aplikacích či obchodech. Počítání je ve výchozím stavu zapnuté. Před započítáním je můžete vypnout v Nastavení → Soukromí a síť. Provedené započítání nelze vzít zpět. [Soukromí a síť](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Vydávejte ze svého nástroje AI pouhým požádáním: „Použij AppRecch a vydej novou verzi ve všech obchodech.“ AI nejprve ukáže verzi, poznámky k vydání a problémy u každého obchodu a nahraje až po vašem souhlasu. Pokud už je nástroj připojený, aktualizujte nástroj příkazového řádku na stránce nástrojů AI a nástroj AI restartujte. Nové veřejné anonymní počítání uživatelů: každý počítač se započítá jednou, při prvním použití, jako Mac, Windows nebo Linux. Součty najdete v Nastavení → O aplikaci. Ve výchozím stavu je zapnuté a před započítáním je lze vypnout v Nastavení → Soukromí a síť. Připomínky pravidel obchodů jsou nově pod zvonkem nahoře s vlastním seznamem. Postranní panel a O aplikaci odkazují na projekt na GitHubu.
 
 **v0.1.24** · V části „Karty v obchodech“ je nová záložka „Jen záznam v obchodě“: změňte text, ikonu a snímky obrazovky vydané aplikace a odešlete je ke kontrole bez nové verze. Funguje pro Huawei (HarmonyOS, Android a globální), Honor, Xiaomi, OPPO, Meizu, Google Play a Samsung. U Amazonu a Microsoftu jen text. Před odesláním je náhled a potvrzení. Odeslání se zastaví, pokud něco čeká na kontrolu nebo existuje nevydaná nová verze. Správa miniprogramů byla odstraněna. Uložená data zůstávají v tomto počítači.
 

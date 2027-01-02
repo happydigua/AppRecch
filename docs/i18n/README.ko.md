@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: 누적 사용자](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: 누적 사용자](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: 누적 사용자](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · **🇰🇷 한국어** · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -67,6 +70,10 @@ AppRecch는 **100% 로컬 실행 · 서버 없음** 앱 배포 도구입니다. 
 ## 개인정보 및 네트워크
 
 온라인 작업은 선택한 서비스에 직접 연결됩니다. AppRecch 팀은 인증 정보를 보관하지 않습니다.
+
+**익명 사용자 집계 (v0.1.25+)** · 처음 사용할 때 이 컴퓨터를 Mac, Windows, Linux 중 하나의 사용자 1명으로 세며, 다시 세지 않습니다. 누적 수는 설정 → 정보와 GitHub에 공개됩니다. GitHub에 요청을 한 번 보내면 GitHub가 집계합니다. 파일을 저장하지 않고 기기 식별자, 계정, 앱, 스토어 정보도 보내지 않습니다. 기본으로 켜져 있으며, 집계 전에 설정 → 개인정보 및 네트워크에서 끌 수 있습니다. 이미 집계된 것은 취소할 수 없습니다. [개인정보 및 네트워크](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · AI 도구에 “AppRecch로 새 버전을 모든 스토어에 출시해 줘”라고 말하면 출시할 수 있습니다. AI가 먼저 스토어별 버전, 출시 노트, 문제점을 보여 주고, 동의한 뒤에만 업로드하고 심사에 제출합니다. 이미 연결했다면 AI 도구 페이지에서 명령줄 도구를 업데이트한 뒤 AI 도구를 다시 시작하세요. 공개되는 익명 사용자 집계를 추가했습니다. 컴퓨터마다 처음 사용할 때 한 번만 Mac, Windows, Linux로 나누어 셉니다. 누적 수는 설정 → 정보에서 볼 수 있습니다. 기본으로 켜져 있으며 집계 전에 설정 → 개인정보 및 네트워크에서 끌 수 있습니다. 스토어 정책 알림이 상단의 종 아이콘과 별도 목록으로 옮겨졌습니다. 사이드바와 정보에 GitHub 프로젝트 링크를 추가했습니다.
 
 **v0.1.24** · ‘스토어 등록 정보’에 ‘정보만 업데이트’ 탭이 추가되었습니다. 출시된 앱의 문구, 아이콘, 스크린샷을 바꾸고 새 버전 없이 심사에 제출할 수 있습니다. Huawei(HarmonyOS, Android, 글로벌), Honor, Xiaomi, OPPO, Meizu, Google Play, Samsung을 지원합니다. Amazon과 Microsoft는 문구만 변경할 수 있습니다. 보내기 전에 미리 보고 확인합니다. 심사 중인 내용이나 출시하지 않은 새 버전이 있으면 중단합니다. 미니 프로그램 관리 기능을 제거했습니다. 저장된 데이터는 이 컴퓨터에 남아 있습니다.
 

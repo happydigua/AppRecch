@@ -10,7 +10,7 @@ use apprecch_core::creds::{self, CredentialSet, Keychain, SetStatus, Values, Vau
 use apprecch_core::http::UreqTransport;
 use tauri::Emitter;
 use tauri_plugin_updater::UpdaterExt;
-use apprecch_core::{release, protection, network};
+use apprecch_core::{release, protection, network, usage};
 use apprecch_core::{apps, backup, cache, clients, cloud, config, mcp_install, package, precheck, push, signing, store};
 
 #[tauri::command]
@@ -57,6 +57,22 @@ fn privacy_state() -> PrivacyState {
 fn save_network(policy: network::Policy) -> Result<PrivacyState,String> {
     network::save(policy)?;
     Ok(privacy_state())
+}
+/// The notice about public usage counts is on screen, so this computer may be counted.
+#[tauri::command]
+fn usage_notice_shown() -> Result<(), String> {
+    usage::notice_shown()
+}
+/// Count this computer once. Development builds never count.
+#[tauri::command]
+async fn record_usage() -> Result<(), String> {
+    if cfg!(debug_assertions) { return Ok(()); }
+    blocking(|| usage::record(&UreqTransport::default())).await
+}
+/// Public user totals, read from GitHub when the About page is open.
+#[tauri::command]
+async fn usage_totals() -> Result<usage::Totals, String> {
+    blocking(|| usage::totals(&UreqTransport::quick())).await
 }
 #[tauri::command]
 fn lock_vault() -> PrivacyState {
@@ -2172,7 +2188,7 @@ fn main() {
             signing_list,
             signing_inspect,
             signing_add,
-            privacy_state, save_network, unlock_vault, lock_vault,
+            privacy_state, save_network, usage_notice_shown, record_usage, usage_totals, unlock_vault, lock_vault,
             signing_rename,
             signing_remove,
             signing_set_password,

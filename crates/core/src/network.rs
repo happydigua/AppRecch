@@ -9,6 +9,17 @@ pub struct Policy {
     pub refresh: bool,
     pub links: bool,
     pub cloud: bool,
+    /// Absent in files saved before usage counts existed.
+    #[serde(default = "on")]
+    pub usage: bool,
+    /// Kept by this module, never taken from a caller of [`save`].
+    #[serde(default)]
+    pub usage_notice: bool,
+    #[serde(default)]
+    pub usage_counted: bool,
+}
+fn on() -> bool {
+    true
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -18,10 +29,14 @@ impl Default for Policy {
             refresh: true,
             links: true,
             cloud: true,
+            usage: true,
+            usage_notice: false,
+            usage_counted: false,
         }
     }
 }
-fn load(root: &Path) -> Policy {
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) fn load(root: &Path) -> Policy {
     let path = root.join("network.json");
     if !path.is_symlink() {
         match std::fs::read(path) {
@@ -42,11 +57,26 @@ fn load(root: &Path) -> Policy {
 pub fn current() -> Policy {
     load(&crate::clients::root())
 }
-pub fn save(p: Policy) -> Result<(), String> {
+fn write(root: &Path, p: &Policy) -> Result<(), String> {
     crate::private::write(
-        &crate::clients::root().join("network.json"),
-        &serde_json::to_vec(&p).map_err(|e| e.to_string())?,
+        &root.join("network.json"),
+        &serde_json::to_vec(p).map_err(|e| e.to_string())?,
     )
+}
+/// Save the switches. What was already counted stays as it is.
+pub fn save(p: Policy) -> Result<(), String> {
+    save_in(&crate::clients::root(), p)
+}
+fn save_in(root: &Path, p: Policy) -> Result<(), String> {
+    let _guard = WRITE.lock().map_err(|e| e.to_string())?;
+    let Policy { usage_notice, usage_counted, .. } = load(root);
+    write(root, &Policy { usage_notice, usage_counted, ..p })
+}
+pub(crate) fn mark(root: &Path, change: impl FnOnce(&mut Policy)) -> Result<(), String> {
+    let _guard = WRITE.lock().map_err(|e| e.to_string())?;
+    let mut p = load(root);
+    change(&mut p);
+    write(root, &p)
 }
 impl Policy {
     pub fn allow(self, allowed: bool) -> Result<(), String> {
@@ -81,6 +111,15 @@ mod tests {
             assert!(p.allow(p.links).is_err() && p.allow(p.cloud).is_err());
             assert_eq!(p.allow(p.refresh).is_err(), offline);
         }
+        // A file from an older version must not read as damaged, which means offline.
+        std::fs::write(&f, br#"{"offline":false,"updates":false,"refresh":true,"links":true,"cloud":true}"#).unwrap();
+        let p = load(d.path());
+        assert!(!p.offline && !p.updates && p.usage);
+        // Switches from the window cannot reset the count mark.
+        mark(d.path(), |p| p.usage_counted = true).unwrap();
+        save_in(d.path(), Policy { usage: false, ..Policy::default() }).unwrap();
+        let p = load(d.path());
+        assert!(p.usage_counted && !p.usage && p.updates);
     }
 }
 
@@ -111,6 +150,7 @@ fn service(url: &str) -> &'static str {
         Some("developer.amazon.com" | "api.amazon.com") => "Amazon",
         Some("oop-openapi-cn.heytapmobi.com") => "OPPO",
         Some("appmarket-openapi-drcn.cloud.honor.com") => "HONOR",
+        Some("github.com" | "api.github.com") => "GitHub",
         Some("public-api-m.rustore.ru") => "RuStore",
         _ => "HTTPS",
     }

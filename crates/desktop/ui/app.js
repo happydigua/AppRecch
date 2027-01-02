@@ -170,6 +170,50 @@ function promiseCard(dismissible) {
     </ul></section>`;
 }
 
+// Shown until dismissed. This computer is counted when it is dismissed or at
+// the next launch, so there is time to turn counting off first.
+function usageCard() {
+  if (localStorage.getItem("usageNoticeSeen") || state.privacy.network?.usage_counted) return "";
+  return `<section class="card usage-card" role="note" id="usage-notice">
+    <strong>${esc(t("usage.title"))}</strong>
+    <p class="muted small">${esc(t("usage.text"))}</p>
+    <div class="row">
+      <button type="button" class="btn primary sm" id="usage-ok">${esc(t("promise.dismiss"))}</button>
+      <a href="#settings/network" class="small">${esc(t("nav.settings"))}</a>
+    </div></section>`;
+}
+function wireUsageCard() {
+  if (!$("#usage-notice")) return;
+  const shown = invoke("usage_notice_shown");
+  shown.catch(() => {});
+  $("#usage-ok").addEventListener("click", () => {
+    localStorage.setItem("usageNoticeSeen", "1");
+    $("#usage-notice")?.remove();
+    shown.then(recordUsage, () => {});
+  });
+}
+// The core sends this once per computer, and never when counting is off.
+function recordUsage() {
+  invoke("record_usage").catch(() => {});
+}
+const usageTotals = { at: 0, data: null };
+function usageRow() {
+  const d = usageTotals.data, n = (v) => (d ? v(d).toLocaleString(state.lang) : "–");
+  return setRow(t("usage.total"), `<strong><bdi>${esc(n((x) => x.mac + x.windows + x.linux))}</bdi></strong>`,
+    [["Mac", "mac"], ["Windows", "windows"], ["Linux", "linux"]].map(([name, k]) => `${name} ${n((x) => x[k])}`).join(" · ")).replace(">", ' id="usage-total">');
+}
+async function loadUsageTotals() {
+  const box = $("#usage-total");
+  if (!box || state.privacy.network.offline || Date.now() - usageTotals.at < 10 * 60 * 1000) return;
+  usageTotals.at = Date.now();
+  try {
+    usageTotals.data = await invoke("usage_totals");
+    if ($("#usage-total")) $("#usage-total").outerHTML = usageRow();
+  } catch {
+    usageTotals.at = 0;
+  }
+}
+
 function localizeApiError(msg) {
   const s = String(msg || "").trim();
   if (!s) return "";
@@ -448,8 +492,8 @@ const SETTINGS_TABS = [["general", "set.general"], ["refresh", "set.refresh"], [
 
 function networkSettings() {
   const p = state.privacy;
-  const rows = ["offline", "updates", "refresh", "links", "cloud"]
-    .map((k) => setRow(t("priv." + k), setSwitch(`name="${k}"`, p.network[k]), "", "label"))
+  const rows = ["offline", "updates", "refresh", "links", "cloud", "usage"]
+    .map((k) => setRow(t("priv." + k), setSwitch(`name="${k}"`, p.network[k]), k === "usage" ? t("usage.text") : "", "label"))
     .join("");
   return setCard(t("priv.title"), `<form id="net-settings">${rows}</form>`) + setCard(t("priv.activity"), p.recent?.length
     ? `<ul class="set-log small">${p.recent.map((x) => `<li><bdi>${esc(new Date(x.at * 1000).toLocaleString(state.lang))} · ${esc(x.service)} · ${esc(x.method)} · ${x.status == null ? esc(t("status.unknown")) : "HTTP " + esc(String(x.status))}</bdi></li>`).join("")}</ul>`
@@ -475,6 +519,7 @@ function aboutSettings(license) {
   const u = state.upd;
   return setCard(t("set.about"), setRow(t("set.version"), `<bdi>AppRecch ${esc(state.info.version)}</bdi>`) + setRow(t("set.rules"), `<bdi>${esc(state.info.rules_version)}</bdi>`)
     + setRow("GitHub", `<a href="#" data-open-url="https://github.com/happydigua/AppRecch"><bdi>happydigua/AppRecch</bdi> ↗</a>`)
+    + usageRow()
     + `<div class="stack set-form"><div class="row">
         <button type="button" class="btn" id="upd-check" ${u.busy || u.installing ? "disabled" : ""}>${esc(t(u.busy ? "upd.checking" : "upd.check"))}</button>
         <button type="button" class="btn" id="upd-notes" aria-haspopup="dialog">${esc(t("upd.whatsNew"))}</button>
@@ -490,6 +535,7 @@ function aboutSettings(license) {
 
 let networkSave = Promise.resolve();
 function wirePrivacy() {
+  loadUsageTotals();
   const net = $("#net-settings");
   net?.addEventListener("submit", (e) => e.preventDefault());
   // Saves run in order, so the last switch flipped always wins.
@@ -3741,7 +3787,7 @@ const pages = {
   },
   async dashboard() {
     await loadCreds();
-    const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
+    const firstRun = (localStorage.getItem("promiseSeen") ? "" : promiseCard(true)) + usageCard();
     const app = currentApp();
     if (!app) return `${firstRun}${setupCard()}`;
     const cached = state.statusByApp[app.id];
@@ -5247,6 +5293,7 @@ function wire(page) {
       const a = currentApp();
       enableAppStores(a, unaddedConfiguredStores(a));
     });
+    wireUsageCard();
     $("#promise-ok")?.addEventListener("click", () => {
       localStorage.setItem("promiseSeen", "1");
       $("#promise")?.remove();
@@ -6605,6 +6652,8 @@ async function boot() {
     return;
   }
   window.addEventListener("hashchange", () => render());
+  // Before the first render: a notice first shown now must not count yet.
+  recordUsage();
   await render();
   showReleaseNotes(true);
   // Each launch shows the cached state at once, then asks the stores again.

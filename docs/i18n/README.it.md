@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Utenti finora](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Utenti finora](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Utenti finora](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · **🇮🇹 Italiano** · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Supporto trasparente basato sulle API ufficiali:
 ## Privacy e rete
 
 Le operazioni online si collegano direttamente al servizio scelto. Il team di AppRecch non custodisce le tue credenziali.
+
+**Conteggio anonimo degli utenti (v0.1.25+)** · Al primo utilizzo questo computer viene contato una sola volta come utente Mac, Windows o Linux. I totali sono pubblici in Impostazioni → Informazioni e su GitHub. L’app invia una sola richiesta a GitHub, che tiene il conto. Non salva alcun file e non invia identificativi del dispositivo né dati di account, app o store. È attivo per impostazione predefinita. Puoi disattivarlo in Impostazioni → Privacy e rete prima del conteggio. Un conteggio già avvenuto non si può annullare. [Privacy e rete](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Pubblica dal tuo strumento di IA con una semplice richiesta: «Usa AppRecch per pubblicare la nuova versione su tutti gli store». L’IA mostra prima versione, note e problemi di ogni store e carica solo dopo il tuo consenso. Se lo avevi già collegato, aggiorna lo strumento a riga di comando nella pagina degli strumenti di IA e riavvia lo strumento. Nuovo conteggio pubblico e anonimo degli utenti: ogni computer viene contato una volta, al primo utilizzo, come Mac, Windows o Linux. I totali sono in Impostazioni → Informazioni. È attivo per impostazione predefinita e si può disattivare in Impostazioni → Privacy e rete prima del conteggio. Gli avvisi sulle regole degli store sono ora nella campanella in alto, con un elenco dedicato. La barra laterale e Informazioni rimandano al progetto GitHub.
 
 **v0.1.24** · In «Schede store» c’è la nuova scheda «Aggiorna solo la scheda»: modifica testo, icona e screenshot di un’app pubblicata e inviali alla revisione senza una nuova versione. Disponibile per Huawei (HarmonyOS, Android e globale), Honor, Xiaomi, OPPO, Meizu, Google Play e Samsung. Solo testo per Amazon e Microsoft. Prima dell’invio ci sono anteprima e conferma. Si ferma se qualcosa è in revisione o se esiste una nuova versione non pubblicata. La gestione dei mini programmi è stata rimossa. I dati salvati restano su questo computer.
 

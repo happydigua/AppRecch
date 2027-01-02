@@ -77,6 +77,9 @@ You must have authority to use the relevant accounts, packages and signing mater
 7.2 在适用法律允许的范围内，软件和源码按现状提供。许可方不保证软件始终无故障、第三方接口持续可用或应用通过审核。本协议不排除或限制依法不得排除或限制的责任及消费者权利。
 To the extent permitted by applicable law, the software and Source are provided as is. The Licensor does not guarantee error-free operation, continued access to third-party APIs or approval by any store. Nothing here excludes or limits liability or consumer rights where the law prohibits it.
 
+7.3 自 v0.1.25 起，官方桌面应用包含匿名用户统计，默认开启。首次使用时，应用向 GitHub 发送一次请求，将该电脑计为一位 Mac、Windows 或 Linux 用户，以后不再重复计数。累计人数向所有人公开。应用不为此发送设备标识、账号、应用、商店、凭据或签名信息。GitHub 会按其自身条款处理普通网络请求信息（如 IP 地址）。应用会先显示说明，您可在计入前于“设置 → 隐私与网络”关闭，不影响其他功能。已计入的数字不含可识别您的信息，因此无法撤回。命令行工具和 MCP 服务不计数。
+Starting with v0.1.25, the official desktop app includes an anonymous user count, on by default. On first use, the app sends one request to GitHub that counts the computer as one Mac, Windows or Linux user, and does not count it again. The totals are public. No device identifier, account, app, store, credential or signing information is sent for this purpose. GitHub handles ordinary request information, such as the IP address, under its own terms. The app shows a notice first, and you may turn the count off in Settings → Privacy and network before you are counted, without affecting any other feature. A count already made holds nothing that identifies you and cannot be withdrawn. The CLI and MCP server do not count.
+
 8. 接受、期限与终止 / Acceptance, duration and termination
 
 8.1 在获得合理阅读机会后，您明确接受正式条款时，本协议对您生效。代表组织接受者应有相应权限。只要遵守本协议，您可持续免费使用已获许可的版本。新版条款仅适用于采用该条款的版本。

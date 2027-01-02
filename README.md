@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](docs/downloads.md)
+[![Mac: 累计用户](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](docs/privacy.md#中文摘要)
+[![Windows: 累计用户](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](docs/privacy.md#中文摘要)
+[![Linux: 累计用户](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](docs/privacy.md#中文摘要)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](LICENSE)
 
 **🇨🇳 简体中文** · [🇺🇸 English](README.en.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇮🇹 Italiano](docs/i18n/README.it.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇧🇷 Português](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇹🇷 Türkçe](docs/i18n/README.tr.md) · [🇵🇱 Polski](docs/i18n/README.pl.md) · [🇨🇿 Čeština](docs/i18n/README.cs.md) · [🇸🇦 العربية](docs/i18n/README.ar.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
@@ -77,6 +80,8 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 
 ## 安全与隐私原则
 
+**v0.1.25** · 接入 AI 工具后，说一句「用 AppRecch 发布新版本，上传到全部商店」就能发版。AI 先列出每家商店的版本、更新说明和问题，你同意后才上传并提交审核。已接入的用户，请在「AI 工具接入」页更新命令行工具，再重启 AI 工具。新增公开的匿名用户统计：每台电脑首次使用时计一次，区分 Mac、Windows 和 Linux，人数显示在「设置 → 关于」。默认开启，计入前可在「设置 → 隐私与网络」关闭。商店新规提醒移到顶部的铃铛里，有单独的列表。侧栏和「关于」新增 GitHub 项目链接。
+
 **v0.1.24** · 「资料」页新增「只更新资料」：不带新版本，就能修改已上架应用的文案、图标和截图，并提交商店审核。支持华为（鸿蒙、安卓、海外）、荣耀、小米、OPPO、魅族、Google Play 和三星。亚马逊和微软只能改文案。提交前先预览并确认。商店里有内容正在审核，或有未发布的新版本时，会停止提交。移除小程序管理。已保存的小程序数据仍留在本机。
 
 **v0.1.23** · 发布看板和提审前预检新增商店新规提醒，列出与当前应用有关的 App Store 和 Google Play 新规、剩余天数、处理办法和官方说明。AppRecch 打开时，会在到期前 30、14、7、3、1 天和当天弹出系统通知，可以关闭。只提醒，不拦截发布。处理后可标记为「已处理」或「不适用」。
@@ -89,6 +94,7 @@ AppRecch 是一款**100% 本地运行、零中转服务器**的跨平台应用�
 
 支持不配置账号直接体检安装包、仅本次授权、可选本机加密和离线模式。见[隐私与网络](docs/privacy.md#中文摘要)及[逐店能力和验收记录](docs/store-release-audit.md)。
 - **网络范围**　应用在本机运行。联网验证、推送测试和发布会向所选服务发送所需资料。可选云备份会把加密文件上传到你指定的存储桶。
+- **匿名用户统计（自 v0.1.25）**　首次使用时，这台电脑计为一位用户，只区分 Mac、Windows 和 Linux，以后不再重复计。累计人数在「设置 → 关于」和 GitHub 首页公开显示。软件只向 GitHub 发一次请求，由 GitHub 计数，不在电脑上保存文件，也不发送设备标识、账号、应用或商店信息。默认开启，计入前可在「设置 → 隐私与网络」关闭，已计入的无法撤回。[详细说明](docs/privacy.md#中文摘要)
 - **本机存储**　凭据及审核资料存放在数据目录的 `secrets.json`。开启本机凭据库加密前，此文件仍是明文。在 Unix 系统上目录使用 `0700`、文件使用 `0600`。Windows 依赖当前用户目录的访问控制。建议启用磁盘加密。
 - **升级与迁移**　先安全备份原数据目录。新版首次读取应用库时迁移旧版审核资料。旧导出、旧迁移副本和其他设备上的文件需单独管理。请用新的空客户恢复，再核对凭据、证书和账号绑定。
 - **AI 与 MCP**　在线查询会访问相应商店。路径、应用名、包名、状态和驳回说明等业务数据可能进入对话。只接入可信客户端。

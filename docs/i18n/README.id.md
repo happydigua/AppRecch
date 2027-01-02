@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Total pengguna](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Total pengguna](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Total pengguna](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · **🇮🇩 Bahasa Indonesia**
@@ -47,6 +50,10 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 ## Privasi dan jaringan
 
 Operasi daring terhubung langsung ke layanan yang dipilih. Tim AppRecch tidak menyimpan kredensial Anda.
+
+**Hitungan pengguna anonim (v0.1.25+)** · Saat pertama kali dipakai, komputer ini dihitung satu kali saja sebagai pengguna Mac, Windows, atau Linux. Totalnya terbuka untuk umum di Pengaturan → Tentang dan di GitHub. Aplikasi mengirim satu permintaan ke GitHub, dan GitHub yang menghitung. Aplikasi tidak menyimpan berkas dan tidak mengirim ID perangkat atau data akun, aplikasi, maupun toko. Fitur ini aktif secara bawaan. Anda dapat mematikannya di Pengaturan → Privasi dan jaringan sebelum dihitung. Hitungan yang sudah tercatat tidak dapat dibatalkan. [Privasi dan jaringan](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Rilis dari alat AI cukup dengan meminta: “Gunakan AppRecch untuk merilis versi baru ke semua toko.” AI lebih dulu menampilkan versi, catatan rilis, dan masalah tiap toko, lalu mengunggah hanya setelah Anda setuju. Jika sudah terhubung sebelumnya, perbarui alat baris perintah di halaman alat AI, lalu mulai ulang alat AI. Hitungan pengguna baru yang publik dan anonim: setiap komputer dihitung sekali saat pertama dipakai, sebagai Mac, Windows, atau Linux. Lihat totalnya di Pengaturan → Tentang. Aktif secara bawaan dan dapat dimatikan di Pengaturan → Privasi dan jaringan sebelum dihitung. Pengingat aturan toko kini ada di ikon lonceng di atas dengan daftar sendiri. Bilah sisi dan Tentang menautkan ke proyek GitHub.
 
 **v0.1.24** · “Halaman toko” memiliki tab baru “Perbarui info saja”: ubah teks, ikon, dan tangkapan layar aplikasi yang sudah terbit, lalu kirim untuk ditinjau tanpa versi baru. Berlaku untuk Huawei (HarmonyOS, Android, dan global), Honor, Xiaomi, OPPO, Meizu, Google Play, dan Samsung. Amazon dan Microsoft hanya teks. Ada pratinjau dan konfirmasi sebelum pengiriman. Proses berhenti jika ada yang sedang ditinjau atau ada versi baru yang belum terbit. Pengelolaan program mini dihapus. Data yang tersimpan tetap ada di komputer ini.
 

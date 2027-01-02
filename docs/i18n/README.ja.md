@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: 累計ユーザー数](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: 累計ユーザー数](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: 累計ユーザー数](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · **🇯🇵 日本語** · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ AppRecch は **100% ローカル実行・中継サーバー不要**のアプリ�
 ## プライバシーとネットワーク
 
 通信先は選択したサービスです。AppRecch の運営者は認証情報を預かりません。
+
+**匿名のユーザー数集計 (v0.1.25+)** · 初回利用時に、このコンピューターを Mac、Windows、Linux いずれかの 1 ユーザーとして数えます。二度は数えません。累計は「設定 → このアプリについて」と GitHub で公開されます。GitHub にリクエストを 1 回送り、GitHub が数えます。ファイルは保存せず、端末 ID、アカウント、アプリ、ストアの情報も送信しません。初期設定はオンです。集計前なら「設定 → プライバシーとネットワーク」でオフにできます。集計後の取り消しはできません。 [プライバシーとネットワーク](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · AI ツールに「AppRecch で新バージョンをすべてのストアに公開して」と頼むだけでリリースできます。AI はまず各ストアのバージョン、リリースノート、問題点を示し、同意後にのみアップロードして審査に提出します。接続済みの場合は、AI ツールのページでコマンドラインツールを更新し、AI ツールを再起動してください。匿名のユーザー数集計を追加し、結果を公開します。各コンピューターを初回利用時に一度だけ、Mac、Windows、Linux の別に数えます。累計は「設定 → このアプリについて」で見られます。初期設定はオンで、集計前なら「設定 → プライバシーとネットワーク」でオフにできます。ストア規約のお知らせは上部のベルに移り、専用の一覧になりました。サイドバーと「このアプリについて」に GitHub プロジェクトへのリンクを追加しました。
 
 **v0.1.24** · 「ストア掲載情報」に「情報のみ更新」タブを追加しました。公開中のアプリの文章、アイコン、スクリーンショットを変更し、新バージョンなしで審査に提出できます。対応ストアは Huawei（HarmonyOS、Android、グローバル）、Honor、Xiaomi、OPPO、Meizu、Google Play、Samsung です。Amazon と Microsoft は文章のみです。送信前にプレビューと確認があります。審査中の内容や未公開の新バージョンがある場合は停止します。ミニプログラム管理を削除しました。保存済みのデータはこのコンピューターに残ります。
 

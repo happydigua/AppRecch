@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: 累計使用者](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: 累計使用者](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: 累計使用者](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · **繁體中文** · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ AppRecch 如實標註各商店官方介面的實際能力邊界：
 ## 隱私權與網路
 
 連線操作直接存取所選服務，AppRecch 團隊不代管你的憑證。
+
+**匿名使用者統計 (v0.1.25+)** · 首次使用時，這台電腦計為一位使用者，只區分 Mac、Windows 和 Linux，以後不再重複計。累計人數在「設定 → 關於」和 GitHub 首頁公開顯示。軟體只向 GitHub 發送一次請求，由 GitHub 計數，不在電腦上儲存檔案，也不傳送裝置識別碼、帳號、應用程式或商店資訊。預設開啟，計入前可在「設定 → 隱私權與網路」關閉，已計入的無法撤回。 [隱私權與網路](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · 接入 AI 工具後，說一句「用 AppRecch 發布新版本，上傳到全部商店」就能發版。AI 會先列出每家商店的版本、更新說明和問題，你同意後才上傳並提交審核。已接入的使用者，請在 AI 工具頁面更新命令列工具，再重新啟動 AI 工具。新增公開的匿名使用者統計：每台電腦首次使用時計一次，區分 Mac、Windows 和 Linux，人數顯示在「設定 → 關於」。預設開啟，計入前可在「設定 → 隱私權與網路」關閉。商店新規提醒移到頂部的鈴鐺裡，有單獨的列表。側欄和「關於」新增 GitHub 專案連結。
 
 **v0.1.24** · 「商店資訊」頁新增「只更新資料」：不帶新版本，就能修改已上架應用程式的文案、圖示和截圖，並提交商店審核。支援華為（鴻蒙、安卓、海外）、榮耀、小米、OPPO、魅族、Google Play 和三星。亞馬遜和微軟只能改文案。提交前先預覽並確認。商店裡有內容正在審核，或有未發佈的新版本時，會停止提交。移除小程式管理。已儲存的小程式資料仍留在本機。
 

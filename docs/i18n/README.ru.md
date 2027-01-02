@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Всего пользователей](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Всего пользователей](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Всего пользователей](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · **🇷🇺 Русский** · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ AppRecch — это **100% локальный инструмент для рел
 ## Конфиденциальность и сеть
 
 Приложение подключается напрямую к выбранному сервису. Команда AppRecch не хранит ваши учётные данные.
+
+**Анонимный подсчёт пользователей (v0.1.25+)** · При первом использовании этот компьютер один раз учитывается как пользователь Mac, Windows или Linux. Итоги открыты в разделе «Настройки → О программе» и на GitHub. Приложение отправляет один запрос на GitHub, а счёт ведёт GitHub. Файлы не сохраняются, идентификатор устройства, данные аккаунтов, приложений и магазинов не отправляются. Учёт включён по умолчанию. До учёта его можно отключить: Настройки → Конфиденциальность и сеть. Уже учтённое отменить нельзя. [Конфиденциальность и сеть](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Выпускайте версии прямо из ИИ-инструмента: «Выпусти новую версию во всех магазинах через AppRecch». ИИ сначала покажет версию, описание изменений и проблемы по каждому магазину и загрузит всё только после вашего согласия. Если инструмент уже подключён, обновите утилиту командной строки на странице ИИ-инструментов и перезапустите его. Новый открытый анонимный подсчёт пользователей: каждый компьютер учитывается один раз, при первом использовании, как Mac, Windows или Linux. Итоги: Настройки → О программе. Подсчёт включён по умолчанию, до учёта его можно отключить: Настройки → Конфиденциальность и сеть. Напоминания о правилах магазинов теперь под колокольчиком вверху, в отдельном списке. В боковой панели и в разделе «О программе» есть ссылка на проект в GitHub.
 
 **v0.1.24** · В разделе «Страницы в магазинах» появилась вкладка «Только карточка»: измените текст, значок и снимки экрана опубликованного приложения и отправьте их на проверку без новой версии. Работает с Huawei (HarmonyOS, Android и глобальный магазин), Honor, Xiaomi, OPPO, Meizu, Google Play и Samsung. Для Amazon и Microsoft доступен только текст. Перед отправкой есть предпросмотр и подтверждение. Отправка останавливается, если что-то уже на проверке или есть неопубликованная новая версия. Управление мини-программами удалено. Их сохранённые данные остаются на этом компьютере.
 

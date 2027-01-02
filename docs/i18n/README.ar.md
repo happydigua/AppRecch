@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: إجمالي المستخدمين](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: إجمالي المستخدمين](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: إجمالي المستخدمين](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · **🇸🇦 العربية** · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ AppRecch هو مدير إصدارات **يعمل محليًا بنسبة 100% د
 ## الخصوصية والشبكة
 
 تتصل العمليات عبر الإنترنت بالخدمة المختارة مباشرةً. لا يستضيف فريق AppRecch بيانات اعتمادك.
+
+**عدّ المستخدمين دون تحديد الهوية (v0.1.25+)** · عند أول استخدام، يُحتسب هذا الكمبيوتر مرة واحدة فقط كمستخدم Mac أو Windows أو Linux. الأرقام الإجمالية متاحة للجميع في الإعدادات ← حول وعلى GitHub. يرسل التطبيق طلبًا واحدًا إلى GitHub الذي يتولى العدّ. لا يحفظ أي ملف ولا يرسل معرّف الجهاز أو بيانات الحسابات أو التطبيقات أو المتاجر. هذه الميزة مفعّلة افتراضيًا. يمكنك إيقافها من الإعدادات ← الخصوصية والشبكة قبل احتسابك. لا يمكن التراجع عمّا احتُسب. [الخصوصية والشبكة](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · انشر من أداة الذكاء الاصطناعي بمجرد الطلب: «استخدم AppRecch لنشر الإصدار الجديد في جميع المتاجر». يعرض الذكاء الاصطناعي أولًا الإصدار وملاحظاته والمشكلات لكل متجر، ولا يرفع شيئًا إلا بعد موافقتك. إذا كانت الأداة متصلة من قبل، فحدّث أداة سطر الأوامر من صفحة أدوات الذكاء الاصطناعي ثم أعد تشغيل الأداة. عدّ جديد للمستخدمين، علني ودون تحديد الهوية: يُحتسب كل كمبيوتر مرة واحدة عند أول استخدام حسب Mac أو Windows أو Linux. تظهر الأرقام في الإعدادات ← حول. وهو مفعّل افتراضيًا ويمكن إيقافه من الإعدادات ← الخصوصية والشبكة قبل الاحتساب. انتقلت تذكيرات قواعد المتاجر إلى جرس في الأعلى مع قائمة خاصة بها. يتضمن الشريط الجانبي وصفحة حول رابط المشروع على GitHub.
 
 **v0.1.24** · يضم قسم «بطاقات المتاجر» تبويبًا جديدًا «تحديث الصفحة فقط»: غيّر نص التطبيق المنشور وأيقونته ولقطات شاشته وأرسلها للمراجعة دون إصدار جديد. يعمل مع Huawei (HarmonyOS وAndroid والمتجر العالمي) وHonor وXiaomi وOPPO وMeizu وGoogle Play وSamsung. أما Amazon وMicrosoft فللنص فقط. توجد معاينة وتأكيد قبل الإرسال. يتوقف الإرسال إذا كان هناك محتوى قيد المراجعة أو إصدار جديد غير منشور. أزيلت إدارة البرامج المصغرة. تبقى بياناتها المحفوظة على هذا الكمبيوتر.
 

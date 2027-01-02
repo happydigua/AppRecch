@@ -17,7 +17,7 @@ def check_upload(tag, folder):
         raise SystemExit("Unexpected release state")
     local = {p.name: (p.stat().st_size, "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest())
              for p in folder.iterdir() if p.is_file()}
-    if len(local) != 14 or "latest.json" not in local:
+    if len(local) != 17 or "latest.json" not in local:
         raise SystemExit("Incomplete local release")
     repo = os.environ["GITHUB_REPOSITORY"]
     endpoint = f"repos/{repo}/releases/{release['databaseId']}/assets?per_page=100"

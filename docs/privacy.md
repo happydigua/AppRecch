@@ -1,8 +1,8 @@
 # Privacy, network access and recovery
 
-**[v0.1.24](https://github.com/happydigua/AppRecch/releases/tag/v0.1.24)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
+**[v0.1.25](https://github.com/happydigua/AppRecch/releases/tag/v0.1.25)** · [中文摘要](#中文摘要) · [Store coverage](store-release-audit.md) · [Configuration](config.md)
 
-AppRecch runs on your computer. It has no AppRecch account, usage telemetry, hosted vault or notification relay. You can inspect a package or open the sample without configuring a store. A release uses your computer, the selected store and its upload services. Network providers and third-party tools can have their own retention policies.
+AppRecch runs on your computer. It has no AppRecch account, hosted vault or notification relay. From v0.1.25 it includes an [anonymous user count](#anonymous-user-count), which you can turn off. You can inspect a package or open the sample without configuring a store. A release uses your computer, the selected store and its upload services. Network providers and third-party tools can have their own retention policies.
 
 ## Domains and approved versions
 
@@ -11,6 +11,18 @@ Store rule reminders use rules and dates bundled with the app, with no network r
 [Domains & TLS](domains.md#english-guide) keeps a private, per-client metadata inventory in `domains.json`. It sits outside vault encryption and does not enter AppRecch backups. No private key, certificate file or provider credential is stored by this module. Manual and explicitly enabled automatic checks use OS resolution and a direct TLS connection. The resolver and endpoint can see routine DNS and TLS metadata. No HTTP request is sent, so these checks do not appear in recent HTTP activity. Offline mode blocks new checks. The automatic status setting also pauses scheduled checks. Local reminders use saved dates. JSON exports disclose service details, while calendar entries and system notifications omit hostnames.
 
 [Releasing an approved Apple version](apple-release.md) uses the selected local account. AppRecch checks the approved version and build before and after a native confirmation, then sends one request directly to Apple. The client folder keeps a minimal duplicate guard outside portable backups.
+
+## Anonymous user count
+
+From v0.1.25 the desktop app helps count how many people use AppRecch. This is **on by default**. The totals for Mac, Windows and Linux are public, in Settings → About and on the README.
+
+- **What is counted**: each computer once, on first use. Updates and reinstalls do not count again. Erasing the AppRecch data folder, or using another computer or system account, counts as new.
+- **How**: every release carries three tiny counter files, such as `users-mac.txt`. The app requests the one for its system, and GitHub's public download counter goes up by one. The app does not open or save the file. There is no AppRecch server.
+- **What is not sent**: device or installation IDs, accounts, client, app and package names, stores, credentials or signing data. GitHub sees an ordinary request, including your IP address and the AppRecch version in the user agent. We see only the totals.
+- **When**: the dashboard shows a notice first. Counting happens when you dismiss it, or at the next launch.
+- **Turn it off**: Settings → Privacy and network → Anonymous user count, before you are counted. A count already made stays in the total, because nothing links it to you. Offline mode also prevents counting. The CLI, MCP server and development builds never count.
+
+The totals are approximate. People who cannot reach GitHub are missing, a request interrupted after GitHub counted it may be repeated, and anyone can request the files directly. Opening Settings → About asks GitHub for the current totals.
 
 ## Choose what stays on disk
 
@@ -36,7 +48,9 @@ Settings → Privacy and network controls this data directory through `network.j
 | Launch, dashboard, periodic checks | The selected stores receive authentication material and app identifiers. The desktop can show a generic local notification on change. | Status, version, last success and errors may be cached locally. Disable automatic status checks and the watcher. A manual refresh can still contact stores when online. |
 | Verify, preview, read listings or check signing assets | The corresponding provider receives the identifiers and authentication required for the request. Google Play listing reads can create a temporary edit. | The interface asks before the Play edit. Inspect the console after a cleanup failure. Use offline mode to prevent new requests. |
 | Confirm a submission or a listing or media change | The store and its upload endpoints receive the selected package, listing fields, screenshots, release notes, schedule and applicable reviewer details. | The store controls remote drafts and submissions. Local receipts persist in the client library. Check the store before repeating any uncertain operation. |
-| Start an update check or download | The configured release host receives the ordinary network request, including platform-specific asset selection. | Disable automatic checks or use offline mode. Download counters on GitHub cannot measure active installations. See [download metrics](downloads.md). |
+| Start an update check or download | The configured release host receives the ordinary network request, including platform-specific asset selection. | Disable automatic checks or use offline mode. Installer downloads on GitHub cannot measure active installations. See [download metrics](downloads.md). |
+| First use of the desktop app, from v0.1.25 | GitHub receives one request for a tiny counter file named after the operating system. | See [anonymous user count](#anonymous-user-count). Turn it off before it is sent, or use offline mode. |
+| Open Settings → About | GitHub receives a request for the public release list, to show the user totals. | Offline mode blocks it. |
 | Open an external link | The selected URL opens in the operating system’s browser. | Disable external links. Browser history and cookies belong to that browser. |
 | Test a push | The selected provider receives the necessary credentials and payload. | Explicit action. |
 | Export or restore | Encrypted local archives include the selected client’s saved accounts, apps, media, reviewer details, history, signing assets and saved push settings. Mini-program data saved by older versions is kept and included too. | Keep the archive and passphrase separately. Session and environment overrides, cloud access keys, source projects, installation packages and cached store results are excluded. Check warnings and restore to an empty client first. |
@@ -50,10 +64,12 @@ For default store accounts a temporary override takes precedence over client-spe
 
 ## 中文摘要
 
-- 以下说明适用于 v0.1.24。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
+- 以下说明适用于 v0.1.25。首次使用可直接体检安装包。商店账号表单可选「仅本次」，有效期 30 分钟。切换客户、清空会话、锁定或退出都会结束临时授权。已保存的旧凭据仍会进入备份。
 - 保存到本机时，未开启加密的凭据库仍是明文。先分别备份各个客户，再到设置里的「凭据加密」开启加密。口令至少 12 个字符，遗失无法找回。应用资料、路径、缓存、历史、外部原件、旧备份和主动导出的明文文件需要另行保护。
 - 离线模式阻止新的联网操作。已发出的请求和已启动的第三方进程无法撤回。诊断仅显示最近 20 条请求的服务类别、方法、时间和结果。关机或完全退出后，本机不再轮询商店。
 - 升级与恢复请先用空客户核对数据。上传中断、商店响应丢失或临时编辑清理失败时，先到官方后台核实。请勿把原始日志、配置、凭据、签名文件或真实业务资料贴到公开 Issue。
+
+**匿名用户统计**　自 v0.1.25 起默认开启。每台电脑只在首次使用时计一位用户，区分 Mac、Windows 和 Linux，升级和重装不重复计。清空 AppRecch 数据目录、换电脑或换系统账户会再计一次。做法是向 GitHub 请求一次发布附件里的计数文件（如 `users-mac.txt`），由 GitHub 的下载数累计，应用不打开也不保存该文件，没有 AppRecch 服务器。不发送设备标识、账号、客户、应用、商店、凭据或签名信息。GitHub 会看到普通请求，包括 IP 地址和 AppRecch 版本号，我们只能看到总数。看板会先显示说明，点「知道了」或下次启动时才计入。计入前可在「设置 → 隐私与网络 → 匿名用户统计」关闭，已计入的数字与你没有关联，无法撤回。离线模式、命令行、MCP 和开发版不计数。累计人数公开显示在「设置 → 关于」和 README，数字是近似值：连不上 GitHub 的用户不会计入，请求中断后重试可能多计，直接请求这些文件也会增加数字。
 
 **商店新规提醒**　规则和日期随应用内置，不联网获取。处理标记和提醒记录保存在当前客户目录的 `store-policies.json`，不含凭据，不进入 AppRecch 备份。
 

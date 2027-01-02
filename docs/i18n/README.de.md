@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Nutzer bisher](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Nutzer bisher](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Nutzer bisher](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · **🇩🇪 Deutsch** · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇵🇱 Polski](README.pl.md) · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 ## Datenschutz und Netzwerk
 
 Onlineaktionen verbinden sich direkt mit dem gewählten Dienst. Das AppRecch-Team verwahrt keine Zugangsdaten.
+
+**Anonyme Nutzerzählung (v0.1.25+)** · Bei der ersten Nutzung wird dieser Computer einmalig als Mac-, Windows- oder Linux-Nutzer gezählt, danach nie wieder. Die Summen sind unter Einstellungen → Über und auf GitHub öffentlich. Die App sendet eine einzige Anfrage an GitHub, und GitHub zählt. Sie speichert keine Datei und sendet weder Gerätekennung noch Konto-, App- oder Store-Daten. Die Zählung ist standardmäßig an. Vor dem Zählen kannst du sie unter Einstellungen → Datenschutz und Netzwerk ausschalten. Eine erfolgte Zählung lässt sich nicht zurücknehmen. [Datenschutz und Netzwerk](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Veröffentliche direkt aus deinem KI-Tool: „Veröffentliche die neue Version mit AppRecch in allen Stores.“ Die KI zeigt zuerst Version, Versionshinweise und Probleme je Store und lädt erst nach deiner Zustimmung hoch. Falls schon verbunden: Aktualisiere das Befehlszeilentool auf der Seite für KI-Tools und starte das KI-Tool neu. Neue öffentliche, anonyme Nutzerzählung: Jeder Computer wird bei der ersten Nutzung einmal als Mac, Windows oder Linux gezählt. Die Summen stehen unter Einstellungen → Über. Sie ist standardmäßig an und lässt sich vor dem Zählen unter Einstellungen → Datenschutz und Netzwerk ausschalten. Hinweise zu Store-Regeln sind jetzt oben unter der Glocke mit eigener Liste. Seitenleiste und Über verlinken das GitHub-Projekt.
 
 **v0.1.24** · Unter „Store-Einträge“ gibt es den neuen Tab „Nur Eintrag aktualisieren“: Text, Symbol und Screenshots einer veröffentlichten App ändern und ohne neue Version zur Prüfung einreichen. Verfügbar für Huawei (HarmonyOS, Android und global), Honor, Xiaomi, OPPO, Meizu, Google Play und Samsung. Bei Amazon und Microsoft nur Text. Vor dem Senden gibt es Vorschau und Bestätigung. Bei laufender Prüfung oder einer unveröffentlichten neuen Version wird abgebrochen. Die Verwaltung von Mini-Programmen wurde entfernt. Gespeicherte Daten dazu bleiben auf diesem Computer.
 

@@ -797,3 +797,26 @@ test("without consent Google Play is never read for a listing update", async()=>
   await c.els["#upd-fill"].on.click();
   assert.deepEqual(c.calls.map(x=>x[1]),["meta.googleEdit","meta.googleEdit"]);
 });
+
+test("the user count is disclosed before it is sent and its public totals show in About",async()=>{
+  const {ctx,state,calls,document}=desktopDemo();
+  const button={addEventListener(_,f){this.click=f;}}, card={remove(){this.gone=true;}}, total={};
+  document.querySelector=s=>({"#usage-notice":card,"#usage-ok":button,"#usage-total":total})[s] || null;
+  const sent=()=>calls.map(c=>c[0]).filter(c=>/usage/.test(c));
+  state.privacy={temporary:[],recent:[],network:{offline:false,usage:true}};
+  assert.ok(ctx.usageCard().includes(state.strings["usage.text"]));
+  ctx.wireUsageCard();
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(sent(),["usage_notice_shown"]);
+  button.click();
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(sent(),["usage_notice_shown","record_usage"]);
+  assert.ok(card.gone);
+  assert.equal(ctx.usageCard(),"");
+  ctx.window.__TAURI__.core.invoke=async cmd=>({privacy_state:state.privacy,usage_totals:{mac:1200,windows:30,linux:4},license_text:""})[cmd];
+  assert.match(await ctx.pages.settings("network"),/name="usage" checked/);
+  assert.match(await ctx.pages.settings("about"),/id="usage-total"/);
+  await ctx.loadUsageTotals();
+  assert.match(total.outerHTML,/1,234/);
+  assert.match(total.outerHTML,/Mac 1,200 · Windows 30 · Linux 4/);
+});

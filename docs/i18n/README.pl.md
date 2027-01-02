@@ -9,6 +9,9 @@
 ![Stores](https://img.shields.io/badge/App%20Stores-14%2B-10B981)
 ![MCP Ready](https://img.shields.io/badge/AI%20Agents-MCP%20Server-8B5CF6)
 [![Release file downloads](https://img.shields.io/github/downloads/happydigua/AppRecch/total?label=release%20file%20downloads&color=2563eb)](../downloads.md)
+[![Mac: Użytkownicy łącznie](https://img.shields.io/github/downloads/happydigua/AppRecch/users-mac.txt?displayAssetName=false&label=Mac%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Windows: Użytkownicy łącznie](https://img.shields.io/github/downloads/happydigua/AppRecch/users-windows.txt?displayAssetName=false&label=Windows%20users&color=10B981)](../privacy.md#anonymous-user-count)
+[![Linux: Użytkownicy łącznie](https://img.shields.io/github/downloads/happydigua/AppRecch/users-linux.txt?displayAssetName=false&label=Linux%20users&color=10B981)](../privacy.md#anonymous-user-count)
 [![AppRecch Source Available](https://img.shields.io/badge/License-Source%20Available-blue)](../../LICENSE)
 
 [🇨🇳 简体中文](../../README.md) · [🇺🇸 English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [🇯🇵 日本語](README.ja.md) · [🇩🇪 Deutsch](README.de.md) · [🇪🇸 Español](README.es.md) · [🇫🇷 Français](README.fr.md) · [🇮🇹 Italiano](README.it.md) · [🇰🇷 한국어](README.ko.md) · [🇧🇷 Português](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · **🇵🇱 Polski** · [🇨🇿 Čeština](README.cs.md) · [🇸🇦 العربية](README.ar.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
@@ -47,6 +50,10 @@ Uczciwe oznaczenie możliwości oficjalnych API:
 ## Prywatność i sieć
 
 Operacje online łączą się bezpośrednio z wybraną usługą. Zespół AppRecch nie przechowuje danych logowania.
+
+**Anonimowe zliczanie użytkowników (v0.1.25+)** · Przy pierwszym użyciu ten komputer jest zliczany tylko raz jako użytkownik systemu Mac, Windows lub Linux. Sumy są publiczne w Ustawienia → Informacje oraz na GitHubie. Aplikacja wysyła jedno żądanie do GitHuba, który prowadzi licznik. Nie zapisuje żadnego pliku i nie wysyła identyfikatora urządzenia ani danych kont, aplikacji i sklepów. Zliczanie jest domyślnie włączone. Możesz je wyłączyć w Ustawienia → Prywatność i sieć, zanim nastąpi. Wykonanego zliczenia nie można cofnąć. [Prywatność i sieć](../privacy.md#anonymous-user-count)
+
+**v0.1.25** · Publikuj z narzędzia AI, po prostu o to prosząc: „Użyj AppRecch, aby wydać nową wersję we wszystkich sklepach”. AI najpierw pokaże wersję, informacje o wydaniu i problemy dla każdego sklepu, a wyśle dopiero po Twojej zgodzie. Jeśli narzędzie było już połączone, zaktualizuj narzędzie wiersza poleceń na stronie narzędzi AI i uruchom ponownie narzędzie AI. Nowe publiczne, anonimowe zliczanie użytkowników: każdy komputer jest liczony raz, przy pierwszym użyciu, jako Mac, Windows lub Linux. Sumy znajdziesz w Ustawienia → Informacje. Jest domyślnie włączone i można je wyłączyć w Ustawienia → Prywatność i sieć przed zliczeniem. Przypomnienia o zasadach sklepów są teraz pod dzwonkiem u góry, z własną listą. Pasek boczny i Informacje zawierają link do projektu na GitHubie.
 
 **v0.1.24** · W sekcji „Karty sklepów” jest nowa zakładka „Tylko karta aplikacji”: zmień tekst, ikonę i zrzuty ekranu opublikowanej aplikacji i wyślij je do weryfikacji bez nowej wersji. Działa z Huawei (HarmonyOS, Android i wersja globalna), Honor, Xiaomi, OPPO, Meizu, Google Play i Samsung. W Amazon i Microsoft tylko tekst. Przed wysłaniem jest podgląd i potwierdzenie. Wysyłka zatrzymuje się, gdy coś jest w weryfikacji lub istnieje nieopublikowana nowa wersja. Usunięto zarządzanie miniprogramami. Zapisane dane pozostają na tym komputerze.
 
