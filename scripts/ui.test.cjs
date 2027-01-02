@@ -570,7 +570,12 @@ test("AI setup renders safe prompts in all languages",async()=>{
   for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
     locale(code);
     const html=await ctx.pages.ai();
-    assert.equal((html.match(/data-copy="ask-/g)||[]).length,4);
+    assert.equal((html.match(/data-copy="ask-/g)||[]).length,5);
+    // Examples are things people say, never tool names.
+    for(const key of ["all","one","notes","precheck","status"]){
+      assert.match(state.strings["ai."+key],/AppRecch/);
+      assert.doesNotMatch(state.strings["ai."+key],/MCP|[a-z]_[a-z]/);
+    }
     assert.ok(html.includes(state.strings["mcp.added"]));
   }
   assert.ok(calls.every(([cmd])=>["cli_status","mcp_clients"].includes(cmd)));

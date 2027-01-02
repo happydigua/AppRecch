@@ -94,7 +94,7 @@ AppRecch includes offline package checks without an account, session-only store 
 - **Network access**. Online checks, test notifications and publishing send the required data directly to the selected provider. Optional encrypted cloud backups use your bucket.
 - **Private files**. Store credentials and saved reviewer details are kept in the local `secrets.json` file. It stays unencrypted until you enable local vault encryption. Unix permissions are `0700` for the data folder and `0600` for private files. Windows relies on user directory permissions. Enable full-disk encryption.
 - **Upgrade**. Securely back up the data directory first. Opening the library migrates legacy review credentials. Old backups and exports must be managed separately. See the [migration notes](docs/upgrade-0.1.16.md#english).
-- **MCP** offers nine read-only tools. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
+- **MCP** lets AI tools check status, run pre-checks and release new versions. Only `submit_release` writes, and it needs a preview first. Clients may see paths, names, package IDs, status and rejection reasons. Choose trusted clients. Store submissions require a fresh preview after a change and are never retried automatically.
 
 ---
 
@@ -160,9 +160,17 @@ In CI use `APPRECCH_<CLIENT_ID>_<SET>_<FIELD>`. Only the default client also acc
 
 ## AI Coding Tools (MCP)
 
-Open **AI tools** in the desktop sidebar. Choose Claude Desktop, Claude Code or another client, review and confirm its configuration, then restart it. In a new chat, ask “Use only AppRecch MCP’s `list_stores` to name three supported stores.” Computer control is unnecessary.
+Open **AI tools** in the desktop sidebar. Choose Claude Desktop, Claude Code or another client, review and confirm its configuration, then restart it. Start a new chat in your project and just say:
 
-Every MCP tool is read-only and never changes or submits anything. Keep keys out of chat.
+- Use AppRecch to release the new version to all stores.
+- Use AppRecch to upload the new version to the App Store.
+- Use AppRecch to upload the new version to Google Play and Huawei. Release notes: “Bug fixes and stability improvements.”
+- Use AppRecch to check whether the new version is ready to release. Don’t submit yet.
+- Use AppRecch to check where each store’s review stands, and tell me why if anything was rejected.
+
+The AI uses the packages you point it to, or the build folder set for the app. Computer control is unnecessary.
+
+The AI first lists each store’s version, release notes and problems, and uploads and submits only after you agree. Only `submit_release` sends anything; every other tool is read-only. Each store is sent once and a failure is never retried automatically. Keep keys out of chat.
 
 You can also register the stdio MCP service manually.
 

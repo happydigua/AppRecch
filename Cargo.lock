@@ -256,6 +256,8 @@ dependencies = [
  "apprecch-core",
  "serde",
  "serde_json",
+ "tempfile",
+ "zip 2.6.1",
 ]
 
 [[package]]

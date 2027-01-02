@@ -1156,54 +1156,7 @@ async fn scan_package_dir(dir: String) -> Result<Vec<ScannedPackage>, String> {
         if !root.is_dir() {
             return Err(format!("folder does not exist: {}", root.display()));
         }
-        let exts = ["apk", "aab", "app", "hap", "ipa", "pkg", "msix", "msixbundle", "appx"];
-        let mut candidates: Vec<(std::path::PathBuf, u64)> = vec![];
-        let mut push_from = |d: &std::path::Path, recurse: bool| {
-            let Ok(rd) = std::fs::read_dir(d) else { return };
-            for entry in rd.flatten() {
-                let p = entry.path();
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') || name == "node_modules" || name == "target" {
-                    continue;
-                }
-                if p.is_file() {
-                    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                    if exts.contains(&ext.as_str()) {
-                        let mtime = entry
-                            .metadata()
-                            .ok()
-                            .and_then(|m| m.modified().ok())
-                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs())
-                            .unwrap_or(0);
-                        candidates.push((p, mtime));
-                    }
-                } else if recurse && p.is_dir() {
-                    if let Ok(sub) = std::fs::read_dir(&p) {
-                        for se in sub.flatten() {
-                            let sp = se.path();
-                            if sp.is_file() {
-                                let ext = sp.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                                if exts.contains(&ext.as_str()) {
-                                    let mtime = se
-                                        .metadata()
-                                        .ok()
-                                        .and_then(|m| m.modified().ok())
-                                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                                        .map(|d| d.as_secs())
-                                        .unwrap_or(0);
-                                    candidates.push((sp, mtime));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        };
-        push_from(&root, true);
-        candidates.sort_by(|a, b| b.1.cmp(&a.1));
-        candidates.truncate(24);
-        Ok(candidates
+        Ok(package::scan(&root)
             .into_iter()
             .map(|(p, modified_at)| {
                 let ps = p.display().to_string();

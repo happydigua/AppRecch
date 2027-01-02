@@ -3,7 +3,7 @@
 //! APK, AAB, HarmonyOS .app / .hap and IPA. Nothing leaves the computer.
 
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -93,6 +93,64 @@ pub fn same_fingerprint(a: &str, b: &str) -> bool {
             .to_uppercase()
     };
     !n(a).is_empty() && n(a) == n(b)
+}
+
+/// Package files in a build folder and its direct subfolders, newest first
+/// (at most 24), with their modification time in Unix seconds.
+pub fn scan(root: &Path) -> Vec<(PathBuf, u64)> {
+    const EXTS: [&str; 9] = ["apk", "aab", "app", "hap", "ipa", "pkg", "msix", "msixbundle", "appx"];
+    let list = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect()
+    };
+    let skipped = |p: &Path| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with('.') || name == "node_modules" || name == "target"
+    };
+    let (dirs, mut files): (Vec<_>, Vec<_>) =
+        list(root).into_iter().filter(|p| !skipped(p)).partition(|p| p.is_dir());
+    files.extend(dirs.iter().flat_map(|d| list(d)));
+    let mut found: Vec<_> = files
+        .into_iter()
+        .filter(|p| {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            EXTS.contains(&ext.as_str()) && p.is_file()
+        })
+        .map(|p| {
+            let time = modified(&p);
+            (p, time)
+        })
+        .collect();
+    found.sort_by_key(|f| std::cmp::Reverse(f.1));
+    found.truncate(24);
+    found
+}
+
+fn modified(p: &Path) -> u64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The file to send to `store`: one the store takes, belonging to this app,
+/// release builds before debug ones, then the highest version, then the
+/// store's preferred format. `packages` is newest first, which breaks ties.
+pub fn pick<'a>(app: &crate::apps::App, store: &str, packages: &'a [PackageInfo]) -> Option<&'a PackageInfo> {
+    let kinds = crate::precheck::accepted_kinds(store);
+    // A Microsoft Store ID isn't the package identity; the live query checks it.
+    let expected = app.package_for(store).filter(|_| store != "microsoft");
+    packages
+        .iter()
+        .rev()
+        .filter_map(|p| Some((kinds.iter().position(|k| *k == p.kind)?, p)))
+        .filter(|(_, p)| expected.is_none_or(|id| id == p.package))
+        .max_by_key(|(format, p)| {
+            let name = p.file_name.to_lowercase();
+            let release = !name.contains("debug") && !name.contains("unsigned");
+            (release, p.version_code, std::cmp::Reverse(*format))
+        })
+        .map(|(_, p)| p)
 }
 
 pub fn parse(path: &Path) -> Result<PackageInfo, String> {
@@ -934,6 +992,41 @@ pub(crate) mod tests {
         assert_eq!(info.package, "com.example.ledger");
         assert_eq!(info.version_code, Some(182));
         assert_eq!(info.version_name.as_deref(), Some("1.8.2"));
+    }
+
+    #[test]
+    fn scan_and_pick_choose_the_build_to_send() {
+        let dir = tempfile::tempdir().unwrap();
+        for d in ["release", "node_modules", "release/deeper"] {
+            std::fs::create_dir(dir.path().join(d)).unwrap();
+        }
+        for f in ["a.apk", "release/b.AAB", "release/notes.txt", "node_modules/c.apk", "release/deeper/d.apk"] {
+            std::fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        let mut names: Vec<_> = scan(dir.path()).into_iter().map(|(p, _)| p.file_name().unwrap().to_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["a.apk", "b.AAB"]);
+
+        let app = crate::apps::App { android_package: "com.acme.ledger".into(), ..Default::default() };
+        let pkg = |name: &str, kind, package: &str, code| PackageInfo {
+            file_name: name.into(), kind, package: package.into(), version_code: Some(code), ..Default::default()
+        };
+        // Newest first.
+        let all = [
+            pkg("app-debug.apk", Kind::Apk, "com.acme.ledger", 9),
+            pkg("other.apk", Kind::Apk, "com.acme.other", 99),
+            pkg("v8.apk", Kind::Apk, "com.acme.ledger", 8),
+            pkg("v8-old.apk", Kind::Apk, "com.acme.ledger", 8),
+            pkg("v8.aab", Kind::Aab, "com.acme.ledger", 8),
+            pkg("v7.aab", Kind::Aab, "com.acme.ledger", 7),
+        ];
+        let name = |store: &str, list: &[PackageInfo]| pick(&app, store, list).map(|p| p.file_name.clone());
+        assert_eq!(name("honor", &all).as_deref(), Some("v8.apk"));
+        assert_eq!(name("google_play", &all).as_deref(), Some("v8.aab"));
+        // A stale bundle never beats a newer APK.
+        assert_eq!(name("google_play", &[all[2].clone(), all[5].clone()]).as_deref(), Some("v8.apk"));
+        assert_eq!(name("app_store", &all), None);
+        assert_eq!(name("honor", &all[1..2]), None);
     }
 
     #[test]

@@ -66,8 +66,9 @@ def check(binary, previous):
         require([r["id"] for r in responses] == [1, 2], "MCP response mismatch")
         require(responses[0]["result"]["serverInfo"]["version"] == version, "MCP version mismatch")
         tools = responses[1]["result"]["tools"]
-        require(all(t["annotations"]["readOnlyHint"] is True for t in tools), "Unexpected MCP write tool")
-        print(f"Verified CLI {version}, offline import, identity and {len(tools)} read-only MCP tools")
+        writes = [t["name"] for t in tools if t["annotations"]["readOnlyHint"] is not True]
+        require(writes == ["submit_release"], "Unexpected MCP write tool")
+        print(f"Verified CLI {version}, offline import, identity and {len(tools)} MCP tools")
 
 
 if __name__ == "__main__":

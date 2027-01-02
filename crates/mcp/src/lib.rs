@@ -1,7 +1,10 @@
 //! Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0).
 //!
-//! Every tool is read-only.
+//! Every tool is read-only except `submit_release`, which sends a new version
+//! the user has previewed and approved (see [`release`]).
 //! No tool accepts or returns a credential or signing key.
+
+mod release;
 
 use std::io::{self, BufRead, Write};
 
@@ -13,10 +16,26 @@ use serde_json::{json, Value};
 const SERVER_NAME: &str = "apprecch";
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 
+/// Tells the AI how everyday requests map to the tools.
+const INSTRUCTIONS: &str = "AppRecch publishes the user's apps to app stores (App Store, Google Play, Huawei, Honor, Xiaomi, OPPO, vivo, Samsung and more). \
+When the user asks to release, publish, upload or submit a new version, to one store or to all of them: \
+1) pick the app (list_apps; match the project's package id) and make sure release packages are built; \
+2) call prepare_release, with no `stores` when they want all stores; \
+3) show the stores, versions, release notes and problems, and get the user's go-ahead once; \
+4) call submit_release with the stores they agreed to, then get_release_progress until it finishes; \
+5) report every store's result. \
+When they ask about review progress or a rejection, call get_release_status. \
+Only submit_release changes anything. Never call it without the user's go-ahead on the preview, and never retry a failed submission on your own. \
+Answer in the user's language. Never ask for keys or use desktop control.";
+
 fn tools() -> Value {
     let mut list = base_tools();
+    if let Some(l) = list.as_array_mut() {
+        l.extend(release::tools());
+    }
     for t in list.as_array_mut().into_iter().flatten() {
-        if t["name"] == "list_clients" {
+        // A release stays with the client it was prepared for.
+        if matches!(t["name"].as_str(), Some("list_clients" | "submit_release" | "get_release_progress")) {
             continue;
         }
         t["inputSchema"]["properties"]["client"] = json!({"type": "string", "description": "Client (company) name or id. Default: the current client"});
@@ -163,6 +182,9 @@ fn call_tool(name: &str, args: &Value) -> Value {
 
 fn call_tool_in_client(name: &str, args: &Value) -> Value {
     use apprecch_core::{precheck, store};
+    if let Some(r) = release::call(name, args) {
+        return r.map_or_else(|e| tool_error(&e), text_result);
+    }
     match name {
         "list_stores" => text_result(json!({"stores": store::all()})),
         "get_store_capabilities" => match args.get("store").and_then(Value::as_str) {
@@ -333,7 +355,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": false}},
                 "serverInfo": {"name": SERVER_NAME, "title": "AppRecch", "version": apprecch_core::VERSION},
-                "instructions": "Use list_stores for capabilities. Every tool is read-only. Never ask for keys or use desktop control."
+                "instructions": INSTRUCTIONS
             }))
         }
         "ping" => Ok(json!({})),
@@ -375,6 +397,7 @@ pub fn run_stdio() -> io::Result<()> {
             stdout.flush()?;
         }
     }
+    release::finish();
     Ok(())
 }
 
@@ -394,9 +417,11 @@ mod tests {
     }
 
     #[test]
-    fn every_tool_is_read_only() {
+    fn only_submit_release_writes() {
         for t in tools().as_array().unwrap() {
-            assert_eq!(t["annotations"]["readOnlyHint"], true, "{}", t["name"]);
+            let write = t["name"] == "submit_release";
+            assert_eq!(t["annotations"]["readOnlyHint"], !write, "{}", t["name"]);
+            assert_eq!(t["annotations"]["destructiveHint"] == true, write, "{}", t["name"]);
         }
     }
 

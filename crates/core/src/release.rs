@@ -95,6 +95,68 @@ pub fn china_time(unix: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}+0800", secs / 3600, secs % 3600 / 60, secs % 60)
 }
 
+/// Minute precision with a fixed offset. Preserve UTC+08:00 for legacy callers.
+pub fn parse_time(s: &str) -> Option<u64> {
+    let s = s.trim();
+    if !s.is_ascii() || !matches!(s.len(), 10 | 16 | 17 | 22) {
+        return None;
+    }
+    let date = s.get(..10)?;
+    let valid_digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if &date[4..5] != "-" || &date[7..8] != "-" || !valid_digits(&date[..4])
+        || !valid_digits(&date[5..7]) || !valid_digits(&date[8..]) {
+        return None;
+    }
+    let hhmm = |x: &str| -> Option<(i64, i64)> {
+        if x.len() != 5 || &x[2..3] != ":" || !valid_digits(&x[..2]) || !valid_digits(&x[3..]) {
+            return None;
+        }
+        Some((x[..2].parse().ok()?, x[3..].parse().ok()?))
+    };
+    let (h, mi) = if s.len() == 10 { (0, 0) } else {
+        if !matches!(&s[10..11], "T" | " ") { return None; }
+        hhmm(&s[11..16])?
+    };
+    let offset = match s.get(16..).unwrap_or("") {
+        "" => 8 * 60,
+        "Z" => 0,
+        zone if zone.starts_with(['+', '-']) => {
+            let (hours, minutes) = hhmm(&zone[1..])?;
+            if minutes >= 60 || hours * 60 + minutes > 14 * 60 { return None; }
+            (hours * 60 + minutes) * if zone.starts_with('-') { -1 } else { 1 }
+        }
+        _ => return None,
+    };
+    let d = date;
+    let mut dp = d.split('-').map(|x| x.parse::<i64>().ok());
+    let (y, m, dd) = (dp.next()??, dp.next()??, dp.next()??);
+    if dp.next().is_some()
+        || !(1970..=9999).contains(&y) || !(0..24).contains(&h) || !(0..60).contains(&mi)
+    {
+        return None;
+    }
+    let last_day = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return None,
+    };
+    if !(1..=last_day).contains(&dd) {
+        return None;
+    }
+    // Days from civil (Howard Hinnant).
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + dd - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let secs = days * 86400 + h * 3600 + (mi - offset) * 60;
+    u64::try_from(secs).ok()
+}
+
 /// One write call a release would make. Secrets never appear here.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlannedCall {
@@ -904,6 +966,26 @@ pub fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_time_parses() {
+        assert_eq!(parse_time("2024-01-01 09:01"), Some(1_704_070_860));
+        assert_eq!(parse_time("2024-01-01T09:01"), Some(1_704_070_860));
+        for timestamp in ["2024-01-01T01:01Z", "2024-01-01T06:31+05:30", "2023-12-31 20:01-05:00"] {
+            assert_eq!(parse_time(timestamp), Some(1_704_070_860));
+        }
+        assert_eq!(parse_time("明天"), None);
+        assert!(parse_time("2028-02-29 23:59").is_some());
+        for invalid in [
+            "2027-12-01T11:00+14:01", "2027-12-01T11:00-00:60", "2027-12-01T11:00+2",
+            "2027-12-01T11:00+99:30", "2027-01-01T00:00x", "2027-01-01T+1:00",
+            "2027-02-29", "2027-00-01", "2027-04-31", "2027-12-01 24:00",
+            "2027-01-01 12:60", "2027-01-01 10:xx", "2027-03-01 10:05:09",
+            "2027-01-01-02", "9223372036854775807-01-01",
+        ] {
+            assert_eq!(parse_time(invalid), None, "{invalid}");
+        }
+    }
 
     #[test]
     fn china_time_format() {

@@ -5004,11 +5004,10 @@ const pages = {
       )
       .join("");
     const prompts = [
-      "ai.verify", "ai.check", "ai.cached", "ai.live",
+      "ai.all", "ai.one", "ai.notes", "ai.precheck", "ai.status",
     ].map((key, i) => `<article class="ai-prompt">
         <button type="button" data-copy="ask-${i}" class="btn sm" aria-describedby="snip-ask-${i}">${esc(t("set.copy"))}</button>
-        <p id="snip-ask-${i}"><bdi class="mono small">${esc(t(key).split("\n")[0])}</bdi>
-${esc(t(key).split("\n").slice(1).join("\n"))}</p>
+        <p id="snip-ask-${i}">${esc(t(key))}</p>
       </article>`).join("");
     return `<div class="stack ai-page">
       <div class="head"><div><h1>${esc(t("set.mcp"))}</h1><p class="sub">${esc(t("set.mcpSub"))}</p></div>
@@ -5036,8 +5035,9 @@ ${esc(t(key).split("\n").slice(1).join("\n"))}</p>
           <h2>${esc(t("ai.guide"))}</h2>
           ${configured.length ? `<div class="small ai-ready"><strong>${esc(t("mcp.added"))}</strong> · <bdi>${esc(configured.join(" · "))}</bdi></div>` : ""}
           <p>${esc(t("ai.start"))}</p>
-          <div class="notice small">${esc(t("ai.privacy"))}</div>
           ${prompts}
+          <div class="notice small">${esc(t("ai.flow"))}</div>
+          <p class="muted small">${esc(t("ai.privacy"))}</p>
           <p class="muted small">${esc(t("ai.trouble"))}</p>
         </section>
       </div>

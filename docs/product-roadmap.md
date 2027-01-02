@@ -45,7 +45,7 @@ AppRecch is a local-first desktop companion for developers who manage and releas
 | [证书管理](../crates/core/src/apple_signing.rs) | Apple 证书、Bundle ID、设备、描述文件管理，另有 Android 与鸿蒙等签名资产，已有临期提示 | 需关联受影响应用，支持多级提醒与日历导出。P1-02 |
 | [商店资料](../crates/core/src/metadata.rs) | 按应用、商店、语言保存文案，支持差异预览和部分素材同步。代码分别列出 13 个文案读取、10 个独立文案写入、9 个独立素材同步入口。[只更新资料](../crates/core/src/listing_update.rs)可在 11 个入口不带新版本提交审核 | 各项能力按入口分别计算，不能互相推断。需提供缺失、过期和批量变更预览。P0-04、P1-04 |
 | [厂商推送](../crates/core/src/push.rs) | 开发者自有应用的推送配置、导出与测试 | 厂商推送测试与 AppRecch 自身接收审核通知是两种用途。P0-01、P1-06 |
-| [桌面端](../crates/desktop/ui/app.js)、[CLI](../crates/cli/src/main.rs) 与 [MCP](../crates/mcp/src/lib.rs) | [17 种界面语言](../crates/desktop/ui/locales/index.json)、跟随系统语言、阿拉伯语 RTL、随包 CLI、9 个只读 MCP 工具 | 需检验长文本、时间、路径和辅助功能。在线只读查询仍会访问商店，返回的业务数据可能进入 AI 上下文。P0-01、P0-06、P1-08 |
+| [桌面端](../crates/desktop/ui/app.js)、[CLI](../crates/cli/src/main.rs) 与 [MCP](../crates/mcp/src/lib.rs) | [17 种界面语言](../crates/desktop/ui/locales/index.json)、跟随系统语言、阿拉伯语 RTL、随包 CLI、13 个 MCP 工具（仅 `submit_release` 会提交） | 需检验长文本、时间、路径和辅助功能。在线只读查询仍会访问商店，返回的业务数据可能进入 AI 上下文。P0-01、P0-06、P1-08 |
 
 ### 商店范围
 
@@ -156,7 +156,7 @@ AppRecch is a local-first desktop companion for developers who manage and releas
 | **P1-05 新增**　域名、SSL 与服务清单 | 关联网站、隐私链接、API、推送服务、云项目、控制台及续费日期。先支持手动记录，再提供按域名授权的证书到期和可达性检查 | 依赖 P0-01 和基础到期提醒。仅记录项目标识或本地文件位置即可使用。用户未启用时无探测请求，失败时区分网络异常、过期和未知 |
 | **P1-06 完善并新增**　合规档案与区域模块 | 复用备案字段，记录主体、资料位置、关联应用、办理进度、变更历史和官方入口 | 依赖 P0-06、P1-01。与下文区域示例联测。切换市场不删除历史资料，第三方工具缺失时给出手动路径 |
 | **P1-07 完善**　项目交接与迁移 | 区分完整灾备与可选择的交接清单。交接默认排除密钥、审核资料、签名私密文件、客户个人信息与绝对路径 | 依赖 P0-02、P1-01。交接前预览清单，接收方在空客户恢复。冲突、中断和跨系统路径变化可处理，其他客户不受影响 |
-| **P1-08 完善**　CLI、MCP 与 CI | 提供可复用的离线检查、稳定的 JSON 字段与退出码、变更预览和权限说明。AI 仅在用户选择接入时参与，不内置强制模型 | 依赖 P0-01 至 P0-05。图形界面、CLI 和 MCP 对同一输入给出一致结论。缓存与在线查询明确区分。MCP 只提供只读工具。CI 示例不存放真实凭据 |
+| **P1-08 完善**　CLI、MCP 与 CI | 提供可复用的离线检查、稳定的 JSON 字段与退出码、变更预览和权限说明。AI 仅在用户选择接入时参与，不内置强制模型 | 依赖 P0-01 至 P0-05。图形界面、CLI 和 MCP 对同一输入给出一致结论。缓存与在线查询明确区分。MCP 中只有提交新版本会写入，且须先预览并经用户同意。CI 示例不存放真实凭据 |
 
 ### SSL 证书与域名
 

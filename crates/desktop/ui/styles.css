@@ -2289,7 +2289,6 @@ dialog#regions-dialog { width:min(690px,calc(100vw - 48px)); }
 .ai-guide .ai-ready { color:var(--green); }
 .ai-prompt { padding:12px 14px; background:var(--panel2); border-radius:10px; border:1px solid var(--line); }
 .ai-prompt .btn { float:inline-end; margin-inline-start:6px; }
-.ai-prompt .mono { color:var(--blue); display:block; min-height:30px; padding-top:4px; direction:ltr; }
 .ai-prompt p { user-select:text; }
 .ai-page .mcp-row { flex-wrap:wrap; gap:8px; }
 .ai-page .mcp-row > div:first-child { flex:1 1 160px; }
