@@ -48,6 +48,8 @@ Resmi mağaza API sınırlarına göre şeffaf destek:
 
 Çevrimiçi işlemler seçilen hizmete doğrudan bağlanır. AppRecch ekibi kimlik bilgilerinizi barındırmaz.
 
+**v0.1.24** · “Mağaza kayıtları” bölümünde yeni “Yalnızca sayfayı güncelle” sekmesi var: yayındaki uygulamanın metnini, simgesini ve ekran görüntülerini değiştirip yeni sürüm olmadan incelemeye gönderin. Huawei (HarmonyOS, Android ve küresel), Honor, Xiaomi, OPPO, Meizu, Google Play ve Samsung desteklenir. Amazon ve Microsoft’ta yalnızca metin değişir. Göndermeden önce önizleme ve onay vardır. İncelemede içerik veya yayımlanmamış yeni sürüm varsa işlem durur. Mini program yönetimi kaldırıldı. Kayıtlı mini program verileri bu bilgisayarda kalır.
+
 **v0.1.23** · Gösterge paneli ve gönderim öncesi kontrol, uygulamanızı etkileyen yeni App Store ve Google Play kurallarını kalan gün, yapılacaklar ve resmî sayfayla birlikte gösterir. AppRecch açıkken 30, 14, 7, 3 ve 1 gün önce ve son gün sistem bildirimi gelir. Bildirimleri kapatabilirsiniz. Hatırlatmalar yayını engellemez. Her birini tamamlandı veya geçerli değil olarak işaretleyin.
 
 **v0.1.22** · Yedekleme ve geri yükleme sayfasında hep devre dışı olan dışa aktarma düğmesi artık çalışıyor. Dışa aktarma ve geri yükleme ayrıldı; yalnızca geçerli müşteriyi kapsadıkları belirtiliyor ve sonuç düğmenin altında gösteriliyor. Ayarlar artık genel seçeneklerden şifreleme ve sürüm bilgilerine kadar beş sekmeye ayrıldı. Gizlilik ve ağ anahtarları değiştirildiği anda kaydedilir.

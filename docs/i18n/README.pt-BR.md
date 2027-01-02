@@ -68,6 +68,8 @@ AppRecch é um gerenciador de lançamentos **100% local e sem servidores interme
 
 As operações on-line se conectam diretamente ao serviço escolhido. A equipe do AppRecch não hospeda suas credenciais.
 
+**v0.1.24** · “Ficha da loja” tem a nova aba “Atualizar só a página”: altere o texto, o ícone e as capturas de um app publicado e envie para análise sem uma nova versão. Funciona com Huawei (HarmonyOS, Android e global), Honor, Xiaomi, OPPO, Meizu, Google Play e Samsung. Na Amazon e na Microsoft, somente texto. Há prévia e confirmação antes do envio. O envio para se algo estiver em análise ou se houver uma nova versão não publicada. O gerenciamento de miniprogramas foi removido. Os dados salvos continuam neste computador.
+
 **v0.1.23** · O painel e a verificação antes do envio mostram as novas regras da App Store e do Google Play que afetam cada app, com os dias restantes, o que fazer e a página oficial. Com o AppRecch aberto, as notificações do sistema chegam 30, 14, 7, 3 e 1 dias antes e no próprio dia. Você pode desativá-las. Os lembretes nunca bloqueiam um lançamento. Marque cada um como feito ou não aplicável.
 
 **v0.1.22** · O botão de exportar da página Backup e restauração voltou a funcionar; ele estava sempre desativado. Exportar e restaurar agora ficam separados, informam que valem só para o cliente atual e mostram o resultado abaixo do botão. As configurações agora estão divididas em cinco abas, das opções gerais à criptografia e à versão. As chaves de privacidade e rede são salvas na hora.

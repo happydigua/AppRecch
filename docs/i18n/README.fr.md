@@ -48,6 +48,8 @@ Prise en charge transparente basée sur les API officielles :
 
 Les opérations en ligne contactent directement le service choisi. L’équipe AppRecch n’héberge pas vos identifiants.
 
+**v0.1.24** · « Fiches stores » propose un nouvel onglet « Mettre à jour la fiche seule » : modifiez le texte, l’icône et les captures d’une app publiée, puis envoyez-les en validation sans nouvelle version. Disponible pour Huawei (HarmonyOS, Android et international), Honor, Xiaomi, OPPO, Meizu, Google Play et Samsung. Texte uniquement pour Amazon et Microsoft. Aperçu et confirmation avant tout envoi. L’opération s’arrête si un contenu est en cours de validation ou si une nouvelle version n’est pas encore publiée. La gestion des mini-programmes est supprimée. Leurs données enregistrées restent sur cet ordinateur.
+
 **v0.1.23** · Le tableau de bord et le contrôle avant soumission affichent les nouvelles règles de l’App Store et de Google Play qui concernent chaque app, avec les jours restants, la marche à suivre et la page officielle. Quand AppRecch est ouvert, des notifications système arrivent 30, 14, 7, 3 et 1 jours avant, puis le jour même. Vous pouvez les désactiver. Les rappels ne bloquent jamais une publication. Marquez-les comme traités ou non concernés.
 
 **v0.1.22** · Le bouton d’export de la page Sauvegarde et restauration fonctionne à nouveau ; il était toujours désactivé. L’export et la restauration sont séparés, précisent qu’ils concernent uniquement le client actuel et affichent le résultat sous le bouton. Les réglages sont désormais répartis en cinq onglets, des options générales au chiffrement et à la version. Les interrupteurs de confidentialité et de réseau sont enregistrés immédiatement.

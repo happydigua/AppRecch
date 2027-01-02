@@ -48,6 +48,8 @@ Supporto trasparente basato sulle API ufficiali:
 
 Le operazioni online si collegano direttamente al servizio scelto. Il team di AppRecch non custodisce le tue credenziali.
 
+**v0.1.24** · In «Schede store» c’è la nuova scheda «Aggiorna solo la scheda»: modifica testo, icona e screenshot di un’app pubblicata e inviali alla revisione senza una nuova versione. Disponibile per Huawei (HarmonyOS, Android e globale), Honor, Xiaomi, OPPO, Meizu, Google Play e Samsung. Solo testo per Amazon e Microsoft. Prima dell’invio ci sono anteprima e conferma. Si ferma se qualcosa è in revisione o se esiste una nuova versione non pubblicata. La gestione dei mini programmi è stata rimossa. I dati salvati restano su questo computer.
+
 **v0.1.23** · La dashboard e il controllo prima dell’invio mostrano le nuove regole di App Store e Google Play che riguardano ogni app, con giorni rimanenti, cosa fare e pagina ufficiale. Con AppRecch aperto, le notifiche di sistema arrivano 30, 14, 7, 3 e 1 giorni prima e il giorno stesso. Puoi disattivarle. I promemoria non bloccano mai una pubblicazione. Segnali come fatti o non applicabili.
 
 **v0.1.22** · Il pulsante di esportazione nella pagina Backup e ripristino funziona di nuovo; era sempre disattivato. Esportazione e ripristino sono separati, indicano che riguardano solo il cliente attuale e mostrano il risultato sotto il pulsante. Le impostazioni sono ora divise in cinque schede, dalle opzioni generali alla crittografia e alla versione. Gli interruttori di privacy e rete vengono salvati subito.

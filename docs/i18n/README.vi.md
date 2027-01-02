@@ -48,6 +48,8 @@ Hiển thị minh bạch đúng khả năng API chính thức:
 
 Các thao tác trực tuyến kết nối trực tiếp với dịch vụ đã chọn. Nhóm AppRecch không lưu giữ thông tin đăng nhập của bạn.
 
+**v0.1.24** · “Hồ sơ cửa hàng” có thẻ mới “Chỉ cập nhật thông tin”: thay đổi văn bản, biểu tượng và ảnh chụp màn hình của ứng dụng đang phát hành rồi gửi duyệt mà không cần phiên bản mới. Hỗ trợ Huawei (HarmonyOS, Android và toàn cầu), Honor, Xiaomi, OPPO, Meizu, Google Play và Samsung. Amazon và Microsoft chỉ hỗ trợ văn bản. Bạn xem trước và xác nhận trước khi gửi. Thao tác dừng lại nếu có nội dung đang được duyệt hoặc có phiên bản mới chưa phát hành. Đã gỡ bỏ phần quản lý chương trình mini. Dữ liệu đã lưu vẫn nằm trên máy tính này.
+
 **v0.1.23** · Bảng điều khiển và bước kiểm tra trước khi gửi hiển thị các quy định mới của App Store và Google Play liên quan đến từng ứng dụng, kèm số ngày còn lại, việc cần làm và trang chính thức. Khi AppRecch đang mở, thông báo hệ thống xuất hiện trước 30, 14, 7, 3, 1 ngày và trong ngày đến hạn. Bạn có thể tắt thông báo. Lời nhắc không chặn việc phát hành. Hãy đánh dấu là đã xử lý hoặc không áp dụng.
 
 **v0.1.22** · Nút xuất trên trang Sao lưu & khôi phục đã hoạt động lại; trước đây nút này luôn bị vô hiệu hóa. Xuất và khôi phục được tách riêng, ghi rõ chỉ áp dụng cho khách hàng hiện tại và hiển thị kết quả bên dưới nút. Cài đặt được chia thành năm thẻ, từ tùy chọn chung đến mã hóa và thông tin phiên bản. Công tắc quyền riêng tư và mạng được lưu ngay khi bật hoặc tắt.

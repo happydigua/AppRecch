@@ -48,6 +48,8 @@ Transparentní podpora podle oficiálních API:
 
 Online operace se připojují přímo ke zvolené službě. Tým AppRecch vaše přihlašovací údaje neuchovává.
 
+**v0.1.24** · V části „Karty v obchodech“ je nová záložka „Jen záznam v obchodě“: změňte text, ikonu a snímky obrazovky vydané aplikace a odešlete je ke kontrole bez nové verze. Funguje pro Huawei (HarmonyOS, Android a globální), Honor, Xiaomi, OPPO, Meizu, Google Play a Samsung. U Amazonu a Microsoftu jen text. Před odesláním je náhled a potvrzení. Odeslání se zastaví, pokud něco čeká na kontrolu nebo existuje nevydaná nová verze. Správa miniprogramů byla odstraněna. Uložená data zůstávají v tomto počítači.
+
 **v0.1.23** · Přehled a kontrola před odesláním zobrazují nová pravidla App Store a Google Play, která se týkají aplikace, se zbývajícími dny, postupem a oficiální stránkou. Když je AppRecch otevřený, systémová oznámení přijdou 30, 14, 7, 3 a 1 den předem a v den termínu. Lze je vypnout. Připomínky nikdy neblokují vydání. Označte je jako hotové nebo netýkající se.
 
 **v0.1.22** · Tlačítko exportu na stránce Záloha a obnovení opět funguje; dříve bylo vždy neaktivní. Export a obnovení jsou oddělené, uvádějí, že se týkají jen aktuálního klienta, a výsledek ukazují pod tlačítkem. Nastavení je nově rozdělené do pěti karet, od obecných voleb po šifrování a informace o verzi. Přepínače soukromí a sítě se ukládají okamžitě.

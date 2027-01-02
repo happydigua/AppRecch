@@ -48,6 +48,8 @@ Capacidades documentadas con transparencia según las API oficiales:
 
 Las operaciones en línea se conectan directamente al servicio elegido. El equipo de AppRecch no aloja tus credenciales.
 
+**v0.1.24** · «Fichas de tienda» incluye la nueva pestaña «Actualizar solo la ficha»: cambia el texto, el icono y las capturas de una app publicada y envíalos a revisión sin una versión nueva. Funciona con Huawei (HarmonyOS, Android y global), Honor, Xiaomi, OPPO, Meizu, Google Play y Samsung. En Amazon y Microsoft, solo texto. Antes de enviar hay vista previa y confirmación. Se detiene si hay algo en revisión o una versión nueva sin publicar. Se ha eliminado la gestión de miniprogramas. Sus datos guardados permanecen en este equipo.
+
 **v0.1.23** · El panel y la comprobación previa muestran las nuevas normas de App Store y Google Play que afectan a cada app, con los días restantes, qué hacer y la página oficial. Con AppRecch abierto, llegan notificaciones del sistema 30, 14, 7, 3 y 1 días antes y el mismo día. Puedes desactivarlas. Los recordatorios nunca bloquean una publicación. Márcalos como hechos o no aplicables.
 
 **v0.1.22** · El botón de exportar de la página de copia y restauración vuelve a funcionar; estaba siempre desactivado. Exportar y restaurar aparecen por separado, indican que solo afectan al cliente actual y muestran el resultado bajo el botón. Los ajustes se dividen ahora en cinco pestañas, desde opciones generales hasta cifrado de credenciales y versión. Los interruptores de privacidad y red se guardan al instante.

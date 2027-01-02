@@ -48,6 +48,8 @@ Dukungan transparan sesuai batas API resmi masing-masing toko:
 
 Operasi daring terhubung langsung ke layanan yang dipilih. Tim AppRecch tidak menyimpan kredensial Anda.
 
+**v0.1.24** · “Halaman toko” memiliki tab baru “Perbarui info saja”: ubah teks, ikon, dan tangkapan layar aplikasi yang sudah terbit, lalu kirim untuk ditinjau tanpa versi baru. Berlaku untuk Huawei (HarmonyOS, Android, dan global), Honor, Xiaomi, OPPO, Meizu, Google Play, dan Samsung. Amazon dan Microsoft hanya teks. Ada pratinjau dan konfirmasi sebelum pengiriman. Proses berhenti jika ada yang sedang ditinjau atau ada versi baru yang belum terbit. Pengelolaan program mini dihapus. Data yang tersimpan tetap ada di komputer ini.
+
 **v0.1.23** · Dasbor dan pemeriksaan sebelum pengiriman menampilkan aturan baru App Store dan Google Play yang memengaruhi tiap aplikasi, lengkap dengan sisa hari, yang harus dilakukan, dan halaman resmi. Saat AppRecch terbuka, notifikasi sistem muncul 30, 14, 7, 3, dan 1 hari sebelumnya serta pada hari itu. Anda dapat mematikannya. Pengingat tidak pernah memblokir rilis. Tandai sebagai selesai atau tidak berlaku.
 
 **v0.1.22** · Tombol ekspor di halaman Cadangkan & pulihkan berfungsi lagi; sebelumnya selalu nonaktif. Ekspor dan pemulihan kini terpisah, menyebutkan bahwa hanya klien saat ini yang tercakup, dan menampilkan hasil di bawah tombol. Pengaturan kini dibagi menjadi lima tab, dari opsi umum hingga enkripsi dan informasi versi. Sakelar privasi dan jaringan langsung disimpan saat diubah.

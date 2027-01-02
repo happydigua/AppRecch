@@ -79,6 +79,8 @@ You can update the listing of a live app without a new version: open **Listings 
 
 ## Security & Privacy Model
 
+**v0.1.24** · Listings has a new “Update listing only” tab: change the text, icon and screenshots of a live app and submit them for store review without a new version. It works for Huawei (HarmonyOS, Android and global), Honor, Xiaomi, OPPO, Meizu, Google Play and Samsung. Amazon and Microsoft take text only. You preview and confirm before anything is sent. It stops when something is in review or an unpublished new version exists. Mini program management is removed. Saved mini program data stays on this computer.
+
 **v0.1.23** · The dashboard and the pre-submission check now list new App Store and Google Play rules that affect each app, with the days left, what to do and the official page. While AppRecch is open, system notifications arrive 30, 14, 7, 3 and 1 days ahead and on the day. You can turn them off. Reminders never block a release. Mark each one done or not applicable.
 
 **v0.1.22** · The export button on the Backup & restore page works again; it was always disabled. Export and restore are now separate, state that they cover the current client only, and show results below the button. Settings are now split into five tabs, from general options to credential encryption and version details. Privacy and network switches save as soon as you flip them.

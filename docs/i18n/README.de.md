@@ -48,6 +48,8 @@ Ehrliche Unterstützung entlang der offiziellen Store-APIs:
 
 Onlineaktionen verbinden sich direkt mit dem gewählten Dienst. Das AppRecch-Team verwahrt keine Zugangsdaten.
 
+**v0.1.24** · Unter „Store-Einträge“ gibt es den neuen Tab „Nur Eintrag aktualisieren“: Text, Symbol und Screenshots einer veröffentlichten App ändern und ohne neue Version zur Prüfung einreichen. Verfügbar für Huawei (HarmonyOS, Android und global), Honor, Xiaomi, OPPO, Meizu, Google Play und Samsung. Bei Amazon und Microsoft nur Text. Vor dem Senden gibt es Vorschau und Bestätigung. Bei laufender Prüfung oder einer unveröffentlichten neuen Version wird abgebrochen. Die Verwaltung von Mini-Programmen wurde entfernt. Gespeicherte Daten dazu bleiben auf diesem Computer.
+
 **v0.1.23** · Dashboard und Prüfung vor der Einreichung zeigen neue Regeln von App Store und Google Play, die Ihre App betreffen, mit verbleibenden Tagen, nötigen Schritten und offizieller Seite. Solange AppRecch geöffnet ist, erscheinen 30, 14, 7, 3 und 1 Tag vorher sowie am Stichtag Systembenachrichtigungen. Sie lassen sich abschalten. Erinnerungen blockieren keine Veröffentlichung. Markieren Sie sie als erledigt oder nicht zutreffend.
 
 **v0.1.22** · Die Export-Schaltfläche unter „Backup & Wiederherstellung“ funktioniert wieder; sie war immer deaktiviert. Export und Wiederherstellung sind jetzt getrennt, gelten erkennbar nur für den aktuellen Mandanten und zeigen Ergebnisse unter der Schaltfläche. Die Einstellungen sind jetzt auf fünf Tabs verteilt, von allgemeinen Optionen bis zu Verschlüsselung und Versionsangaben. Schalter für Datenschutz und Netzwerk werden sofort gespeichert.
