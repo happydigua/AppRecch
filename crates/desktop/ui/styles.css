@@ -2333,3 +2333,12 @@ label.set-row { cursor: pointer; }
 .pol-row > :not(summary) { margin-top: 6px; }
 .pol-row > summary::after { content: "⌄"; margin-inline-start: auto; color: var(--muted); }
 .pol-row[open] > summary::after { content: "⌃"; }
+.pol-item { gap: 8px; }
+.pol-app { min-width: 0; margin-inline-end: auto; }
+/* Reminder bell */
+.bell { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
+.bell:hover, .bell.active { background: var(--hover); color: var(--ink); }
+.bell svg { width: 18px; height: 18px; }
+.bell-count { position: absolute; top: -2px; inset-inline-end: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--amber); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.bell-count.urgent { background: var(--red); }
+.bell-count[hidden] { display: none; }

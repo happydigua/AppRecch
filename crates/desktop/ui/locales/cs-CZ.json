@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nZkontroluj „Vydávejte aplikace rychleji“ podle pravidel krátkých popisů obchodů a navrhni úpravy.",
   "ai.cached": "AppRecch MCP · get_release_status\nS cached=true ukaž offline uložený stav kontroly aktuální aplikace a čas dotazu.",
   "ai.live": "AppRecch MCP · get_release_status\nOvěř online stav kontroly aktuální aplikace v obchodech. Nic neodesílej.",
+  "rem.title": "Připomínky",
+  "rem.empty": "Momentálně žádné připomínky.",
   "pol.title": "Změny pravidel obchodů",
   "pol.sub": "Jde jen o připomínky, vydání nikdy neblokují. Položku označte, až ji vyřídíte v konzoli obchodu.",
   "pol.days": "Zbývá dní: {n}",

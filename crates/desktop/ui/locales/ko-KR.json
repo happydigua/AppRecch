@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\n각 스토어의 짧은 설명 규칙에 따라 ‘팀과 더 빠르게 출시하기’를 확인하고 수정할 부분을 알려 주세요.",
   "ai.cached": "AppRecch MCP · get_release_status\ncached=true로 현재 앱의 저장된 심사 상태와 조회 시각을 오프라인에서 보여 주세요.",
   "ai.live": "AppRecch MCP · get_release_status\n현재 앱의 심사 현황을 스토어별로 온라인 조회만 하고 제출하지 마세요.",
+  "rem.title": "알림",
+  "rem.empty": "지금은 알림이 없습니다.",
   "pol.title": "스토어 정책 변경",
   "pol.sub": "알림일 뿐 출시를 막지 않습니다. 스토어 콘솔에서 처리한 뒤 여기에 표시하세요.",
   "pol.days": "{n}일 남음",

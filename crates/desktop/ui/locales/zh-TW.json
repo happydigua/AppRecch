@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\n檢查「讓團隊更快完成每次發佈」是否符合各商店的簡短描述規則，並指出需修改之處。",
   "ai.cached": "AppRecch MCP · get_release_status\n用 cached=true 離線查看目前 App 已儲存的審核狀態與查詢時間。",
   "ai.live": "AppRecch MCP · get_release_status\n連線查詢目前 App 在各商店的審核進度，不提交任何內容。",
+  "rem.title": "提醒",
+  "rem.empty": "目前沒有提醒。",
   "pol.title": "商店新規提醒",
   "pol.sub": "僅提醒，不會阻擋發布。在商店後台處理完後，在這裡標記。",
   "pol.days": "還剩 {n} 天",

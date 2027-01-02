@@ -240,7 +240,7 @@ test("Google Play tab selection, cancelled reads and local saves never open remo
 test("a late render cannot replace a newer client or app view", async()=>{
   const pending=[], main={};
   const ctx={state:{privacy:{network:{},temporary:[]}},currentApp:()=>null,esc:String,clientEpoch:1,location:{hash:"#dashboard"},pages:{dashboard:()=>new Promise(r=>pending.push(r))},
-    document:{querySelectorAll:()=>[]},$:()=>main,domainCenter:{banner:()=>""},updateBannerHtml:()=>"",wireUpdateBanner(){},wire(){},updateNavBadges(){}};
+    document:{querySelectorAll:()=>[]},$:()=>main,domainCenter:{banner:()=>""},updateBannerHtml:()=>"",wireUpdateBanner(){},wire(){},updateNavBadges(){},refreshBell(){}};
   vm.runInNewContext(part("let renderSequence", "// A failing button"),ctx);
   const prev=ctx.render(), current=ctx.render();
   pending[1]("new");await current;
@@ -708,23 +708,30 @@ test("store rule reminders follow the app and its stores, escape text and can be
   const {ctx,state,locale}=desktopDemo();
   state.stores=[{id:"app_store",name_zh:"App Store",name_en:"App Store"},{id:"google_play",name_zh:"Google Play",name_en:"Google Play"}];
   const app=state.lib.apps[0];
-  const row=(id,more)=>({id,key:id,app:"demo",stores:["app_store"],scope:"app",kind:"by",date:"2027-01-12",days:11,mark:null,month_only:false,
+  state.lib.apps.push({id:"two",name:"<Two>",stores:["app_store"]});
+  const row=(id,more)=>({id,key:id+"@demo",app:"demo",stores:["app_store"],scope:"app",kind:"by",date:"2027-01-12",days:11,mark:null,month_only:false,
     title_zh:id+"<b>",title_en:id+"<b>",applies_zh:"",applies_en:"",action_zh:"",action_en:"",source:"https://example.com",...more});
-  state.policies={notify:true,rows:[row("soon"),row("late",{days:-2}),row("april",{days:90,month_only:true,date:"2027-04-01"}),
-    row("handled",{mark:"done"}),row("foreign",{app:"other"}),row("play",{app:null,scope:"account",stores:["google_play"]})]};
-  assert.deepEqual([...ctx.openPolicies(ctx.policyRows(app,app.stores))].map(r=>r.id),["soon","late"]);
+  state.policies={notify:true,rows:[row("soon"),row("soon",{key:"soon@two",app:"two",mark:"done"}),row("late",{days:-2}),row("april",{days:90,month_only:true,date:"2027-04-01"}),
+    row("handled",{mark:"done"}),row("play",{key:"play",app:null,scope:"account",stores:["google_play"]})]};
+  assert.equal(ctx.openPolicyCount(),3);
+  assert.equal(ctx.openPolicyCount(app,["app_store"]),2);
+  assert.equal(ctx.openPolicyCount({id:"two"},["app_store"]),0);
   for(const {code} of JSON.parse(fs.readFileSync("crates/desktop/ui/locales/index.json","utf8"))){
     locale(code);
-    const html=ctx.policyCard(app,app.stores);
+    const html=ctx.remindersPage();
     const [open,rest]=html.split('<details id="pol-rest"');
-    for(const id of ["soon","late"]) assert.ok(open.includes(`data-pol="${id}" data-mark="done"`),code);
-    assert.ok(rest.includes('data-pol="handled" data-mark=""'));
+    for(const key of ["soon@demo","late@demo","play"]) assert.ok(open.includes(`data-pol="${key}" data-mark="done"`),code);
+    assert.ok(open.includes('data-pol="soon@two" data-mark=""'));
+    assert.equal(open.split('data-rule="soon"').length,2);
+    assert.ok(rest.includes('data-pol="handled@demo" data-mark=""'));
     assert.ok(rest.includes("2027-04<"));
-    assert.doesNotMatch(html,/foreign|play|<b>soon<b>|>pol\.|\{n\}/);
+    assert.doesNotMatch(html,/<Two>|<b>soon<b>|>(?:pol|rem)\.|\{n\}/);
     assert.ok(state.strings["pol.notifyText"]);
   }
-  assert.ok(ctx.policyCard(app,["google_play"]).includes('data-pol="play"'));
-  assert.equal(ctx.policyCard(app,["oppo"]),"");
+  // Working pages carry no reminder list.
+  assert.doesNotMatch(await ctx.pages.dashboard(),/policy-card|data-pol=/);
+  state.policies={notify:true,rows:[]};
+  assert.ok(ctx.remindersPage().includes(ctx.t("rem.empty")));
 });
 
 function updateContext(answers) {

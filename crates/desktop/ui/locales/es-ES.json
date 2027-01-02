@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nComprueba «Publica más rápido en equipo» con las normas de descripción breve de cada tienda y sugiere cambios.",
   "ai.cached": "AppRecch MCP · get_release_status\nUsa cached=true para ver sin conexión el estado de revisión guardado y la hora de consulta de la app actual.",
   "ai.live": "AppRecch MCP · get_release_status\nConsulta en línea la revisión de la app actual en cada tienda sin enviar nada.",
+  "rem.title": "Recordatorios",
+  "rem.empty": "No hay recordatorios por ahora.",
   "pol.title": "Cambios en las normas de las tiendas",
   "pol.sub": "Solo son recordatorios y nunca bloquean una publicación. Marca cada punto cuando lo hayas resuelto en la consola de la tienda.",
   "pol.days": "Días restantes: {n}",

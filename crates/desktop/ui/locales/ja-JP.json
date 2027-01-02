@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\n「チームのリリースを効率化」を各ストアの短い説明のルールで確認し、改善点を示してください。",
   "ai.cached": "AppRecch MCP · get_release_status\ncached=true で現在のアプリの審査状況と確認時刻をオフラインで表示してください。",
   "ai.live": "AppRecch MCP · get_release_status\n現在のアプリの審査状況を各ストアにオンラインで確認してください。申請は不要です。",
+  "rem.title": "お知らせ",
+  "rem.empty": "現在お知らせはありません。",
   "pol.title": "ストアの規約変更",
   "pol.sub": "お知らせのみで、リリースは妨げません。ストアの管理画面で対応したら、ここで記録してください。",
   "pol.days": "残り {n} 日",

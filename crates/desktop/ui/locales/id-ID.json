@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nPeriksa “Rilis lebih cepat bersama tim” sesuai aturan deskripsi singkat tiap toko dan sarankan perubahan.",
   "ai.cached": "AppRecch MCP · get_release_status\nGunakan cached=true untuk menampilkan status peninjauan tersimpan dan waktu pemeriksaan aplikasi saat ini secara luring.",
   "ai.live": "AppRecch MCP · get_release_status\nPeriksa status peninjauan aplikasi saat ini secara daring di tiap toko tanpa mengirim apa pun.",
+  "rem.title": "Pengingat",
+  "rem.empty": "Tidak ada pengingat saat ini.",
   "pol.title": "Perubahan aturan toko",
   "pol.sub": "Hanya pengingat, tidak pernah memblokir rilis. Tandai setelah Anda menanganinya di konsol toko.",
   "pol.days": "Sisa hari: {n}",

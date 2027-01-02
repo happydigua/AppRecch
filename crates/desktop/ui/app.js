@@ -3620,52 +3620,86 @@ function wireLicense(text) {
 // Dated store rules that affect this client's apps. Reminders only: they never
 // block a release, because only the developer knows what was declared.
 async function loadPolicies() {
+  const epoch = clientEpoch;
   try {
     const view = await invoke("list_policies");
+    if (epoch !== clientEpoch) return;
     state.policies = Array.isArray(view?.rows) ? view : null;
   } catch (e) {
-    state.policies = { error: errText(e) };
+    if (epoch === clientEpoch) state.policies = { error: errText(e) };
   }
 }
 
 const POLICY_SOON = 45;
-function policyRows(app, stores) {
-  return (state.policies?.rows || []).filter((r) => (!r.app || r.app === app.id) && r.stores.some((s) => stores.includes(s)));
+const openPolicy = (r) => !r.mark && r.days <= POLICY_SOON;
+// One entry per rule, however many apps it affects.
+function policyGroups() {
+  const groups = new Map();
+  for (const r of state.policies?.rows || []) groups.set(r.id, [...(groups.get(r.id) || []), r]);
+  return [...groups.values()];
 }
-function openPolicies(rows) {
-  return rows.filter((r) => !r.mark && r.days <= POLICY_SOON);
+function openPolicyCount(app, stores) {
+  return policyGroups().filter((g) => g.some((r) => openPolicy(r) && (!app || !r.app || r.app === app.id) && (!stores || r.stores.some((s) => stores.includes(s))))).length;
 }
 
-function policyCard(app, stores) {
-  if (state.policies?.error) return `<div class="alert warn small">${esc(t("pol.title"))} · ${esc(state.policies.error)}</div>`;
-  const rows = policyRows(app, stores);
-  if (!rows.length) return "";
+// The bell holds every reminder, so working pages stay free of them.
+function updateBell() {
+  const bell = $("#bell");
+  if (!bell) return;
+  const n = openPolicyCount();
+  const urgent = policyGroups().some((g) => g.some((r) => openPolicy(r) && r.days <= 7));
+  const label = t("rem.title") + (n ? ` (${n})` : "");
+  bell.title = label;
+  bell.setAttribute("aria-label", label);
+  bell.classList.toggle("active", location.hash === "#reminders");
+  const badge = $("#bell-count");
+  badge.textContent = n || "";
+  badge.hidden = !n;
+  badge.className = "bell-count" + (urgent ? " urgent" : "");
+}
+async function refreshBell() {
+  const epoch = clientEpoch;
+  await loadPolicies();
+  if (epoch === clientEpoch) updateBell();
+}
+
+function remindersPage() {
+  const head = `<h1>${esc(t("rem.title"))}</h1>`;
+  if (state.policies?.error) return `${head}<div class="alert warn small">${esc(t("pol.title"))} · ${esc(state.policies.error)}</div>`;
+  const groups = policyGroups();
+  if (!groups.length) return `${head}<div class="card muted">${esc(t("rem.empty"))}</div>`;
   const lang = zh() ? "zh" : "en";
+  const appOf = (id) => state.lib.apps.find((a) => a.id === id);
   const when = (r) => {
     const late = r.days < 0;
     const label = late ? t(r.kind === "by" ? "pol.past" : "pol.active") : r.month_only ? r.date.slice(0, 7) : r.days === 0 ? t("pol.today") : t("pol.days", { n: r.days });
     return `<span class="tag ${r.days <= 7 ? "s-rejected" : r.days <= 30 ? "s-pending" : "s-unknown"}">${esc(label)}</span>`;
   };
-  const row = (r) => `<details class="pol-row">
-      <summary class="row" style="gap:8px">${r.stores.filter((s) => stores.includes(s)).map((s) => storeBadge(s, "sm")).join("")}<b>${esc(r["title_" + lang])}</b>${when(r)}
-        ${r.month_only ? "" : `<span class="muted small">${esc(r.date)}</span>`}
-        ${r.scope === "account" ? `<span class="muted small">${esc(t("pol.account"))}</span>` : ""}
-        ${r.mark ? `<span class="tag s-live">${esc(t(r.mark === "done" ? "pol.done" : "pol.na"))}</span>` : ""}</summary>
+  const item = (r) => `<div class="row pol-item">
+      ${r.app ? `${appIcon(appOf(r.app), 20)}<span class="pol-app">${esc(appOf(r.app)?.name || r.app)}</span>` : `<span class="pol-app">${esc(t("pol.account"))}</span>`}
+      ${r.mark
+        ? `<span class="tag s-live">${esc(t(r.mark === "done" ? "pol.done" : "pol.na"))}</span>
+      <button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="">${esc(t("pol.undo"))}</button>`
+        : `<button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="done">${esc(t("pol.done"))}</button>
+      <button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="not_applicable">${esc(t("pol.na"))}</button>`}
+    </div>`;
+  const row = (g) => {
+    const r = g[0];
+    return `<details class="pol-row" data-rule="${esc(r.id)}" ${state.policyExpanded?.has(r.id) ? "open" : ""}>
+      <summary class="row" style="gap:8px">${r.stores.map((s) => storeBadge(s, "sm")).join("")}<b>${esc(r["title_" + lang])}</b>${when(r)}
+        ${r.month_only ? "" : `<span class="muted small">${esc(r.date)}</span>`}</summary>
       <div class="muted small">${esc(r["applies_" + lang])}</div>
-      <div class="small">${esc(r["action_" + lang])}</div>
-      <div class="row" style="gap:6px"><a href="#" class="small" data-open-url="${esc(r.source)}">${esc(t("pol.source"))}</a>
-        ${r.mark
-          ? `<button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="">${esc(t("pol.undo"))}</button>`
-          : `<button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="done">${esc(t("pol.done"))}</button>
-        <button type="button" class="btn sm" data-pol="${esc(r.key)}" data-mark="not_applicable">${esc(t("pol.na"))}</button>`}</div>
+      <div class="small">${esc(r["action_" + lang])} <a href="#" data-open-url="${esc(r.source)}">${esc(t("pol.source"))}</a></div>
+      ${g.map(item).join("")}
     </details>`;
-  const open = openPolicies(rows);
-  const rest = rows.filter((r) => !open.includes(r));
-  return `<section class="card stack" id="policy-card">
+  };
+  const open = groups.filter((g) => g.some(openPolicy));
+  const rest = groups.filter((g) => !open.includes(g));
+  return `${head}<section class="card stack" id="policy-card">
     <div class="row" style="justify-content:space-between;gap:8px"><h2 style="margin:0">${esc(t("pol.title"))}</h2>
       <label class="chk small"><input type="checkbox" id="pol-notify" ${state.policies.notify ? "checked" : ""}>${esc(t("pol.notify"))}</label></div>
     <div class="muted small">${esc(t("pol.sub"))}</div>
-    ${open.map(row).join("")}
+    ${open.map(row).join("") || `<div class="muted">${esc(t("rem.empty"))}</div>`}
     ${rest.length ? `<details id="pol-rest" ${state.policyOpen ? "open" : ""}><summary class="small muted">${esc(t("pol.more", { n: rest.length }))}</summary>${rest.map(row).join("")}</details>` : ""}
   </section>`;
 }
@@ -3682,6 +3716,12 @@ function wirePolicies() {
     render();
   };
   card.querySelector("#pol-rest")?.addEventListener("toggle", (e) => (state.policyOpen = e.target.open));
+  card.querySelectorAll("[data-rule]").forEach((d) =>
+    d.addEventListener("toggle", () => {
+      const set = (state.policyExpanded ||= new Set());
+      d.open ? set.add(d.dataset.rule) : set.delete(d.dataset.rule);
+    })
+  );
   card.querySelectorAll("[data-pol]").forEach((b) =>
     b.addEventListener("click", () => {
       b.disabled = true;
@@ -3695,12 +3735,15 @@ function wirePolicies() {
 const pages = {
   async inspect() { return inspectionCard(); },
   async domains() { return domainCenter.page(); },
+  async reminders() {
+    await loadPolicies();
+    return remindersPage();
+  },
   async dashboard() {
     await loadCreds();
     const firstRun = localStorage.getItem("promiseSeen") ? "" : promiseCard(true);
     const app = currentApp();
     if (!app) return `${firstRun}${setupCard()}`;
-    await loadPolicies();
     const cached = state.statusByApp[app.id];
     const configured = state.credStatus.filter((c) => c.configured).length;
     const rows = cached?.rows || [];
@@ -3803,7 +3846,6 @@ const pages = {
       ${kpiGrid}
       ${rejBanner}
       ${unaddedBanner}
-      ${policyCard(app, app.stores)}
       ${table}
       <div class="foot"><div>${esc(t("dash.foot"))}</div><a href="#stores">${esc(t("dash.more"))}</a></div>`;
   },
@@ -4157,7 +4199,7 @@ const pages = {
       </div>`;
     } else if (step === 2) {
       await loadPolicies();
-      const ruleCount = openPolicies(policyRows(app, [...sel])).length;
+      const ruleCount = openPolicyCount(app, [...sel]);
       const versions = {};
       for (const row of state.statusByApp[app.id]?.rows || []) {
         const v = ["rejected","draft"].includes(row.state?.status) ? row.state.shelf_version_code : row.state?.version_code;
@@ -4199,14 +4241,13 @@ const pages = {
 
       stageHtml = `<section class="card stack">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pub.precheck"))}</h2>${groups.length ? summaryTag : ""}${ruleCount ? `<span class="tag s-pending">${esc(t("pol.title"))} · ${ruleCount}</span>` : ""}</div>
+          <div class="row" style="gap:8px"><h2 style="margin:0">${esc(t("pub.precheck"))}</h2>${groups.length ? summaryTag : ""}${ruleCount ? `<a class="tag s-pending" href="#reminders">${esc(t("pol.title"))} · ${ruleCount}</a>` : ""}</div>
           <span class="tag s-unknown">${esc(t("pub.rules", { v: state.info.rules_version }))}</span>
         </div>
         ${pills ? `<div class="pub-precheck-strip">${pills}</div>` : `<div class="muted small">${esc(t("pkg.none"))}</div>`}
         ${failedHtml}
         ${allDetailsHtml}
       </section>
-      ${policyCard(app, [...sel])}
       ${renderPublishConfig(app, good, [...sel])}
       <div class="pub-footer">
         <button type="button" class="btn" data-pub-step="1">${esc(t("pub.back"))}</button>
@@ -6516,6 +6557,7 @@ async function render() {
     wireUpdateBanner();
     wire(page);
     updateNavBadges();
+    refreshBell();
   } catch (e) {
     if (sequence !== renderSequence || epoch !== clientEpoch) return;
     main.innerHTML = `<div class="alert warn"><div class="t1">${esc(e.message || e)}</div></div>`;

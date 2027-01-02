@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nConfira se “Publique mais rápido em equipe” atende às regras de descrição curta das lojas e indique ajustes.",
   "ai.cached": "AppRecch MCP · get_release_status\nUse cached=true para mostrar offline o status de análise salvo e o horário de consulta do app atual.",
   "ai.live": "AppRecch MCP · get_release_status\nConsulte online a análise do app atual em cada loja sem enviar nada.",
+  "rem.title": "Lembretes",
+  "rem.empty": "Nenhum lembrete no momento.",
   "pol.title": "Mudanças nas regras das lojas",
   "pol.sub": "São apenas lembretes e nunca bloqueiam um lançamento. Marque o item depois de resolvê-lo no console da loja.",
   "pol.days": "Dias restantes: {n}",

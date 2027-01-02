@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\n检查这句短描述在各商店是否合规，列出需要改的地方。“让团队更快完成每一次发布”",
   "ai.cached": "AppRecch MCP · get_release_status\n用 cached=true 查看当前应用保存的审核状态和查询时间，不联网。",
   "ai.live": "AppRecch MCP · get_release_status\n在线查询当前应用各商店的审核进度，不提交任何内容。",
+  "rem.title": "提醒",
+  "rem.empty": "暂无提醒。",
   "pol.title": "商店新规提醒",
   "pol.sub": "只提醒，不拦截发布。在商店后台处理好后，在这里标记。",
   "pol.days": "还剩 {n} 天",

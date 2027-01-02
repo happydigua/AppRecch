@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nCheck “Help your team ship faster” against each store’s short description rules. Show what needs editing.",
   "ai.cached": "AppRecch MCP · get_release_status\nUse cached=true to show saved review status and check times for the current app without going online.",
   "ai.live": "AppRecch MCP · get_release_status\nCheck the current app’s review status live across stores without submitting anything.",
+  "rem.title": "Reminders",
+  "rem.empty": "No reminders right now.",
   "pol.title": "Store rule changes",
   "pol.sub": "Reminders only. They never block a release. Mark an item once you have handled it in the store console.",
   "pol.days": "Days left: {n}",

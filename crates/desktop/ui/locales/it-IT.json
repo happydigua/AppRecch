@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nVerifica «Pubblica più velocemente in squadra» secondo le regole delle descrizioni brevi di ogni store e indica le modifiche.",
   "ai.cached": "AppRecch MCP · get_release_status\nCon cached=true mostra offline lo stato di revisione salvato e l’ora del controllo per l’app attuale.",
   "ai.live": "AppRecch MCP · get_release_status\nControlla online la revisione dell’app attuale nei vari store senza inviare nulla.",
+  "rem.title": "Promemoria",
+  "rem.empty": "Nessun promemoria al momento.",
   "pol.title": "Nuove regole degli store",
   "pol.sub": "Solo promemoria, non bloccano mai una pubblicazione. Segna una voce dopo averla gestita nella console dello store.",
   "pol.days": "Giorni rimanenti: {n}",

@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nSprawdź „Publikuj szybciej z zespołem” według reguł krótkiego opisu w sklepach i podaj poprawki.",
   "ai.cached": "AppRecch MCP · get_release_status\nUżyj cached=true i pokaż zapisany stan oceny aplikacji i czas sprawdzenia bez łączenia z siecią.",
   "ai.live": "AppRecch MCP · get_release_status\nSprawdź online stan oceny bieżącej aplikacji w sklepach bez zgłaszania zmian.",
+  "rem.title": "Przypomnienia",
+  "rem.empty": "Brak przypomnień.",
   "pol.title": "Zmiany zasad sklepów",
   "pol.sub": "To tylko przypomnienia, nie blokują publikacji. Oznacz pozycję po załatwieniu jej w konsoli sklepu.",
   "pol.days": "Pozostało dni: {n}",

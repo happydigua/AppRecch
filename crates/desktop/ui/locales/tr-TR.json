@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\n“Ekibinle daha hızlı yayımla” metnini mağazaların kısa açıklama kurallarına göre denetle ve düzeltmeleri göster.",
   "ai.cached": "AppRecch MCP · get_release_status\ncached=true ile mevcut uygulamanın kayıtlı inceleme durumunu ve sorgu zamanını çevrimdışı göster.",
   "ai.live": "AppRecch MCP · get_release_status\nMevcut uygulamanın inceleme durumunu mağazalardan çevrimiçi sorgula. Gönderim yapma.",
+  "rem.title": "Hatırlatmalar",
+  "rem.empty": "Şu anda hatırlatma yok.",
   "pol.title": "Mağaza kuralı değişiklikleri",
   "pol.sub": "Yalnızca hatırlatmadır, yayını engellemez. Mağaza konsolunda tamamladığınız maddeyi burada işaretleyin.",
   "pol.days": "Kalan gün: {n}",

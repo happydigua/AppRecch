@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nPrüfe „Schneller im Team veröffentlichen“ anhand der Regeln für Kurzbeschreibungen aller Stores und nenne Änderungen.",
   "ai.cached": "AppRecch MCP · get_release_status\nZeige mit cached=true offline den gespeicherten Prüfstatus und die Abfragezeiten der aktuellen App.",
   "ai.live": "AppRecch MCP · get_release_status\nPrüfe den Status der aktuellen App live in allen Stores, ohne etwas einzureichen.",
+  "rem.title": "Erinnerungen",
+  "rem.empty": "Derzeit keine Erinnerungen.",
   "pol.title": "Änderungen der Store-Regeln",
   "pol.sub": "Nur Erinnerungen, sie blockieren keine Veröffentlichung. Markieren Sie einen Punkt, sobald Sie ihn in der Store-Konsole erledigt haben.",
   "pol.days": "Verbleibende Tage: {n}",

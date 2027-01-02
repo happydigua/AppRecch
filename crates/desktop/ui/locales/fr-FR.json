@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nVérifie « Publiez plus vite en équipe » selon les règles de description courte des boutiques et indique les corrections.",
   "ai.cached": "AppRecch MCP · get_release_status\nAvec cached=true, affiche hors ligne le statut de validation enregistré et l’heure de consultation de l’app actuelle.",
   "ai.live": "AppRecch MCP · get_release_status\nConsulte en ligne le statut de validation de l’app actuelle dans les boutiques sans rien soumettre.",
+  "rem.title": "Rappels",
+  "rem.empty": "Aucun rappel pour le moment.",
   "pol.title": "Nouvelles règles des stores",
   "pol.sub": "Simples rappels, ils ne bloquent jamais une publication. Marquez un élément une fois traité dans la console du store.",
   "pol.days": "Jours restants : {n}",

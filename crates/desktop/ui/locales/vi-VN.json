@@ -1204,6 +1204,8 @@
   "ai.check": "AppRecch MCP · check_short_description\nKiểm tra “Phát hành nhanh hơn cùng nhóm” theo quy tắc mô tả ngắn của từng cửa hàng và đề xuất chỉnh sửa.",
   "ai.cached": "AppRecch MCP · get_release_status\nDùng cached=true để xem ngoại tuyến trạng thái duyệt đã lưu và giờ kiểm tra ứng dụng hiện tại.",
   "ai.live": "AppRecch MCP · get_release_status\nTra cứu trực tuyến tình trạng duyệt của ứng dụng hiện tại trên từng cửa hàng. Không gửi gì.",
+  "rem.title": "Lời nhắc",
+  "rem.empty": "Hiện không có lời nhắc nào.",
   "pol.title": "Thay đổi quy định của cửa hàng",
   "pol.sub": "Chỉ là lời nhắc, không chặn việc phát hành. Hãy đánh dấu sau khi bạn đã xử lý trong trang quản lý của cửa hàng.",
   "pol.days": "Số ngày còn lại: {n}",
