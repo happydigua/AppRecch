@@ -838,7 +838,9 @@ mod tests {
         let d = std::env::temp_dir().join(format!("apprecch-samsung-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let path = d.join("samsung.pem");
-        std::fs::write(&path, super::super::jwt::tests::test_rsa_pem()).unwrap();
+        // Written once: parallel tests must not read a half-written key.
+        static KEY: std::sync::Once = std::sync::Once::new();
+        KEY.call_once(|| std::fs::write(&path, super::super::jwt::tests::test_rsa_pem()).unwrap());
         testutil::vault(
             "samsung",
             &[

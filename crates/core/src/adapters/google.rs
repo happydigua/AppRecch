@@ -574,7 +574,9 @@ mod tests {
             "private_key": super::super::jwt::tests::test_rsa_pem(),
             "token_uri": "https://oauth2.googleapis.com/token",
         });
-        std::fs::write(&path, key.to_string()).unwrap();
+        // Written once: parallel tests must not read a half-written key.
+        static KEY: std::sync::Once = std::sync::Once::new();
+        KEY.call_once(|| std::fs::write(&path, key.to_string()).unwrap());
         testutil::vault("google_play", &[("key_file", path.to_str().unwrap())])
     }
 
